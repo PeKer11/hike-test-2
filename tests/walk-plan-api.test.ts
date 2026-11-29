@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { haversineDistance } from "@/lib/utils/geo";
 import type { AvoidPolygons } from "@/lib/walk/clean-route";
 import { FALAFEL, GAN_MEIR, START, encodePolyline, ladder, lengthM } from "./helpers/ladder";
+import { opsFromText } from "@/lib/walk/chat/constraints";
+import { analyzeRoute } from "@/lib/walk/route-quality";
 
 // The server checks the walker's stored learning consent; these tests are about what happens once it is granted.
 vi.mock("@/lib/preferences/consent", () => ({ hasLearningConsent: vi.fn(async () => true) }));
@@ -1626,5 +1628,45 @@ describe("POST /api/walk-plan: a steered way out is paid for", () => {
     expect(plan.geometry.some((p: Coordinates) => p.lat > GAN_MEIR.lat + 0.0005)).toBe(true);
     expect(Math.abs(plan.totalDistanceMeters - lengthM(plan.geometry))).toBeLessThan(5);
     expect(plan.totalMinutes).toBeCloseTo((plan.totalDistanceMeters / 1000) * 15 + 5, 1);
+  });
+});
+
+describe("POST /api/walk-plan: the owner's loop sentence on the ladder streets", () => {
+  beforeEach(() => {
+    resetMocks();
+    const router = ladder();
+    mockGetDirections.mockImplementation(async (req: { coordinates: number[][]; options?: { avoid_polygons?: AvoidPolygons } }) => {
+      const path = await router(req.coordinates.map(([lng, lat]) => ({ lat, lng })), req.options?.avoid_polygons ?? null);
+      return { routes: [{ geometry: encodePolyline(path), segments: [] }] };
+    });
+    vi.stubEnv("ORS_API_KEY", "test-key");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("builds a loop home that walks no street twice", async () => {
+    const said = opsFromText("תעשה שהמסלול יחזור לאותו מקום שהתחלתי וגם שלא נחזור על אותו רחוב פעמיים");
+    const loop = said.some((o) => o.op === "set_loop" && o.on);
+    const noRepeat = said.some((o) => o.op === "set_no_repeat" && o.on);
+    expect([loop, noRepeat]).toEqual([true, true]);
+    const plan = await (
+      await POST(
+        postRequest({
+          lat: START.lat,
+          lng: START.lng,
+          availableMinutes: 90,
+          walkingPaceMinPerKm: 15,
+          explicitAttractions: [makeAttraction("gan", GAN_MEIR.lat, GAN_MEIR.lng, 5), makeAttraction("falafel", FALAFEL.lat, FALAFEL.lng, 5)],
+          fixedOrder: true,
+          maxEndDistanceFromOriginMeters: loop ? 0 : undefined,
+          returnTo: START,
+          noRepeat,
+        }),
+      )
+    ).json();
+    const quality = analyzeRoute(plan.geometry, [], { closeTo: START });
+    expect(quality.closesLoop).toBe(true);
+    expect(quality.repeatedKm).toBe(0);
   });
 });
