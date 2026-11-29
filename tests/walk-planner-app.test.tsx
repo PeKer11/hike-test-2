@@ -71,6 +71,26 @@ vi.mock("@/components/map", () => ({
   ),
 }));
 
+// Signed out unless a test says otherwise (the planner chat only exists for a signed-in walker).
+let signedIn = false;
+vi.mock("@/lib/hooks/useIsSignedIn", () => ({ useIsSignedIn: () => signedIn }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock("next/link", () => ({
+  default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
+}));
+/** The planner chat's props, as the planner last handed them. */
+let chat: { getCurrentWalk: () => unknown; resetTick?: number } | null = null;
+vi.mock("@/components/assistant/AssistantChat", () => ({
+  AssistantChat: (props: { getCurrentWalk: () => unknown; resetTick?: number }) => {
+    chat = props;
+    return null;
+  },
+}));
+
 const { WalkPlannerApp } = await import(
   "@/components/planner/WalkPlannerApp"
 );
@@ -202,6 +222,8 @@ function tapMapMarker(label: string) {
 let settingsStore: Record<string, string> = {};
 
 beforeEach(() => {
+  signedIn = false;
+  chat = null;
   settingsStore = {};
   Object.defineProperty(window, "localStorage", {
     configurable: true,
@@ -544,3 +566,46 @@ async function tickTracker(ms = 3_000) {
     await new Promise((resolve) => setTimeout(resolve, ms));
   });
 }
+
+// Red first (P0); P1 (reset + calm finish card) turns these on.
+describe.skip("after End walk (bug 3: could not plan again or clear)", () => {
+  it("leaves no walk behind: the planner chat sees none, and the route is gone from the map", async () => {
+    renderPlanner();
+    await buildWalk();
+    await startWalk();
+    signedIn = true;
+    await waitFor(() => expect(chat).not.toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: "End Walk" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "End Walk" })).toBeNull());
+
+    expect(chat!.getCurrentWalk()).toBeNull();
+    expect(mapEl().getAttribute("data-route-points")).toBe("0");
+    // Nothing left to clear, so no "Start over" that does nothing.
+    expect(screen.queryByRole("button", { name: "Start over" })).toBeNull();
+  });
+
+  it("the finish card's button starts a new planner chat", async () => {
+    renderPlanner();
+    await buildWalk();
+    await startWalk();
+    signedIn = true;
+    await waitFor(() => expect(chat).not.toBeNull());
+    const tick = chat!.resetTick ?? 0;
+
+    fireEvent.click(screen.getByRole("button", { name: "End Walk" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Plan a new walk|Plan another walk/ }));
+
+    await waitFor(() => expect(chat!.resetTick ?? 0).toBeGreaterThan(tick));
+  });
+
+  it("a walk ended by hand after a moment gets the calm card, no 'you finished'", async () => {
+    renderPlanner();
+    await buildWalk();
+    await startWalk();
+    fireEvent.click(screen.getByRole("button", { name: "End Walk" }));
+    expect(await screen.findByText("Walk ended")).toBeTruthy();
+    expect(screen.queryByText(/You finished your walk/)).toBeNull();
+    expect(screen.getByText("0 of 2")).toBeTruthy();
+  });
+});

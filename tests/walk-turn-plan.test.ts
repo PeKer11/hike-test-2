@@ -159,3 +159,12 @@ describe("the walk prompt", () => {
     expect(String(on.reqs[0].messages[0].content)).toMatch(/Explore mode: on/);
   });
 });
+
+// docs/MEMORY-RECSYS-REDESIGN-PLAN-2026-11-29.md: the server half of Ariel's sequence lands with the typed-diff walk turn (P4).
+describe("plan state and the 'message was cut' misread (P4)", () => {
+  it.todo("P4: a tool-less reply saying the message was cut, to a walker message of 2+ words, is re-asked once as complete");
+  it.todo("P4: each turn carries a fenced Plan state block (numbered stops, baseline, constraints in words, last 5 log lines)");
+  it.todo("P4: earlier messages go in one fenced 'Conversation so far' block; only the newest walker words are a plain user message");
+  it.todo("P4: propose_change set_loop keeps the stops; keep_same_places restores the baseline; no discovery for either");
+  it.todo("P5: find_places drops places in an excluded category and returns each place's category");
+});

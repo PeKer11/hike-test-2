@@ -1,0 +1,212 @@
+/**
+ * The exact sequence Ariel hit on his phone (docs/MEMORY-RECSYS-REDESIGN-PLAN-2026-11-29.md, P0).
+ * The real WalkPlannerApp walks a real SimulatedWalkTracker; `fetch` is the only fake. /api/walk-plan echoes the
+ * stops it is asked to keep, and says the walk closes the loop when it is asked to end at the start.
+ *
+ * Step 1 is the walk itself (two stops, A and B). Steps 2-4 need the typed-diff walk turn (P4) and category-aware discovery (P5): they are skipped until then.
+ * Step 5 (a stated budget is a hard limit) is enforced on the device since P3.
+ */
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Attraction, Coordinates, WalkPlan, WalkSegment } from "@/lib/types";
+import { DEFAULT_WALK_SETTINGS } from "@/lib/types/walk-settings";
+
+function raiseSheet() {
+  if (screen.getByTestId("walk-hud").getAttribute("data-sheet") === "peek") fireEvent.click(screen.getByRole("button", { name: /^(Expand or collapse|הרחבה או כיווץ)$/ }));
+}
+
+vi.mock("@/components/map", () => ({ DynamicMap: () => <div data-testid="map" /> }));
+let signedIn = false;
+vi.mock("@/lib/hooks/useIsSignedIn", () => ({ useIsSignedIn: () => signedIn }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+vi.mock("@/components/assistant/AssistantChat", () => ({ AssistantChat: () => null }));
+
+const { WalkPlannerApp } = await import("@/components/planner/WalkPlannerApp");
+
+const ORIGIN: Coordinates = { lat: 32.08, lng: 34.78 };
+const ROUTE: Coordinates[] = [ORIGIN, { lat: 32.116, lng: 34.78 }];
+const stop = (id: string, name: string, lat: number, category: Attraction["category"] = "museum"): Attraction => ({
+  id,
+  name,
+  coordinates: { lat, lng: 34.78 },
+  category,
+  avgVisitMinutes: 5,
+  tags: {},
+});
+const A = stop("a1", "City Museum", 32.09);
+const B = stop("a2", "Old Cathedral", 32.11);
+const segmentTo = (to: Attraction): WalkSegment => ({ from: { name: "origin", coordinates: ORIGIN }, to, distanceMeters: 900, walkingMinutes: 13 });
+const planOf = (stops: Attraction[], over: Partial<WalkPlan> = {}): WalkPlan => ({
+  orderedAttractions: stops,
+  segments: stops.map(segmentTo),
+  totalDistanceMeters: 2000,
+  totalMinutes: 40,
+  feasible: true,
+  droppedAttractions: [],
+  geometry: ROUTE,
+  ...over,
+});
+
+type Body = Record<string, unknown>;
+let walkPlanCalls: Body[];
+let assistantAnswer: { reply: string; proposal?: unknown };
+/** Minutes the next rebuild / dry run answers with (the first build is always 40). */
+let rebuildMinutes: number;
+let settingsStore: Record<string, string>;
+
+async function flush() {
+  await act(async () => {});
+}
+async function advance(ms: number) {
+  await act(async () => {
+    vi.advanceTimersByTime(ms);
+  });
+  await flush();
+}
+
+async function startSimulatedWalk() {
+  render(<WalkPlannerApp />);
+  await flush();
+  fireEvent.change(screen.getByPlaceholderText("Latitude"), { target: { value: String(ORIGIN.lat) } });
+  fireEvent.change(screen.getByPlaceholderText("Longitude"), { target: { value: String(ORIGIN.lng) } });
+  fireEvent.click(screen.getByRole("button", { name: "Build walking route" }));
+  await flush();
+  fireEvent.click(screen.getByLabelText(/Simulate this walk|הדמיית הליכה/));
+  fireEvent.click(screen.getByRole("button", { name: "Start Walk" }));
+  await flush();
+  raiseSheet();
+  signedIn = true;
+  await advance(2_000);
+}
+
+async function say(text: string) {
+  const ask = screen.queryByRole("button", { name: "Ask" });
+  if (ask) fireEvent.click(ask);
+  const box = within(screen.getByTestId("walk-chat")).getByRole("textbox");
+  fireEvent.change(box, { target: { value: text } });
+  fireEvent.submit(box.closest("form")!);
+  await flush();
+  await advance(500);
+}
+
+const chatBox = () => within(screen.getByTestId("walk-chat"));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  signedIn = false;
+  walkPlanCalls = [];
+  assistantAnswer = { reply: "ok" };
+  rebuildMinutes = 40;
+  settingsStore = { "walk-settings": JSON.stringify({ ...DEFAULT_WALK_SETTINGS, deviationMode: "ask" }) };
+  Object.defineProperty(window, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => settingsStore[key] ?? null,
+      setItem: (key: string, value: string) => void (settingsStore[key] = value),
+      removeItem: (key: string) => void delete settingsStore[key],
+      clear: () => void (settingsStore = {}),
+    },
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (typeof url === "string" && url.startsWith("/api/walk-plan")) {
+        const body = JSON.parse(String(init?.body)) as Body;
+        walkPlanCalls.push(body);
+        const kept = body.explicitAttractions as Attraction[] | undefined;
+        if (walkPlanCalls.length === 1 || !kept?.length) return { ok: true, json: async () => planOf([A, B]) };
+        const loop = body.maxEndDistanceFromOriginMeters === 0;
+        return {
+          ok: true,
+          json: async () => ({
+            ...planOf(kept, { totalMinutes: rebuildMinutes, totalDistanceMeters: rebuildMinutes * 35 }),
+            ...(loop ? { routeQuality: { endGapM: 0, closesLoop: true, repeatedKm: 0, forbiddenKm: 0 } } : {}),
+          }),
+        };
+      }
+      if (url === "/api/walk-assistant") return { ok: true, status: 200, json: async () => assistantAnswer };
+      if (url === "/api/nearby") return { ok: true, json: async () => ({ places: [] }) };
+      return { ok: false, status: 404, json: async () => ({ error: "not stubbed here" }) };
+    }),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("Ariel's sequence (Binyamina, 2026-11-29)", () => {
+  // P4: the walk turn emits set_loop; approving rebuilds the same two stops as a loop through the real start.
+  it.skip("2. 'make it circular' (with a stray last word) keeps A and B and closes the loop", async () => {
+    await startSimulatedWalk();
+    await advance(5_000);
+    assistantAnswer = { reply: "נראה שההודעה נקטעה" }; // the model misreading the stray word must not matter
+    await say("אפשר שהמסלול יהיה מעגלי אני");
+    expect(chatBox().getByText(/City Museum.*Old Cathedral/)).toBeTruthy();
+    fireEvent.click(chatBox().getByRole("button", { name: "Approve" }));
+    await flush();
+    const loop = walkPlanCalls[walkPlanCalls.length - 1];
+    expect((loop.explicitAttractions as Attraction[]).map((a) => a.id)).toEqual(["a1", "a2"]);
+    expect(loop.maxEndDistanceFromOriginMeters).toBe(0);
+    expect(loop.returnTo).toEqual(ORIGIN);
+  });
+
+  // P4: keep_same_places restores the walk's own stops; no discovery call.
+  it.skip("3. 'the same places as before, just circular' rebuilds A and B, with no discovery", async () => {
+    await startSimulatedWalk();
+    await advance(5_000);
+    await say("אני רוצה את אותם מקומות כמו קודם, רק מעגלי");
+    fireEvent.click(chatBox().getByRole("button", { name: "Approve" }));
+    await flush();
+    const last = walkPlanCalls[walkPlanCalls.length - 1];
+    expect((last.explicitAttractions as Attraction[]).map((a) => a.id)).toEqual(["a1", "a2"]);
+    expect(last.fillRemainingTime).not.toBe(true);
+  });
+
+  // P4 + P5: the proposed place carries its category, and a park is refused once gardens are excluded.
+  it.skip("4. 'I don't want a garden' never offers an approvable garden", async () => {
+    await startSimulatedWalk();
+    await advance(5_000);
+    assistantAnswer = { reply: "", proposal: { adds: [{ name: "גן סמטת החרוב", coordinates: { lat: 32.1, lng: 34.7805 }, distM: 300, category: "park" }], skipStopIndexes: [], headBack: false } };
+    await say("לא בא לי גן בעצם");
+    expect(chatBox().queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  // Red first (P0); P3 (validator + hard budget) turns it on.
+  it.skip("5. 'I have half an hour' + a 69-minute change: no Approve, an honest drop offer, nothing asked over 30", async () => {
+    await startSimulatedWalk();
+    await advance(5_000);
+    const callsBefore = walkPlanCalls.length;
+    rebuildMinutes = 69;
+    assistantAnswer = { reply: "", proposal: { adds: [{ name: "Corner Kiosk", coordinates: { lat: 32.1, lng: 34.7805 }, distM: 300 }], skipStopIndexes: [], headBack: false } };
+    await say("יש לי חצי שעה");
+    await advance(500);
+
+    // The card says what is wrong and offers the fix; it never offers to approve a 69-minute walk.
+    expect(chatBox().queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(chatBox().getByText(/69/)).toBeTruthy();
+    expect(chatBox().getByRole("button", { name: /Old Cathedral/ })).toBeTruthy();
+    // Every route asked for after the walker said 30 minutes was asked for within 30 minutes.
+    const after = walkPlanCalls.slice(callsBefore);
+    expect(after.length).toBeGreaterThan(0);
+    for (const call of after) expect(call.availableMinutes as number).toBeLessThanOrEqual(30);
+
+    // A typed yes cannot approve it either.
+    const before = walkPlanCalls.length;
+    await say("yes");
+    expect(walkPlanCalls.length).toBe(before);
+  });
+});
