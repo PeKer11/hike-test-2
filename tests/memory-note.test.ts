@@ -10,10 +10,11 @@ import { buildMemoryNote } from "@/lib/preferences/memory-note";
 
 const NOW = new Date("2026-11-29T10:00:00Z");
 const day = 86_400_000;
-const client = (rows: unknown[] | null, error: { code: string } | null = null) => ({
-  from: () => {
+const client = (rows: unknown[] | null, error: { code: string } | null = null, consent = "granted") => ({
+  from: (table: string) => {
     const c: Record<string, unknown> = {};
     for (const m of ["select", "eq", "order", "limit", "gte"]) c[m] = () => c;
+    c.maybeSingle = async () => ({ data: table === "profiles" ? { learning_consent: consent } : null, error: null });
     c.then = (resolve: (v: unknown) => void) => resolve({ data: rows, error });
     return c;
   },
@@ -39,5 +40,14 @@ describe("buildMemoryNote", () => {
     expect(m.note).toContain("צמחוני");
     expect(m.note).not.toContain("Already walked");
     expect(m.avoidPlaceIds).toEqual([]);
+  });
+
+  it("with learning declined, walked places are neither read into the chat nor used to hide places (review S11)", async () => {
+    const rows = [{ id: "g", source: "google", place_ref: "ChIJ9", label: null, walked_on: null, created_at: NOW.toISOString() }, { id: "a", source: "area", place_ref: "x", label: "גן מאיר", walked_on: null, created_at: NOW.toISOString() }];
+    const m = await buildMemoryNote(client(rows, null, "declined") as never, "u1", NOW);
+    expect(m.note).not.toContain("גן מאיר");
+    expect(m.avoidPlaceIds).toEqual([]);
+    expect(m.walked).toEqual([]);
+    expect(m.note).toContain("צמחוני");
   });
 });

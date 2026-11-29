@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Coordinates } from "@/lib/types";
 
+import { hasLearningConsent } from "./consent";
 import { selectFactsForPrompt } from "./fact-extractor";
 import { getStandingFacts } from "./fact-store";
 import { listWalkedPlaces, osmSpot, type WalkedPlace } from "./walked-places";
@@ -22,7 +23,8 @@ export interface MemoryNote {
 export async function buildMemoryNote(client: SupabaseClient, userId: string, now: Date): Promise<MemoryNote> {
   const [facts, walked] = await Promise.all([
     getStandingFacts(client as never, userId).catch(() => []),
-    listWalkedPlaces(client, userId, now, { days: 90, limit: 100 }),
+    // Learning declined: places stored before are neither read into a chat nor used to hide places (they can still be deleted in Settings).
+    hasLearningConsent(client, userId).then((ok) => (ok ? listWalkedPlaces(client, userId, now, { days: 90, limit: 100 }) : [])),
   ]);
   const chosen = selectFactsForPrompt(facts, now);
   // At most 30 names go to the model; every Google id still steers the searches.

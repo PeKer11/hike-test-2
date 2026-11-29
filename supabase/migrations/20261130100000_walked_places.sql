@@ -11,6 +11,8 @@ create table if not exists public.walked_places (
   walked_on date,
   origin text not null check (origin in ('chat','walk_end','settings')),
   created_at timestamptz not null default now(),
+  -- Google's terms: a Google place is its id alone, never its name.
+  constraint walked_places_google_no_label check (source <> 'google' or label is null),
   unique (user_id, source, place_ref)
 );
 
@@ -20,6 +22,9 @@ alter table public.walked_places enable row level security;
 revoke all on table public.walked_places from anon, public;
 grant select, insert, delete on table public.walked_places to authenticated;
 
+drop policy if exists "own select" on public.walked_places;
 create policy "own select" on public.walked_places for select to authenticated using (auth.uid() = user_id);
+drop policy if exists "own insert" on public.walked_places;
 create policy "own insert" on public.walked_places for insert to authenticated with check (auth.uid() = user_id);
+drop policy if exists "own delete" on public.walked_places;
 create policy "own delete" on public.walked_places for delete to authenticated using (auth.uid() = user_id);
