@@ -1,4 +1,4 @@
-import type { Attraction, Coordinates } from "@/lib/types";
+import type { Attraction, AttractionCategory, Coordinates } from "@/lib/types";
 import type { WalkCompanionInput } from "@/lib/types/walk-companion";
 
 export interface PlanRequestArgs {
@@ -22,6 +22,8 @@ export interface PlanRequestArgs {
   activePinnedIds: string[];
   visitedIds: Iterable<string>;
   droppedIds: Iterable<string>;
+  /** Kinds of place the walker said no to (mid-walk): discovery leaves them out. */
+  excludeCategories?: AttractionCategory[];
   stopCount: number | null;
   notableOnly: boolean;
   learnPreferences: boolean;
@@ -56,6 +58,7 @@ export function walkPlanRequestBody(a: PlanRequestArgs): Record<string, unknown>
     explore: options?.explore === true ? true : undefined,
     // Mid-walk, what discovery turns up must not be a place the walker has already been to or dropped.
     excludeIds: options?.autoResume ? [...new Set([...a.visitedIds, ...a.droppedIds])] : undefined,
+    excludeCategories: a.excludeCategories?.length ? a.excludeCategories : undefined,
     stopCount: a.stopCount ?? undefined,
     notableOnly: a.notableOnly,
     learnPreferences: a.learnPreferences,

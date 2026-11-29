@@ -109,8 +109,11 @@ interface WalkPlanApiRequest {
    * stops named in `explicitAttractions` are the client's own list and are never filtered here.
    */
   excludeIds?: string[];
+  /** Kinds of place the walker said no to: discovery never offers one (the client's own stops are its decision). */
+  excludeCategories?: string[];
 }
 
+const KINDS = new Set<string>(["food", "nature", "park", "museum", "landmark", "viewpoint", "religious", "shopping", "entertainment", "other"]);
 const FORWARD_CONE_DEG = 90;
 /** Most excluded ids read from one request (a walk visits a handful; this is only a bound). */
 const MAX_EXCLUDE_IDS = 500;
@@ -474,8 +477,13 @@ export async function POST(request: Request): Promise<NextResponse> {
         ? body.excludeIds.filter((id): id is string => typeof id === "string").slice(0, MAX_EXCLUDE_IDS)
         : [],
     );
-    const notExcluded = <T extends { id: string }>(list: T[]): T[] =>
-      excluded.size === 0 ? list : list.filter((c) => !excluded.has(c.id));
+    const excludedKinds = new Set(
+      Array.isArray(body.excludeCategories)
+        ? body.excludeCategories.filter((c): c is AttractionCategory => typeof c === "string" && KINDS.has(c)).slice(0, 10)
+        : [],
+    );
+    const notExcluded = <T extends { id: string; category: AttractionCategory }>(list: T[]): T[] =>
+      excluded.size === 0 && excludedKinds.size === 0 ? list : list.filter((c) => !excluded.has(c.id) && !excludedKinds.has(c.category));
     const aheadOnly = <T extends { coordinates: Coordinates }>(
       list: T[],
       from: Coordinates,

@@ -120,6 +120,7 @@ export const WALK_TOOL_ARGS = {
       query: z.string().max(200).optional(),
       category: z.enum(KINDS).optional(),
       radius_m: z.number().min(100).max(3000).optional(),
+      near_stop: z.number().int().min(1).max(50).optional(),
     })
     .strict(),
   propose_plan: z

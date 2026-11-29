@@ -1,6 +1,6 @@
 import { simplifyPath } from "@/lib/places/path";
 import { accessBody } from "@/lib/walk/active-access";
-import type { Coordinates } from "@/lib/types";
+import type { AttractionCategory, Coordinates } from "@/lib/types";
 import type { DiscoveryItem } from "@/lib/types/discovery";
 import {
   buildDirectionOptions,
@@ -27,6 +27,8 @@ export interface OptionsContext {
   speedMpm: number;
   items: DiscoveryItem[];
   excludeIds: ReadonlySet<string>;
+  /** Kinds of place the walker said no to. */
+  excludeCategories?: readonly AttractionCategory[];
   /** The plan being left behind (its remaining line), for `overlapPlan`. */
   abandonedPlan: Coordinates[];
 }
@@ -69,6 +71,7 @@ export function planDirectionOptions(ctx: OptionsContext): DirectionOption[] {
     speedMpm: ctx.speedMpm,
     items: ctx.items,
     excludeIds: ctx.excludeIds,
+    excludeCategories: ctx.excludeCategories,
   });
 }
 

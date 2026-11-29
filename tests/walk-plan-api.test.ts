@@ -1476,6 +1476,22 @@ describe("POST /api/walk-plan — excludeIds (places already visited or dropped)
     expect((await kept.json()).orderedAttractions.map((a: Attraction) => a.id)).toContain("visited-one");
   });
 
+  it("excludeCategories keeps a kind out of discovery, never out of the client's own stops", async () => {
+    const park = { ...makeAttraction("a-park", 32.082, 34.78, 15), category: "park" as const };
+    mockFetchAttractions.mockResolvedValue([park, makeAttraction("fresh-one", 32.083, 34.78, 15)]);
+    const fill = await POST(postRequest({ ...baseBody([named]), fillRemainingTime: true, excludeCategories: ["park", 7] }));
+    const filled = await fill.json();
+    const seen = [...filled.orderedAttractions, ...filled.droppedAttractions].map((a: Attraction) => a.id);
+    expect(seen).not.toContain("a-park");
+    expect(seen).toContain("fresh-one");
+
+    const open = await POST(postRequest({ lat: origin.lat, lng: origin.lng, availableMinutes: 90, walkingPaceMinPerKm: 15, excludeCategories: ["park"] }));
+    expect((await open.json()).orderedAttractions.map((a: Attraction) => a.id)).not.toContain("a-park");
+
+    const kept = await POST(postRequest({ ...baseBody([park]), excludeCategories: ["park"] }));
+    expect((await kept.json()).orderedAttractions.map((a: Attraction) => a.id)).toContain("a-park");
+  });
+
   it("ignores a malformed excludeIds", async () => {
     mockFetchAttractions.mockResolvedValueOnce([makeAttraction("fresh-one", 32.083, 34.78, 15)]);
     const response = await POST(

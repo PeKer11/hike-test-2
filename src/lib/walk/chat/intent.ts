@@ -1,3 +1,4 @@
+import type { Coordinates } from "@/lib/types";
 import type { AmenityKind } from "@/lib/walk/companion/companion-types";
 
 export type ChatIntentName =
@@ -23,6 +24,8 @@ export interface ChatStop {
   id: string;
   name: string;
   pinned: boolean;
+  /** Where it is, when known: the model may look for a replacement near it. */
+  coordinates?: Coordinates;
 }
 
 // English keywords match at a word start (so "cafes" works, "site" does not hit "sit"); WHOLE_WORDS

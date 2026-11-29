@@ -4,7 +4,8 @@ vi.mock("server-only", () => ({}));
 
 const searchTextPlaces = vi.fn();
 const searchNearbyPlaces = vi.fn();
-vi.mock("@/lib/api/google-places-client", () => ({
+vi.mock("@/lib/api/google-places-client", async (orig) => ({
+  categoryOfGooglePlace: (await orig<typeof import("@/lib/api/google-places-client")>()).categoryOfGooglePlace,
   searchTextPlaces: (...a: unknown[]) => searchTextPlaces(...a),
   searchNearbyPlaces: (...a: unknown[]) => searchNearbyPlaces(...a),
 }));
@@ -50,7 +51,7 @@ describe("a radius the walker asked for", () => {
     expect(searchTextPlaces.mock.calls[0][4]).toBe(500);
     const offered = JSON.parse(s.output()) as Array<{ name: string; dist_m: number }>;
     expect(offered.map((p) => p.name)).toEqual(["Near Fountain"]);
-    expect(r.proposal?.adds).toEqual([{ name: "Near Fountain", coordinates: place("Near Fountain", 300).coordinates, distM: expect.any(Number) }]);
+    expect(r.proposal?.adds).toEqual([{ name: "Near Fountain", coordinates: place("Near Fountain", 300).coordinates, distM: expect.any(Number), category: "other" }]);
   });
 
   it("overrides a larger radius_m the model passes", async () => {

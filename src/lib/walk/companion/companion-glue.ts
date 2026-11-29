@@ -1,7 +1,7 @@
 import { amenityKindOfTags } from "@/lib/attractions/amenity-tags";
 import { poiKey } from "@/lib/preferences/poi-key";
 import type { QuestionEntry, WalkEndInput } from "@/lib/preferences/companion-memory";
-import type { Attraction, Coordinates, NearbyPlace } from "@/lib/types";
+import type { Attraction, AttractionCategory, Coordinates, NearbyPlace } from "@/lib/types";
 import type { DiscoveryItem, WalkEnvironment } from "@/lib/types/discovery";
 import { haversineDistance } from "@/lib/utils/geo";
 import { canOfferAdd } from "@/lib/walk/detour-offer";
@@ -335,12 +335,15 @@ export function pickAddPlace(
     excludeIds?: readonly string[];
     /** A distance the walker asked for: places farther than this from them are not offered. */
     within?: { position: Coordinates; radiusM: number };
+    /** Kinds of place the walker said no to. */
+    excludeCategories?: readonly AttractionCategory[];
   },
 ): { id: string; name: string; detourMin: number } | null {
   let best: DiscoveryItem | null = null;
   for (const item of items) {
     if (item.tier !== "registered" || item.state !== "new" || item.frame === null) continue;
     if (args.excludeIds?.includes(item.id)) continue;
+    if (args.excludeCategories?.includes(item.attraction.category)) continue;
     if (args.within && haversineDistance(args.within.position, item.attraction.coordinates) > args.within.radiusM) continue;
     if (
       !canOfferAdd({

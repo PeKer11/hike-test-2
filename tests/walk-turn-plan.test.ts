@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const search = vi.fn();
-vi.mock("@/lib/api/google-places-client", () => ({
+vi.mock("@/lib/api/google-places-client", async (orig) => ({
+  categoryOfGooglePlace: (await orig<typeof import("@/lib/api/google-places-client")>()).categoryOfGooglePlace,
   searchTextPlaces: (...a: unknown[]) => search(...a),
   searchNearbyPlaces: vi.fn(async () => []),
 }));
@@ -45,7 +46,7 @@ describe("propose_plan", () => {
     const m = model([find, () => ({ content: "I added Erez, does it fit?", toolCalls: [tc("p", "propose_plan", { add: ["p1"], skip: [2] })] })]);
     const r = await run(m);
     expect(r.reply).toBe("");
-    expect(r.proposal).toEqual({ adds: [{ name: "Erez", coordinates: place("Erez", 1).coordinates, distM: expect.any(Number) }], skipStopIndexes: [1], headBack: false });
+    expect(r.proposal).toEqual({ adds: [{ name: "Erez", coordinates: place("Erez", 1).coordinates, distM: expect.any(Number), category: "other" }], skipStopIndexes: [1], headBack: false });
   });
 
   it("the last propose_plan of a turn wins", async () => {
@@ -240,5 +241,57 @@ describe("plan state and the 'message was cut' misread (P4)", () => {
     expect(WALK_SYSTEM).toMatch(/head_back = skip the rest and go straight back to the start now/);
   });
 
-  it.todo("P5: find_places drops places in an excluded category and returns each place's category");
+});
+
+describe("category-aware discovery (P5)", () => {
+  const typed = (name: string, i: number, types: string[]) => ({ ...place(name, i), primaryType: types[0] ?? null, types });
+  const plan = { baseline: ["A", "B", "C"], loop: false, excludedCategories: ["park" as const], excludedPlaces: ["Old Khan"], log: [] };
+  const findOut = (calls: Array<object>) => {
+    let out = "";
+    const m = model([
+      () => ({ content: null, toolCalls: [tc("f", "find_places", calls[0])] }),
+      (req) => {
+        out = String(req.messages.at(-1)?.content);
+        return { content: "ok", toolCalls: [] };
+      },
+    ]);
+    return { m, out: () => JSON.parse(out) as Array<{ id: string; name: string; category: string; dist_m: number; detour_m?: number }> };
+  };
+
+  it("find_places drops places in an excluded category and returns each place's category", async () => {
+    search.mockResolvedValue([typed("Rose Garden", 1, ["park"]), typed("Old Khan", 2, ["tourist_attraction"]), typed("Cafe Roma", 3, ["cafe"])]);
+    const f = findOut([{ query: "something nice" }]);
+    await run(f.m, { plan });
+    expect(f.out()).toEqual([{ id: "p1", name: "Cafe Roma", category: "food", dist_m: expect.any(Number) }]);
+  });
+
+  it("a proposed place carries its category", async () => {
+    search.mockResolvedValue([typed("Cafe Roma", 1, ["cafe"])]);
+    const m = model([find, () => ({ content: null, toolCalls: [tc("p", "propose_plan", { add: ["p1"], skip: [] })] })]);
+    expect((await run(m)).proposal?.adds[0].category).toBe("food");
+  });
+
+  it("near_stop searches around that stop, leaves the stop itself out, and ranks by the detour between its neighbours", async () => {
+    search.mockReset();
+    // Stops on a line north: walker at 32.000, A 32.010, B 32.020, C 32.030. Replace B (2).
+    const at = (lat: number, lng = 34) => ({ lat, lng });
+    search.mockResolvedValue([
+      { name: "B itself", coordinates: at(32.02), primaryType: null, types: [] },
+      { name: "Off to the side", coordinates: at(32.02, 34.01), primaryType: null, types: [] },
+      { name: "On the line", coordinates: at(32.021), primaryType: null, types: [] },
+    ]);
+    const f = findOut([{ query: "something", near_stop: 2 }]);
+    await run(f.m, { stopPoints: [at(32.01), at(32.02), at(32.03)] });
+    expect(search.mock.calls[0][1]).toEqual(at(32.02));
+    const out = f.out();
+    expect(out.map((p) => p.name)).toEqual(["On the line", "Off to the side"]);
+    expect(out[0].detour_m).toBeLessThan(out[1].detour_m!);
+  });
+
+  it("near_stop with no known location is an error the model sees", async () => {
+    search.mockReset();
+    const f = findOut([{ query: "something", near_stop: 2 }]);
+    await run(f.m);
+    expect(search).not.toHaveBeenCalled();
+  });
 });

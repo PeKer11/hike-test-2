@@ -45,6 +45,8 @@ export interface DirectionInput {
   items: DiscoveryItem[];
   /** Ids never to offer: visited, dismissed, offered twice, behind the walker. */
   excludeIds: ReadonlySet<string>;
+  /** Kinds of place the walker said no to: never a stop of any option. */
+  excludeCategories?: readonly AttractionCategory[];
 }
 
 const NATURE_CATEGORIES: AttractionCategory[] = ["nature", "park", "viewpoint"];
@@ -190,6 +192,7 @@ export function buildDirectionOptions(input: DirectionInput): DirectionOption[] 
     .filter(
       (i) =>
         !excludeIds.has(i.id) &&
+        !input.excludeCategories?.includes(i.attraction.category) &&
         (i.state === "new" || i.state === "announced" || i.state === "offered") &&
         (i.tier === "registered" || i.tier === "mapped-unnamed"),
     )

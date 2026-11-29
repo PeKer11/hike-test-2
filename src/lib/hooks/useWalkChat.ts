@@ -444,7 +444,7 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
           const res = await (doFetch ?? fetch)("/api/walk-assistant", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ history, position: ctx.position, stops: ctx.stops.map((s) => s.name), timing: ctx.timing, ...(ctx.plan ? { plan: ctx.plan.wire } : {}), ...(pendingCard ? { pending: pendingCard } : {}), ...(radiusM ? { radiusM } : {}), ...(maxAdds ? { maxAdds } : {}), ...(explore ? { explore: true } : {}) }),
+            body: JSON.stringify({ history, position: ctx.position, stops: ctx.stops.map((s) => s.name), stopPoints: ctx.stops.map((s) => s.coordinates ?? null), timing: ctx.timing, ...(ctx.plan ? { plan: ctx.plan.wire } : {}), ...(pendingCard ? { pending: pendingCard } : {}), ...(radiusM ? { radiusM } : {}), ...(maxAdds ? { maxAdds } : {}), ...(explore ? { explore: true } : {}) }),
             signal: controller.signal,
           });
           if (stale()) return;

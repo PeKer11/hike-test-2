@@ -76,6 +76,13 @@ export async function POST(request: Request): Promise<NextResponse> {
     : [];
 
   const plan = parsePlan(body.plan);
+  // Where each stop is (for replacing one with a place nearby); anything malformed is just unknown.
+  const stopPoints = Array.isArray(body.stopPoints)
+    ? body.stopPoints.slice(0, stops.length).map((p) => {
+        const c = p as { lat?: unknown; lng?: unknown } | null;
+        return c && typeof c.lat === "number" && typeof c.lng === "number" && Math.abs(c.lat) <= 90 && Math.abs(c.lng) <= 180 ? { lat: c.lat, lng: c.lng } : null;
+      })
+    : undefined;
 
   const radiusM =
     typeof body.radiusM === "number" && Number.isFinite(body.radiusM) ? Math.min(3000, Math.max(100, Math.round(body.radiusM))) : undefined;
@@ -120,7 +127,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       { userId: user.id, ip: callerKey(request) },
       3,
       async (choice, effort) => {
-        const turn = await runWalkTurn({ history, position: { lat: pos.lat as number, lng: pos.lng as number }, stops, timing, memoryNote, choice, effort, costCeilingMicros: walkCeiling, places, pending, radiusM, maxAdds, explore: body.explore === true, plan });
+        const turn = await runWalkTurn({ history, position: { lat: pos.lat as number, lng: pos.lng as number }, stops, stopPoints, timing, memoryNote, choice, effort, costCeilingMicros: walkCeiling, places, pending, radiusM, maxAdds, explore: body.explore === true, plan });
         return { value: turn, billedMicros: turn.billedMicros };
       },
       {},

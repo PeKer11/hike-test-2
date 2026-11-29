@@ -1,4 +1,4 @@
-import { searchNearbyPlaces, searchTextPlaces } from "@/lib/api/google-places-client";
+import { categoryOfGooglePlace, searchNearbyPlaces, searchTextPlaces, type GooglePlace } from "@/lib/api/google-places-client";
 import type { PlacesGate } from "@/lib/api/places-quota";
 import type { ProviderChoice } from "@/lib/llm/config";
 import { ceilingMicros, estimateCallMicros, estimateCostMicros } from "@/lib/llm/pricing";
@@ -20,6 +20,7 @@ const CATEGORIES: AttractionCategory[] = ["food", "nature", "park", "museum", "l
 export const WALK_SYSTEM = `You are Traike's companion for a walker who is walking right now. Talk to them like a friendly local who knows the area: answer anything, in their language, in one or two short sentences. Answer what was asked in one short sentence. Never suggest a change the walker did not ask for.
 - To mention a real place you must look it up with find_places first (it uses their current position). Only name places the tool returned.
 - When the walker asks for any change to the walk (add, remove, swap, shorten, head back), find what you need, then call propose_plan ONCE with the complete change and write no text: the app shows it to the walker with Approve / No. Put every change they asked for in that one call: add = place ids from find_places, skip = the numbers of their remaining stops, head_back = true to take them back to the start (alone, never together with add or skip). If they ask to remove a stop, always include it in skip, even if they asked before.
+- To swap a stop for another place, call find_places with near_stop = that stop's number (places come nearest the walk first, with detour_m), then propose_plan with skip = that number and add = the new place.
 - If they ask you to add or pick a stop, choose the best fit yourself (find_places, then propose_plan with exactly the number of places they asked for: a range or a vague amount means the smallest number, \"bigger\" or \"longer\" with no count means one, and one if they did not say; never add a place they did not ask for). If they asked you to ask first, do not search yet: ask one short question about the kind of place they want.
 - If nothing fits (no place found, or none inside the distance they asked for), call nothing_found and write no text.
 - An open proposal (below) is replaced by your new propose_plan: include whatever the walker still wants from it (find the places again if you need their ids). A plain question about it gets a short answer and no propose_plan.
@@ -44,13 +45,14 @@ const TOOLS: ToolDef[] = [
     type: "function",
     function: {
       name: "find_places",
-      description: "Find real places near the walker's current position. Give a free-text `query` (e.g. 'bench in a park', 'ice cream') or a `category`.",
+      description: "Find real places near the walker's current position, or near one of their stops (near_stop = its number, to replace it). Give a free-text `query` (e.g. 'bench in a park', 'ice cream') or a `category`.",
       parameters: {
         type: "object",
         properties: {
           query: { type: "string" },
           category: { type: "string", enum: CATEGORIES },
           radius_m: { type: "number" },
+          near_stop: { type: "number" },
         },
         additionalProperties: false,
       },
@@ -92,7 +94,7 @@ const TOOLS: ToolDef[] = [
 
 /** The one change the model proposes in a turn; the app shows it as a card. */
 export interface WalkProposal {
-  adds: Array<{ name: string; coordinates: Coordinates; distM: number }>;
+  adds: Array<{ name: string; coordinates: Coordinates; distM: number; category: AttractionCategory }>;
   skipStopIndexes: number[];
   headBack: boolean;
   /** Walk the stops back to the start (the same stops, a closed loop). */
@@ -147,6 +149,8 @@ export interface WalkTurnInput {
   history: Array<{ role: "user" | "assistant"; content: string }>;
   position: Coordinates;
   stops: string[];
+  /** Where each remaining stop is (same order as `stops`), when the device sent it: for replacing a stop nearby. */
+  stopPoints?: Array<Coordinates | null>;
   timing?: WalkTiming;
   /** What is already remembered about the walker (see route.ts). */
   memoryNote?: string;
@@ -169,6 +173,10 @@ export interface WalkTurnInput {
 }
 
 /** A model that misreads a short or odd message says it was cut; the walker's words were complete. */
+/** Two places this close are one place (the planner's own rule). */
+const SAME_PLACE_M = 40;
+const normName = (n: string) => n.trim().toLowerCase().replace(/\s+/g, " ");
+
 const CUT_CLAIM = /נקטע|נחתכ|הודעה.*(חסר|לא הושלמ)|was cut|got cut|cut off|incomplete message/i;
 const COMPLETE_NUDGE = "The walker's message is complete as written; act on it now.";
 
@@ -205,7 +213,10 @@ export async function runWalkTurn(
   call: typeof callOpenAiTools = toolCallFor(input.choice.provider),
   search: WalkTurnPlaces = { text: searchTextPlaces, nearby: searchNearbyPlaces },
 ): Promise<{ reply: string; proposal?: WalkProposal; noMatch?: NoMatchReason; remembered: string[]; billedMicros: number }> {
-  const found = new Map<string, { name: string; coordinates: Coordinates }>();
+  const found = new Map<string, { name: string; coordinates: Coordinates; category: AttractionCategory }>();
+  // What the walker said no to: such a place is never even listed to the model.
+  const excludedKinds = new Set(input.plan?.excludedCategories ?? []);
+  const excludedNames = new Set((input.plan?.excludedPlaces ?? []).map(normName));
   let proposal: WalkProposal | undefined;
   let noMatch: NoMatchReason | undefined;
   const remembered: string[] = [];
@@ -298,26 +309,45 @@ export async function runWalkTurn(
           const radius = asked !== null ? Math.min(3000, Math.max(100, asked)) : 1000;
           const category = CATEGORIES.find((c) => c === args.category);
           const query = typeof args.query === "string" ? args.query.trim().slice(0, 100) : "";
+          // Replacing a stop: search around it, and rank by the detour it adds between its neighbours.
+          const nearNo = typeof args.near_stop === "number" ? args.near_stop : null;
+          const anchor = nearNo !== null ? input.stopPoints?.[nearNo - 1] ?? null : null;
+          if (nearNo !== null && !anchor) {
+            messages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify({ error: `no location for stop ${nearNo}: search without near_stop` }) });
+            continue;
+          }
+          const prev = anchor && nearNo !== null ? (nearNo > 1 ? input.stopPoints?.[nearNo - 2] : null) ?? input.position : null;
+          const next = anchor && nearNo !== null ? input.stopPoints?.[nearNo] ?? null : null;
+          const detour = (c: Coordinates) =>
+            prev ? haversineDistance(prev, c) + (next ? haversineDistance(c, next) - haversineDistance(prev, next) : 0) : 0;
+          const center = anchor ?? input.position;
           if (input.places && !(await input.places.take())) {
             messages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify({ error: "place search limit reached for today: tell the walker" }) });
             continue;
           }
           const places = query
-            ? await search.text(query, input.position, asked !== null ? 10 : 6, false, asked !== null ? radius : undefined)
+            ? await search.text(query, center, asked !== null ? 10 : 6, false, asked !== null ? radius : undefined)
             : category
-              ? await search.nearby(category, input.position, radius, 6)
+              ? await search.nearby(category, center, radius, 6)
               : [];
           const base = found.size;
           output = places
-            .map((p) => ({ p, d: Math.round(haversineDistance(input.position, p.coordinates)) }))
+            .map((p) => ({
+              p,
+              kind: categoryOfGooglePlace({ ...p, primaryType: p.primaryType ?? null, types: p.types ?? [] } as GooglePlace),
+              d: Math.round(haversineDistance(input.position, p.coordinates)),
+              detourM: Math.round(detour(p.coordinates)),
+            }))
             .filter(({ d }) => !query || asked === null || d <= radius)
-            .sort((a, b) => a.d - b.d)
+            .filter(({ p, kind }) => !excludedKinds.has(kind) && !excludedNames.has(normName(p.name)))
+            .filter(({ p }) => !anchor || haversineDistance(anchor, p.coordinates) > SAME_PLACE_M)
+            .sort((a, b) => (anchor ? a.detourM - b.detourM : a.d - b.d))
             .slice(0, 5)
-            .map(({ p, d }, n) => {
+            .map(({ p, kind, d, detourM }, n) => {
               const id = `p${base + n + 1}`;
               const name = cleanUntrustedText(p.name, 120);
-              found.set(id, { name, coordinates: p.coordinates });
-              return { id, name, dist_m: d };
+              found.set(id, { name, coordinates: p.coordinates, category: kind });
+              return { id, name, category: kind, dist_m: d, ...(anchor ? { detour_m: detourM } : {}) };
             });
           if ((output as unknown[]).length === 0) output = { error: "nothing found" };
         } else if (name === "remember") {
@@ -345,7 +375,7 @@ export async function runWalkTurn(
             proposal = {
               adds: ids.slice(0, 3).map((id) => {
                 const p = found.get(id)!;
-                return { name: p.name, coordinates: p.coordinates, distM: Math.round(haversineDistance(input.position, p.coordinates)) };
+                return { name: p.name, coordinates: p.coordinates, distM: Math.round(haversineDistance(input.position, p.coordinates)), category: p.category };
               }),
               skipStopIndexes: skips.map((n) => n - 1),
               headBack,

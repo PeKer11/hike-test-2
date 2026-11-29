@@ -58,6 +58,12 @@ describe("sector helpers", () => {
 });
 
 describe("buildDirectionOptions", () => {
+  it("never routes through a kind the walker said no to", () => {
+    const out = buildDirectionOptions(input({ excludeCategories: ["nature"] }));
+    expect(out.flatMap((o) => o.stops.map((s) => s.id))).not.toContain("n1");
+    expect(buildDirectionOptions(input()).flatMap((o) => o.stops.map((s) => s.id))).toContain("n1");
+  });
+
   it("excludes the came-from sector (+-45 degrees) from every option", () => {
     const south = foodItem("south", at(0, -500), { score: 99 });
     const out = buildDirectionOptions(input({ items: [south, natureItem("n1"), foodItem("f1")] }));

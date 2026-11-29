@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const search = vi.fn();
-vi.mock("@/lib/api/google-places-client", () => ({
+vi.mock("@/lib/api/google-places-client", async (orig) => ({
+  categoryOfGooglePlace: (await orig<typeof import("@/lib/api/google-places-client")>()).categoryOfGooglePlace,
   searchTextPlaces: (...a: unknown[]) => search(...a),
   searchNearbyPlaces: vi.fn(async () => []),
 }));

@@ -149,6 +149,17 @@ describe("pickAddPlace", () => {
   });
 });
 
+describe("pickAddPlace with kinds the walker said no to", () => {
+  it("never offers a place of an excluded kind", () => {
+    const frame = { alongM: 100, lateralM: 40, side: "left" as const, segIdx: 0 };
+    const park = item("park", at(40, 100), { frame, detourMin: 2, score: 9, category: "park" });
+    const cafe = item("cafe", at(40, 120), { frame, detourMin: 2, score: 1, category: "food" });
+    const base = { speedMpm: 80, remainingWalkMin: 60, environment: "urban" as const };
+    expect(pickAddPlace([park, cafe], { ...base, excludeCategories: ["park"] })?.id).toBe("cafe");
+    expect(pickAddPlace([park], { ...base, excludeCategories: ["park"] })).toBeNull();
+  });
+});
+
 describe("pickAddPlace with a radius the walker asked for", () => {
   it("ignores places farther than the radius from the walker, even when they score higher", () => {
     const frame = { alongM: 100, lateralM: 40, side: "left" as const, segIdx: 0 };

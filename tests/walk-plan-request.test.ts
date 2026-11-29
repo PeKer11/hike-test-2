@@ -35,6 +35,11 @@ describe("walkPlanRequestBody", () => {
     expect(b.fixedOrder).toBeUndefined();
   });
 
+  it("sends the kinds the walker said no to, and nothing when there are none", () => {
+    expect(walkPlanRequestBody({ ...base, options: { autoResume: true }, excludeCategories: ["park"] }).excludeCategories).toEqual(["park"]);
+    expect(walkPlanRequestBody({ ...base, options: { autoResume: true }, excludeCategories: [] }).excludeCategories).toBeUndefined();
+  });
+
   it("sends explore only when the walker's words asked for it", () => {
     expect(walkPlanRequestBody({ ...base, options: { explore: true } }).explore).toBe(true);
     expect(walkPlanRequestBody({ ...base, options: {} }).explore).toBeUndefined();

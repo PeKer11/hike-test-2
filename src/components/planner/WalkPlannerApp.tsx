@@ -770,6 +770,7 @@ export function WalkPlannerApp({
       // A satellite find is never a destination the app proposes.
       items: discovery.items().filter((i) => i.tier !== "detected"),
       excludeIds: new Set([...visited, ...discovery.offeredTwice()]),
+      excludeCategories: planStateRef.current?.hard.excludedCategories,
       abandonedPlan: matched
         ? remainingRoute(walkGeometryRef.current, matched.segmentIndex, matched.point)
         : walkGeometryRef.current,
@@ -1910,6 +1911,7 @@ export function WalkPlannerApp({
             activePinnedIds,
             visitedIds,
             droppedIds: droppedStopIdsRef.current,
+            excludeCategories: planStateRef.current?.hard.excludedCategories,
             stopCount: promptStopCount,
             notableOnly: promptNotableOnly,
             learnPreferences: walkSettings.preferenceLearningEnabled,
@@ -2281,6 +2283,7 @@ export function WalkPlannerApp({
       remainingWalkMin: snap.tick.remainingWalkMin,
       environment: snap.tick.environment,
       excludeIds: snap.tick.remainingStops.map((st) => st.id),
+      excludeCategories: planStateRef.current?.hard.excludedCategories,
       ...(radiusM ? { within: { position: snap.tick.position, radiusM } } : {}),
     });
     return pick ? discovery.collection.items.get(pick.id) ?? null : null;
@@ -2407,6 +2410,7 @@ export function WalkPlannerApp({
           activePinnedIds: (change.options.pinnedIds ?? []).filter((id) => !visitedIds.has(id)),
           visitedIds,
           droppedIds: new Set([...droppedStopIdsRef.current, ...action.dropStopIds]),
+          excludeCategories: planStateRef.current?.hard.excludedCategories,
           stopCount: promptStopCount,
           notableOnly: promptNotableOnly,
           learnPreferences: false,
@@ -2642,7 +2646,7 @@ export function WalkPlannerApp({
         pace,
         addPlace:
           paceAdvisory?.kind === "fast"
-            ? pickAddPlace(items, { speedMpm: pricedSpeedMpm, remainingWalkMin, environment, excludeIds: remainingStops.map((st) => st.id) })
+            ? pickAddPlace(items, { speedMpm: pricedSpeedMpm, remainingWalkMin, environment, excludeIds: remainingStops.map((st) => st.id), excludeCategories: planStateRef.current?.hard.excludedCategories })
             : null,
         amenities: [
           ...amenityItemsFromPlaces(discovery.amenities(), (p) => discovery.frameOf(p)),
@@ -4477,7 +4481,11 @@ export function WalkPlannerApp({
       const route = companionRouteState();
       if (!route) return null;
       return {
-        stops: snap.tick.remainingStops.map((st) => ({ ...st, pinned: st.pinned === true })),
+        stops: snap.tick.remainingStops.map((st) => ({
+          ...st,
+          pinned: st.pinned === true,
+          coordinates: walkPlanRef.current?.orderedAttractions.find((a) => a.id === st.id)?.coordinates,
+        })),
         ...(planStateRef.current
           ? {
               plan: {
