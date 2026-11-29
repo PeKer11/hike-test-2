@@ -62,9 +62,16 @@ export function budgetFromText(text: string): number | null {
   return null;
 }
 
+const START_PLACES = "אותו מקום|אותה נקודה|אותו המקום|נקודת ההתחלה|מקום ש(?:ה)?תחלתי|מקום שהתחלנו|איפה ש(?:ה)?תחלתי|איפה שהתחלנו";
+
 const LOOP_ON = [
   ...["מעגלי", "מעגלית", "מעגל", "סיבוב", "לסיים בהתחלה", "לסיים בנקודת ההתחלה", "ולחזור להתחלה", "בסוף לחזור להתחלה", "לחזור לנקודת ההתחלה", "לחזור לאותה נקודה"].map(he),
-  ...["loop", "circular", "round trip", "roundtrip", "back where i started", "end where i started", "end at the start", "back to the start at the end"].map(en),
+  ...["loop", "circular", "round trip", "roundtrip", "back where i started", "end where i started", "end at the start", "back to the start at the end", "back to where i started", "back to where we started", "end where we started", "finish where i started", "finish where we started"].map(en),
+  // The route is the subject, the verb is future or infinitive, the place is the start: "שהמסלול יחזור לאותו מקום שהתחלתי".
+  // "תחזיר אותי / קח אותי להתחלה" (head back now) has none of these verbs.
+  `(?<![\\p{L}\\d])(?:ש?י?חזור|שתחזור|ש?(?:י|ת)סתיים|ש?(?:יי|תי|י|ת)גמר|להסתיים) (?:ל|ב|אל )?(?:${START_PLACES}|התחלה)(?![\\p{L}\\d])`,
+  // "לחזור להתחלה" alone may mean "head back now": the infinitive needs the start said in full.
+  `(?<![\\p{L}\\d])(?:לחזור|לסיים) (?:ל|ב|אל )?(?:${START_PLACES})(?![\\p{L}\\d])`,
 ];
 const LOOP_OFF = [...["לא מעגלי", "לא מעגל", "בלי מעגל", "לא צריך לחזור"].map(he), ...["not a loop", "no loop", "not circular", "one way"].map(en)];
 
@@ -142,7 +149,7 @@ export function durationOnlyFromText(text: string): number | null {
 }
 
 /** Words that add nothing to a message about the route's shape (beyond the time filler). */
-const SHAPE_FILLER = new Set(["הוא", "היא", "שזה", "שיהיה", "יהיה", "שהוא", "יותר", "בבקשה", "it", "is", "be", "like", "that"]);
+const SHAPE_FILLER = new Set(["פעמיים", "twice", "הוא", "היא", "שזה", "שיהיה", "יהיה", "שהוא", "יותר", "בבקשה", "it", "is", "be", "like", "that"]);
 
 /**
  * The route's shape in the walker's words: a loop, and no street twice (a loop implies it). `only` when the message

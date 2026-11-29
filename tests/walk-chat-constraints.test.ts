@@ -155,3 +155,11 @@ describe("routeShapeFromText (R6-1)", () => {
   it("'take me back to the start' is heading back, not a loop", () => expect(routeShapeFromText("תחזיר אותי להתחלה").loop).toBeNull());
   it("a loop with a time is not shape-only", () => expect(routeShapeFromText("מעגלי של חצי שעה").only).toBe(false));
 });
+
+describe("loop phrases where the route is the subject (R6-2)", () => {
+  it.each(["תעשה שהמסלול יחזור לאותו מקום שהתחלתי", "שיחזור לנקודת ההתחלה", "לחזור למקום שהתחלתי", "שהמסלול יסתיים בנקודת ההתחלה", "a walk that comes back to where i started", "let's end where we started"])(
+    "loop: %s",
+    (text) => expect(loopFromText(text)).toBe(true),
+  );
+  it.each(["תחזיר אותי להתחלה", "קח אותי להתחלה"])("heading back, not a loop: %s", (text) => expect(loopFromText(text)).toBeNull());
+});

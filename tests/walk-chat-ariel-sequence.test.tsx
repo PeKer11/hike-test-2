@@ -291,6 +291,29 @@ describe("Ariel's sequence (Binyamina, 2026-11-29)", () => {
   });
 });
 
+describe("the owner's loop sentences (R6-2)", () => {
+  it("the exact sentence asks for a loop with no street twice, and an approved clean loop reads 'Updated', never 'Approved'", async () => {
+    await startSimulatedWalk();
+    await advance(5_000);
+    await say("תעשה שהמסלול יחזור לאותו מקום שהתחלתי וגם שלא נחזור על אותו רחוב פעמיים");
+    const asked = walkPlanCalls[walkPlanCalls.length - 1];
+    expect(asked.maxEndDistanceFromOriginMeters).toBe(0);
+    expect(asked.noRepeat).toBe(true);
+    fireEvent.click(chatBox().getByRole("button", { name: "Approve" }));
+    await flush();
+    await advance(500);
+    expect(chatBox().getByText(/✓ Updated/)).toBeTruthy();
+    expect(chatBox().queryByText(/Approved/)).toBeNull();
+  });
+
+  it("'the route should come back to where I started' alone is a loop", async () => {
+    await startSimulatedWalk();
+    await advance(5_000);
+    await say("תעשה שהמסלול יחזור לאותו מקום שהתחלתי");
+    expect(walkPlanCalls[walkPlanCalls.length - 1].maxEndDistanceFromOriginMeters).toBe(0);
+  });
+});
+
 describe("a loop that is only a loop on the card (round 5)", () => {
   it("an out-and-back gets no Approve, only the honest line and 'approve anyway'", async () => {
     await startSimulatedWalk();
