@@ -1,4 +1,4 @@
-import { gateProposals, type ProposedMemory } from "@/lib/preferences/memory-proposal";
+import { gateProposals, storedFact, type ProposedMemory } from "@/lib/preferences/memory-proposal";
 import { categoryOfGooglePlace, searchNearbyPlaces, searchTextPlaces, type GooglePlace } from "@/lib/api/google-places-client";
 import type { PlacesGate } from "@/lib/api/places-quota";
 import type { ProviderChoice } from "@/lib/llm/config";
@@ -148,6 +148,8 @@ export function paceLine(t: WalkTiming): string {
 }
 
 export interface WalkTurnInput {
+  /** The walker's remembered facts: an offer may only say it replaces one of these. */
+  knownFacts?: string[];
   history: Array<{ role: "user" | "assistant"; content: string }>;
   position: Coordinates;
   stops: string[];
@@ -367,7 +369,7 @@ export async function runWalkTurn(
           const fact = typeof args.fact === "string" ? args.fact.trim().slice(0, 120) : "";
           if (fact.length < 3) output = { error: "fact too short" };
           else {
-            const replaces = typeof args.replaces === "string" ? cleanUntrustedText(args.replaces, 120) : "";
+            const replaces = storedFact(args.replaces, input.knownFacts);
             offered.push({ kind: "fact", text: cleanUntrustedText(fact, 120), ...(replaces ? { replaces } : {}) });
             output = { ok: true, offered: fact, note: "the walker confirms it with a tap; do not say it is saved" };
           }

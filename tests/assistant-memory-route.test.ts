@@ -106,3 +106,26 @@ describe("POST /api/assistant: heading back mid-walk presets no loop (re-review 
     expect(input.memoryNote).not.toContain("Set from the walker's words");
   });
 });
+
+describe("POST /api/assistant: the shape turn's lock (re-review SHOULD 7)", () => {
+  it("is held as long as a model turn's", async () => {
+    const acquire = vi.spyOn(defaultTurnLock(), "acquire");
+    await post("עכשיו אני רוצה שיהיה מעגלי", { chatId: "chat-ttl" });
+    expect(acquire).toHaveBeenCalledWith("assistant:u1", 150_000);
+    acquire.mockRestore();
+  });
+  it("Stop pressed while it runs: nothing is answered or saved", async () => {
+    const cancelled = vi.spyOn(defaultTurnLock(), "isCancelled").mockResolvedValue(true);
+    const res = await post("עכשיו אני רוצה שיהיה מעגלי", { chatId: "chat-stop" });
+    expect(res.status).toBe(499);
+    cancelled.mockRestore();
+  });
+});
+
+describe("POST /api/assistant: per-turn values are not stored (re-review SHOULD 4)", () => {
+  it("the answer's state carries neither the remembered facts nor the loop home", async () => {
+    const body = await (await post("תציע גן")).json();
+    expect(body.state).not.toHaveProperty("knownFacts");
+    expect(body.state).not.toHaveProperty("loopHome");
+  });
+});

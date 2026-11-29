@@ -14,6 +14,8 @@ export interface MemoryNote {
   avoidPlaceIds: string[];
   avoidSpots: Coordinates[];
   walked: WalkedPlace[];
+  /** Every remembered fact's stored text: what an offer may say it replaces. */
+  facts: string[];
 }
 
 /**
@@ -38,5 +40,6 @@ export async function buildMemoryNote(client: SupabaseClient, userId: string, no
     avoidPlaceIds: walked.filter((p) => p.source === "google").map((p) => p.placeRef),
     avoidSpots: walked.flatMap((p) => (p.source === "osm" ? (osmSpot(p.placeRef) ?? []) : [])),
     walked,
+    facts: facts.map((f) => f.text),
   };
 }

@@ -123,7 +123,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       { userId: user.id, ip: callerKey(request) },
       3,
       async (choice, effort) => {
-        const turn = await runWalkTurn({ history, position: { lat: pos.lat as number, lng: pos.lng as number }, stops, stopPoints, timing, memoryNote, avoidPlaceIds: memory.avoidPlaceIds, choice, effort, costCeilingMicros: walkCeiling, places, pending, radiusM, maxAdds, explore: body.explore === true, plan });
+        const turn = await runWalkTurn({ history, position: { lat: pos.lat as number, lng: pos.lng as number }, stops, stopPoints, timing, memoryNote, avoidPlaceIds: memory.avoidPlaceIds, knownFacts: memory.facts, choice, effort, costCeilingMicros: walkCeiling, places, pending, radiusM, maxAdds, explore: body.explore === true, plan });
         return { value: turn, billedMicros: turn.billedMicros };
       },
       {},

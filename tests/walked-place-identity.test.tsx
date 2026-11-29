@@ -44,7 +44,7 @@ describe("a place picked in What's around during a walk", () => {
 
 describe("the remember tool can say what a fact replaces (review S4)", () => {
   it("carries it on the offer", async () => {
-    const r = await runTool("remember", JSON.stringify({ fact: "אוכל בשר", replaces: "צמחוני" }), { ...EMPTY_STATE });
+    const r = await runTool("remember", JSON.stringify({ fact: "אוכל בשר", replaces: "צמחוני" }), { ...EMPTY_STATE, knownFacts: ["צמחוני"] });
     expect(r.proposedMemory).toEqual({ kind: "fact", text: "אוכל בשר", replaces: "צמחוני" });
   });
 });

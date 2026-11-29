@@ -1,3 +1,5 @@
+import { normalizeFactKey } from "./fact-extractor";
+
 /**
  * What a chat may offer to remember, and the gates every offer passes before the walker even sees it (R6-4).
  * Nothing is written from here: a proposal is a card, and only the walker's tap sends it to /api/memory.
@@ -7,6 +9,16 @@
 export type ProposedMemory =
   | { kind: "fact"; text: string; /** A remembered fact this one contradicts, in its exact words; shown on the card. */ replaces?: string }
   | { kind: "walked"; source: "google" | "osm" | "area"; placeRef: string; /** Shown on the card only; a Google name is never stored. */ text: string; walkedOn?: string };
+
+/**
+ * The remembered fact an offer says it replaces, in its stored words, or undefined: the model's text alone is never
+ * shown as something the walker has on record.
+ */
+export function storedFact(replaces: unknown, known: string[] | undefined): string | undefined {
+  if (typeof replaces !== "string") return undefined;
+  const key = normalizeFactKey(replaces);
+  return key ? known?.find((fact) => normalizeFactKey(fact) === key) : undefined;
+}
 
 /** The shape of a real Google place id. Our own stand-ins ("via:…", "walk:…") carry a colon and never match. */
 export const GOOGLE_PLACE_ID = /^[A-Za-z0-9_-]{2,300}$/;

@@ -38,6 +38,8 @@ import { listMyWalks } from "@/lib/walks/saved-walks";
 /** A turn may run up to 90s plus the summary; the platform default can cut it off first. */
 export const maxDuration = 120;
 
+/** How long one turn holds the walker's lock. */
+const TURN_LOCK_TTL_MS = 150_000;
 const MAX_MESSAGE_CHARS = 1000;
 /** Chats kept per walker; the oldest is deleted when a new one starts. */
 const MAX_CHATS = 5;
@@ -202,6 +204,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   const visitedSaved = savedPlaces.filter((p) => p.visitedAt);
   state = {
     ...state,
+    knownFacts: memory.facts,
     avoid: {
       placeIds: [...new Set([...visitedSaved.filter((p) => p.source === "google").map((p) => p.placeRef), ...memory.avoidPlaceIds])],
       spots: [...visitedSaved.flatMap((p) => (p.coordinates ? [p.coordinates] : [])), ...memory.avoidSpots],
@@ -250,12 +253,17 @@ export async function POST(request: Request): Promise<NextResponse> {
   };
   let shapeTurn = null;
   if (images.length === 0 && isShapeMessage(typed)) {
-    shapeLock = await defaultTurnLock().acquire(lockKey, 60_000);
+    // The same hold as a model turn's (it routes several times, and the same Stop reaches it).
+    shapeLock = await defaultTurnLock().acquire(lockKey, TURN_LOCK_TTL_MS);
     if (!shapeLock) return NextResponse.json({ code: "busy", error: "Still working on your last message." }, { status: 409 });
     shapeTurn = await runShapeTurn({ state, message: typed, walking: body.walking === true }).catch((err) => {
       console.error("[assistant] shape turn failed:", redactForLog(err));
       return null;
     });
+    if (request.signal.aborted || (await defaultTurnLock().isCancelled(lockKey).catch(() => false))) {
+      await unlockShape();
+      return NextResponse.json({ error: "cancelled" }, { status: 499 });
+    }
     // Not answered here after all: the model's turn takes the lock itself.
     if (!shapeTurn) await unlockShape();
   }
@@ -320,7 +328,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       },
       {},
       // The turn's worst case (plus the summarizer) is held up front; one turn at a time per walker.
-      { reserveMicros: turnCeiling + 30_000, lockKey: `assistant:${user.id}`, lockTtlMs: 150_000 },
+      { reserveMicros: turnCeiling + 30_000, lockKey: `assistant:${user.id}`, lockTtlMs: TURN_LOCK_TTL_MS },
     );
 
     // The walker undid the send: nothing is saved.
@@ -353,6 +361,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     const reply = result.turn.reply || "…";
+    // Per-turn values: rebuilt every message, never stored or sent back.
+    const { knownFacts: _facts, loopHome: _home, ...turnState } = result.turn.state;
     await supabase.from("assistant_messages").insert([
       { chat_id: chatId, user_id: user.id, role: "user", content: message },
       { chat_id: chatId, user_id: user.id, role: "assistant", content: reply },
@@ -360,7 +370,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     await supabase
       .from("assistant_chats")
       .update({
-        state: result.turn.state,
+        state: turnState,
         summary: result.newSummary,
         summarized_count: result.newSummarized,
         updated_at: new Date().toISOString(),
@@ -371,12 +381,12 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({
       chatId,
       reply,
-      state: result.turn.state,
+      state: turnState,
       action: result.turn.action ?? null,
       askLimits: result.turn.askLimits ?? false,
       choices: result.turn.choices ?? null,
       ...(result.turn.proposedMemory?.length && images.length === 0 ? { proposedMemory: result.turn.proposedMemory } : {}),
-      paceKnown: Boolean(result.turn.state.params.paceMinPerKm),
+      paceKnown: Boolean(turnState.params.paceMinPerKm),
     });
   } catch (error) {
     if (error instanceof TurnBusyError) {

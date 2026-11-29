@@ -129,6 +129,8 @@ export interface AssistantState {
   current?: { ids: string[]; source: "plan" | "saved" | "walking"; totalMin?: number; remainingMin?: number; pace?: { plannedMinPerKm: number; measuredKmh?: number; spareMin?: number }; constraints?: { budgetLeftMin?: number; loop?: boolean; excludedCategories: AttractionCategory[] } };
   /** Mid-walk only: where the walk began, which is where a loop closes (`origin` is then the walker's position). Set every turn, never stored. */
   loopHome?: Coordinates;
+  /** The walker's remembered facts, for what an offer may replace. Set every turn, never stored. */
+  knownFacts?: string[];
   /** no_repeat was turned on only because the walker asked for a loop: clearing the loop clears it too. Stored. */
   noRepeatFromLoop?: boolean;
   /** Set when a tool changed the time limit this turn; the client then honours it mid-walk. Never stored. */

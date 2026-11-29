@@ -1,4 +1,4 @@
-import { GOOGLE_PLACE_ID, type ProposedMemory } from "@/lib/preferences/memory-proposal";
+import { GOOGLE_PLACE_ID, storedFact, type ProposedMemory } from "@/lib/preferences/memory-proposal";
 import { searchNearbyPlaces, searchTextPlaces } from "@/lib/api/google-places-client";
 import type { PlacesGate } from "@/lib/api/places-quota";
 import { cleanUntrustedText, coarseCoords } from "@/lib/llm/sanitize";
@@ -475,6 +475,15 @@ function rememberCheck(state: AssistantState, ids: string[], ordered: boolean, j
   return [{ key, verdict: judged.verdict, orderIds: judged.orderIds, ...(geometry ? { geometry } : {}) }, ...older].slice(0, 3);
 }
 
+/**
+ * Mid-walk a loop ends at the walk's start, not where it begins: with that start as the last row and column of the
+ * matrix, every "back to point 0" distance becomes the distance to it, so orders and totals are priced to the right end.
+ */
+const closingAtHome = (matrix: number[][]): number[][] => {
+  const home = matrix.length - 1;
+  return matrix.slice(0, home).map((row, i) => row.slice(0, home).map((d, j) => (i > 0 && j === 0 ? row[home] : d)));
+};
+
 /** Shortest order from the start (closing back to it when `loop`) (or the given order when `ordered`), street distances from ORS (straight line x1.3 if ORS fails). */
 async function estimateWalk(
   origin: Candidate["coordinates"],
@@ -483,9 +492,10 @@ async function estimateWalk(
   ordered = false,
   loop = false,
   plans?: WalkParams["stops"],
-  extra?: { order?: StopOrder; breaks?: BreakPlan; startAt?: number; timeZone?: string; access?: WalkParams["access"] },
+  extra?: { order?: StopOrder; breaks?: BreakPlan; startAt?: number; timeZone?: string; access?: WalkParams["access"]; home?: Candidate["coordinates"] },
 ): Promise<Estimate> {
-  const points = [origin, ...stops.map((s) => s.coordinates)];
+  const home = loop ? extra?.home : undefined;
+  const points = [origin, ...stops.map((s) => s.coordinates), ...(home ? [home] : [])];
   let dist: number[][];
   let approx = false;
   try {
@@ -504,6 +514,7 @@ async function estimateWalk(
     approx = true;
     dist = points.map((a) => points.map((b) => haversineDistance(a, b) * 1.3));
   }
+  if (home) dist = closingAtHome(dist);
   const ruled = !ordered && extra?.order ? bestOrderWithRules(dist, loop && !extra.order.endAt, stops.map((s) => ({ id: s.id, category: s.category })), extra.order) : null;
   const sequence = ordered ? stops.map((_, i) => i + 1) : (ruled ?? bestOrder(dist, loop));
   let at = 0;
@@ -984,7 +995,7 @@ export async function runTool(
     if (name === "remember") {
       const fact = typeof args.fact === "string" ? cleanUntrustedText(args.fact, 120) : "";
       if (fact.length < 3) return { output: JSON.stringify({ error: "fact too short" }), state };
-      const replaces = typeof args.replaces === "string" ? cleanUntrustedText(args.replaces, 120) : "";
+      const replaces = storedFact(args.replaces, state.knownFacts);
       return { output: JSON.stringify({ ok: true, offered: fact, note: "the walker confirms it with a tap; do not say it is saved" }), state, proposedMemory: { kind: "fact", text: fact, ...(replaces ? { replaces } : {}) } };
     }
 
@@ -1051,7 +1062,8 @@ export async function runTool(
         return { output: JSON.stringify({ error: `only ${pool.length + must.length} usable places found; call find_nearby for more kinds first` }), state };
       }
       const all = [...must, ...pool];
-      const spots = [origin, ...all.map((c) => c.coordinates)];
+      const home = state.params.endDistanceKm === 0 ? state.loopHome : undefined;
+      const spots = [origin, ...all.map((c) => c.coordinates), ...(home ? [home] : [])];
       let full: number[][];
       let approx = false;
       try {
@@ -1065,6 +1077,7 @@ export async function runTool(
         approx = true;
         full = spots.map((a) => spots.map((b) => haversineDistance(a, b) * 1.3));
       }
+      if (home) full = closingAtHome(full);
       const pace = (state.params.paceMinPerKm ?? DEFAULT_PACE_MIN_PER_KM) * (state.params.access ? ACCESS_PROFILES[state.params.access].paceFactor : 1);
       const { timeMinutes, maxWalkKm } = state.params;
       // Every combination of the pool, ordered as a loop; keep those within the limits, most spread out first.
@@ -1266,7 +1279,7 @@ export async function runTool(
       if (picked.length === 0) return { output: JSON.stringify({ error: "no valid stop ids" }), state };
       if (!state.origin) return { output: JSON.stringify({ error: "no start point yet: ask where they are" }), state };
       const ordered = args.ordered === true;
-      const est = await estimateWalk(state.origin, picked, (state.params.paceMinPerKm ?? DEFAULT_PACE_MIN_PER_KM) * (state.params.access ? ACCESS_PROFILES[state.params.access].paceFactor : 1), ordered, state.params.endDistanceKm === 0, state.params.stops, { order: state.params.order, breaks: state.params.breaks, startAt: state.params.startAt, timeZone: zoneOf(state.params), access: state.params.access });
+      const est = await estimateWalk(state.origin, picked, (state.params.paceMinPerKm ?? DEFAULT_PACE_MIN_PER_KM) * (state.params.access ? ACCESS_PROFILES[state.params.access].paceFactor : 1), ordered, state.params.endDistanceKm === 0, state.params.stops, { order: state.params.order, breaks: state.params.breaks, startAt: state.params.startAt, timeZone: zoneOf(state.params), access: state.params.access, home: state.loopHome });
       // One verdict per set of stops: build_walk reuses what estimate_walk / find_clean_walk already checked.
       const cached = name === "build_walk" ? state.checks?.find((c) => c.key === checkKey(picked.map((c2) => c2.id), state.params, ordered)) : undefined;
       let judged: Judged;
