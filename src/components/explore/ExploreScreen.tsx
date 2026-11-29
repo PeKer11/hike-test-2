@@ -59,6 +59,8 @@ export interface ExploreScreenProps {
   addedIds?: string[];
   /** During a walk: the sheet opens at peek and lists only places near what is left of the route. */
   route?: Coordinates[];
+  /** The walker's real position (GPS), drawn during a walk; absent until there is one. */
+  walker?: Coordinates;
   /** Injected in tests; the default uses the Places library of the map below. */
   search?: ExploreSearch;
   renderMap?: (p: ExploreMapProps) => ReactNode;
@@ -163,7 +165,7 @@ export function GoogleExploreMap({ center, places, selected, recenterTick, onCen
   );
 }
 
-function ExploreBody({ lang, center, onClose, onAddToWalk, addedIds = [], route, search, renderMap, ready = true }: ExploreScreenProps & { search: ExploreSearch; renderMap: (p: ExploreMapProps) => ReactNode; ready?: boolean }) {
+function ExploreBody({ lang, center, onClose, onAddToWalk, addedIds = [], route, walker, search, renderMap, ready = true }: ExploreScreenProps & { search: ExploreSearch; renderMap: (p: ExploreMapProps) => ReactNode; ready?: boolean }) {
   const t = EXPLORE_COPY[lang];
   const walking = Boolean(route?.length);
   const [places, setPlaces] = useState<NearbyPlace[]>([]);
@@ -295,7 +297,7 @@ function ExploreBody({ lang, center, onClose, onAddToWalk, addedIds = [], route,
         </div>
       </div>
       <div className="relative min-h-0 flex-1">
-        <div className="absolute inset-0">{renderMap({ center, places: shown, selected, recenterTick, onCenterChange: setMapCenter, onSelect: (p) => { setSelected(p); setSheet("half"); }, ...(walking ? { route, walker: center } : {}) })}</div>
+        <div className="absolute inset-0">{renderMap({ center, places: shown, selected, recenterTick, onCenterChange: setMapCenter, onSelect: (p) => { setSelected(p); setSheet("half"); }, ...(walking ? { route, ...(walker ? { walker } : {}) } : {}) })}</div>
         {moved ? (
           <button
             type="button"

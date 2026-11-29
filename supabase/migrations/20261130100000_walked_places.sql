@@ -11,10 +11,12 @@ create table if not exists public.walked_places (
   walked_on date,
   origin text not null check (origin in ('chat','walk_end','settings')),
   created_at timestamptz not null default now(),
-  -- Google's terms: a Google place is its id alone, never its name.
-  constraint walked_places_google_no_label check (source <> 'google' or label is null),
   unique (user_id, source, place_ref)
 );
+
+-- Google's terms: a Google place is its id alone, never its name. Separate from the create, which skips an existing table.
+alter table public.walked_places drop constraint if exists walked_places_google_no_label;
+alter table public.walked_places add constraint walked_places_google_no_label check (source <> 'google' or label is null);
 
 create index if not exists walked_places_user_created on public.walked_places (user_id, created_at desc);
 

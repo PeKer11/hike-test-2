@@ -157,3 +157,13 @@ describe("a fact that replaces another (review S4)", () => {
     expect(calls.find((c) => c.url === "/api/memory")?.body).toEqual({ kind: "fact", text: "אוכל בשר", replaces: "צמחוני" });
   });
 });
+
+describe("walk end: a place the server skipped (re-review nit)", () => {
+  it("does not read as all saved", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, skipped: 1 }))));
+    render(<WalkFeedbackCard lang="he" learnPreferences onDismiss={vi.fn()} attractions={[{ id: "a", name: "א", coordinates: { lat: 32, lng: 34.8 }, category: "park", avgVisitMinutes: 10, tags: {} }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "כן" }));
+    await screen.findByText("נשמרו רק חלק מהמקומות.");
+    expect(screen.queryByText(/^נשמר:/)).toBeNull();
+  });
+});

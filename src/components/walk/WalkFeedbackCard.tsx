@@ -38,6 +38,7 @@ const COPY = {
     no: "No",
     placesSaved: "Saved: later walks will not suggest them unless you ask.",
     placesNotSaved: "Not saved.",
+    placesPartly: "Only some of the places were saved.",
   },
   he: {
     title: "איך היו העצירות?",
@@ -66,6 +67,7 @@ const COPY = {
     no: "לא",
     placesSaved: "נשמר: לא אציע אותם שוב אלא אם תבקשו.",
     placesNotSaved: "לא נשמר.",
+    placesPartly: "נשמרו רק חלק מהמקומות.",
   },
 } as const;
 
@@ -114,7 +116,7 @@ export function WalkFeedbackCard({
   const [isSaving, setIsSaving] = useState(false);
   const [isDone, setIsDone] = useState(false);
   // "Remember I was at these places?" (R6-4): one tap per walk, never automatic.
-  const [placesMemory, setPlacesMemory] = useState<"ask" | "saving" | "saved" | "failed" | "declined" | "consent">("ask");
+  const [placesMemory, setPlacesMemory] = useState<"ask" | "saving" | "saved" | "partial" | "failed" | "declined" | "consent">("ask");
   const walked = visitedIds ? attractions.filter((a) => visitedIds.includes(a.id)) : attractions;
   const rememberPlaces = async () => {
     setPlacesMemory("saving");
@@ -126,7 +128,8 @@ export function WalkFeedbackCard({
     });
     try {
       const res = await fetch("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "walked_batch", origin: "walk_end", places }) });
-      setPlacesMemory(res.status === 403 ? "consent" : res.ok ? "saved" : "failed");
+      const skipped = res.ok ? ((await res.json().catch(() => null)) as { skipped?: number } | null)?.skipped : 0;
+      setPlacesMemory(res.status === 403 ? "consent" : !res.ok ? "failed" : skipped ? "partial" : "saved");
     } catch {
       setPlacesMemory("failed");
     }
@@ -348,7 +351,7 @@ export function WalkFeedbackCard({
           ) : (
             <p className="flex items-center gap-1.5 text-[13px] text-charcoal/70">
               {placesMemory === "saved" ? <CheckIcon className="h-4 w-4 shrink-0 text-forest" /> : null}
-              {placesMemory === "saved" ? t.placesSaved : t.placesNotSaved}
+              {placesMemory === "saved" ? t.placesSaved : placesMemory === "partial" ? t.placesPartly : t.placesNotSaved}
             </p>
           )}
         </div>

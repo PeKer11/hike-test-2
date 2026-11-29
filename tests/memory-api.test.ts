@@ -84,11 +84,17 @@ describe("POST /api/memory walked_batch (review S3)", () => {
     expect(rows).toHaveLength(12);
     expect(rows.every((r) => r.label === null && r.user_id === "u1" && r.origin === "walk_end")).toBe(true);
   });
-  it("needs consent, and one bad place refuses the lot", async () => {
+  it("needs consent", async () => {
     consent.mockResolvedValue(false);
     expect((await post({ kind: "walked_batch", places })).status).toBe(403);
-    consent.mockResolvedValue(true);
-    expect((await post({ kind: "walked_batch", places: [...places, { source: "area", label: "www.evil.com" }] })).status).toBe(400);
+    expect(inserted()).toHaveLength(0);
+  });
+  it("one bad place is skipped and counted; the rest are saved. Nothing good at all is refused", async () => {
+    const res = await post({ kind: "walked_batch", places: [...places, { source: "area", label: "www.evil.com" }] });
+    expect(await res.json()).toEqual({ ok: true, skipped: 1 });
+    expect(inserted()[0].arg as unknown[]).toHaveLength(12);
+    ops.length = 0;
+    expect((await post({ kind: "walked_batch", places: [{ source: "area", label: "www.evil.com" }] })).status).toBe(400);
     expect((await post({ kind: "walked_batch", places: [] })).status).toBe(400);
     expect(inserted()).toHaveLength(0);
   });

@@ -98,6 +98,8 @@ export function seedCurrentWalk(state: AssistantState, walk: CurrentWalk): Assis
       coordinates: stop.coordinates,
       category: (stop.category && KINDS.has(stop.category) ? stop.category : "other") as Candidate["category"],
       placeId: stop.placeId ?? `walk:${stop.coordinates.lat.toFixed(5)},${stop.coordinates.lng.toFixed(5)}`,
+      // Google's coordinates may be kept 30 days: the clock starts when the stop is first seen here.
+      ...(stop.placeId ? { fetchedAt: Date.now() } : {}),
     };
     candidates.push(c);
     ids.push(c.id);

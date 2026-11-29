@@ -175,8 +175,12 @@ describe("the map and the walker's position (review M6, S5, S8)", () => {
 
   it("during a walk the map is given the route and the walker's position, and draws both", async () => {
     const route = [CENTER, { lat: 32.0805, lng: 34.78 }];
-    await open({ route });
+    await open({ route, walker: CENTER });
     expect(mapProps).toMatchObject({ route, walker: CENTER });
+    cleanup();
+    // With no GPS position there is no dot: the walk's start is not where the walker is.
+    await open({ route });
+    expect(mapProps!.walker).toBeUndefined();
     cleanup();
     render(mapAt(CENTER, 0, { route, walker: CENTER }));
     expect(screen.getByTestId("route-line").getAttribute("data-points")).toBe("2");

@@ -6063,6 +6063,7 @@ export function WalkPlannerApp({
             lang={uiLang === "he" ? "he" : "en"}
             center={currentPosition ?? mapClickedCoords ?? center}
             route={exploreOpen === "walk" ? remainingGeometry : undefined}
+            walker={latestPaceUpdateRef.current ? (currentPosition ?? undefined) : undefined}
             addedIds={wishlist.map((w) => w.id)}
             onClose={() => setExploreOpen(false)}
             onAddToWalk={(place) => {

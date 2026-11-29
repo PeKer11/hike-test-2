@@ -15,5 +15,9 @@ it("every policy is dropped before it is created", () => {
 });
 
 it("a Google row cannot hold a label", () => {
-  expect(sql).toMatch(/check \(source <> 'google' or label is null\)/);
+  // A separate alter table: "create table if not exists" skips a table that is already there.
+  const drop = sql.indexOf("alter table public.walked_places drop constraint if exists walked_places_google_no_label;");
+  const add = sql.indexOf("alter table public.walked_places add constraint walked_places_google_no_label check (source <> 'google' or label is null);");
+  expect(drop).toBeGreaterThan(-1);
+  expect(add).toBeGreaterThan(drop);
 });
