@@ -7,6 +7,56 @@ import { CloseIcon, StarIcon, ThumbDownIcon, ThumbUpIcon } from "@/components/ui
 import { CATEGORY_EMOJI } from "@/lib/constants/categories";
 import { socialEnabled } from "@/lib/social/flag";
 import type { Attraction } from "@/lib/types";
+import { stopFeedbackOffConfirm } from "@/lib/types/walk-settings";
+
+const COPY = {
+  en: {
+    title: "How were the stops?",
+    dismiss: "Dismiss feedback",
+    liked: "Liked",
+    disliked: "Did not like",
+    likedSep: " ",
+    recommend: "Recommend",
+    review: "Short review of",
+    optional: "(optional)",
+    publicNote: "Shown publicly to other Traike users as \u201ca Traike user\u201d, with no name.",
+    more: "Anything else about this walk? (optional)",
+    placeholder: "I loved the nature stops, less into the shopping streets",
+    send: "Send",
+    saving: "Saving…",
+    done: "Done",
+    skip: "Skip",
+    close: "Close",
+    thanksSaved: "Thanks — that shapes your next walk.",
+    thanks: "Thanks!",
+    needLearning: "For your ratings to improve your routes, turn on 'Remember my preferences'.",
+    enable: "Turn on",
+    stopAsking: "Don't ask again",
+  },
+  he: {
+    title: "איך היו העצירות?",
+    dismiss: "סגירת המשוב",
+    liked: "אהבתי",
+    disliked: "לא אהבתי",
+    likedSep: ": ",
+    recommend: "המלצה",
+    review: "ביקורת קצרה על",
+    optional: "(לא חובה)",
+    publicNote: "יוצג לשאר משתמשי Traike בלי שם.",
+    more: "עוד משהו על ההליכה? (לא חובה)",
+    placeholder: "אהבתי את עצירות הטבע, פחות את רחובות הקניות",
+    send: "שליחה",
+    saving: "שומר…",
+    done: "סיום",
+    skip: "דילוג",
+    close: "סגירה",
+    thanksSaved: "תודה, זה ישפיע על המסלולים הבאים.",
+    thanks: "תודה!",
+    needLearning: "כדי שהדירוג ישפר את המסלולים, צריך להפעיל 'לזכור את ההעדפות שלי'",
+    enable: "להפעיל",
+    stopAsking: "לא לשאול שוב",
+  },
+} as const;
 
 interface WalkFeedbackCardProps {
   /** The stops the finished walk was made of — one rating row per stop. */
@@ -14,6 +64,11 @@ interface WalkFeedbackCardProps {
   /** Mirrors the "Remember my preferences" setting; the server re-checks it. */
   learnPreferences: boolean;
   onDismiss: () => void;
+  lang?: "he" | "en";
+  /** The walker turned learning on from the card: an explicit yes. */
+  onEnableLearning?: () => void;
+  /** The walker confirmed "don't ask again". */
+  onStopAsking?: () => void;
 }
 
 /**
@@ -30,7 +85,14 @@ export function WalkFeedbackCard({
   attractions,
   learnPreferences,
   onDismiss,
+  lang = "en",
+  onEnableLearning,
+  onStopAsking,
 }: WalkFeedbackCardProps) {
+  const t = COPY[lang];
+  const dir = lang === "he" ? "rtl" : "ltr";
+  // "Shapes your next walk" is only said once the server answered that it saved something.
+  const [saved, setSaved] = useState(false);
   const [recommended, setRecommended] = useState<Record<string, boolean>>({});
   const [reviews, setReviews] = useState<Record<string, string>>({});
   const [ratings, setRatings] = useState<Record<string, boolean>>({});
@@ -38,33 +100,45 @@ export function WalkFeedbackCard({
   const [isSaving, setIsSaving] = useState(false);
   const [isDone, setIsDone] = useState(false);
 
-  const send = async (body: Record<string, unknown>) => {
+  const send = async (body: Record<string, unknown>, learn = learnPreferences) => {
     try {
-      await fetch("/api/walk-feedback", {
+      const response = await fetch("/api/walk-feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...body, learnPreferences }),
+        body: JSON.stringify({ ...body, learnPreferences: learn }),
       });
+      if (((await response.json()) as { saved?: boolean }).saved === true) setSaved(true);
     } catch {
       // Nothing to say to the walker: they rated a walk that is already over,
       // and a retry prompt would be more annoying than the lost signal.
     }
   };
 
+  const ratingOf = (attraction: Attraction, liked: boolean) => ({
+    id: attraction.id,
+    name: attraction.name,
+    lat: attraction.coordinates.lat,
+    lng: attraction.coordinates.lng,
+    category: attraction.category,
+    liked,
+  });
+
   const rate = (attraction: Attraction, liked: boolean) => {
     setRatings((current) => ({ ...current, [attraction.id]: liked }));
-    void send({
-      ratings: [
-        {
-          id: attraction.id,
-          name: attraction.name,
-          lat: attraction.coordinates.lat,
-          lng: attraction.coordinates.lng,
-          category: attraction.category,
-          liked,
-        },
-      ],
-    });
+    void send({ ratings: [ratingOf(attraction, liked)] });
+  };
+
+  const enableLearning = async () => {
+    onEnableLearning?.();
+    const tapped = attractions.filter((a) => ratings[a.id] !== undefined).map((a) => ratingOf(a, ratings[a.id]));
+    if (tapped.length === 0) return;
+    // Ratings tapped before the yes were not saved. The server must hold the consent before they go again.
+    await fetch("/api/consent", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ consent: "granted" }),
+    }).catch(() => undefined);
+    await send({ ratings: tapped }, true);
   };
 
   const recommend = (attraction: Attraction, on = !recommended[attraction.id]) => {
@@ -87,39 +161,42 @@ export function WalkFeedbackCard({
 
   if (isDone) {
     return (
-      <Card className="space-y-2">
-        <p className="text-sm text-charcoal/80">
-          Thanks — that shapes your next walk.
-        </p>
-        <Button variant="secondary" fullWidth onClick={onDismiss}>
-          Close
-        </Button>
-      </Card>
+      <div dir={dir}>
+        <Card className="space-y-2">
+          <p className="text-sm text-charcoal/80">{saved ? t.thanksSaved : t.thanks}</p>
+          <Button variant="secondary" fullWidth onClick={onDismiss}>
+            {t.close}
+          </Button>
+        </Card>
+      </div>
     );
   }
 
   const ratedCount = Object.keys(ratings).length;
 
   return (
+    <div dir={dir}>
     <Card className="space-y-3">
       <div className="flex items-start justify-between gap-2">
-        <div>
-          <h2 className="font-display text-base font-bold text-forest">
-            How were the stops?
-          </h2>
-          <p className="text-[13px] text-charcoal/60">
-            Thanks for your feedback — it helps us learn what you like, so your next hikes are even better. One tap each, skip the rest.
-          </p>
-        </div>
+        <h2 className="font-display text-base font-bold text-forest">{t.title}</h2>
         <button
           type="button"
-          aria-label="Dismiss feedback"
+          aria-label={t.dismiss}
           onClick={onDismiss}
           className="flex h-6 w-6 cursor-pointer items-center justify-center text-charcoal/40 transition hover:text-charcoal/70"
         >
           <CloseIcon className="h-4 w-4" />
         </button>
       </div>
+
+      {!learnPreferences && (
+        <div className="flex items-center justify-between gap-2 rounded-lg bg-terra/10 px-3 py-2">
+          <p className="text-[13px] text-charcoal/80">{t.needLearning}</p>
+          <button type="button" onClick={() => void enableLearning()} className="min-h-11 shrink-0 cursor-pointer text-[13px] font-semibold text-forest underline">
+            {t.enable}
+          </button>
+        </div>
+      )}
 
       <ul className="divide-y divide-charcoal/10 rounded-lg border border-charcoal/10">
         {attractions.map((attraction) => {
@@ -135,13 +212,13 @@ export function WalkFeedbackCard({
                   {CATEGORY_EMOJI[attraction.category] ?? "📍"}
                 </span>
                 <span className="truncate text-sm text-charcoal/80">
-                  {attraction.name}
+                  <bdi>{attraction.name}</bdi>
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => rate(attraction, true)}
-                aria-label={`Liked ${attraction.name}`}
+                aria-label={`${t.liked}${t.likedSep}${attraction.name}`}
                 aria-pressed={rating === true}
                 className={`flex shrink-0 items-center justify-center rounded-full p-1 text-forest transition ${
                   rating === true
@@ -154,7 +231,7 @@ export function WalkFeedbackCard({
               <button
                 type="button"
                 onClick={() => rate(attraction, false)}
-                aria-label={`Did not like ${attraction.name}`}
+                aria-label={`${t.disliked}${t.likedSep}${attraction.name}`}
                 aria-pressed={rating === false}
                 className={`flex shrink-0 items-center justify-center rounded-full p-1 text-forest transition ${
                   rating === false
@@ -168,7 +245,7 @@ export function WalkFeedbackCard({
                 <button
                   type="button"
                   onClick={() => recommend(attraction)}
-                  aria-label={`Recommend ${attraction.name}`}
+                  aria-label={`${t.recommend}${t.likedSep}${attraction.name}`}
                   aria-pressed={recommended[attraction.id] === true}
                   className={`flex shrink-0 items-center justify-center rounded-full p-1 text-terra transition ${
                     recommended[attraction.id] ? "bg-terra/15 opacity-100" : "opacity-40 hover:opacity-80"
@@ -187,7 +264,7 @@ export function WalkFeedbackCard({
           .filter((attraction) => recommended[attraction.id])
           .map((attraction) => (
             <div key={attraction.id} className="space-y-1">
-              <label className="block text-[13px] font-medium text-charcoal/80">Short review of {attraction.name} (optional)</label>
+              <label className="block text-[13px] font-medium text-charcoal/80">{t.review} <bdi>{attraction.name}</bdi> {t.optional}</label>
               <textarea
                 value={reviews[attraction.id] ?? ""}
                 onChange={(event) => setReviews((current) => ({ ...current, [attraction.id]: event.target.value.slice(0, 280) }))}
@@ -195,19 +272,20 @@ export function WalkFeedbackCard({
                 rows={2}
                 className="w-full rounded-md border border-charcoal/15 px-3 py-2 text-base sm:text-sm focus:border-terra focus:outline-none"
               />
-              <p className="text-[13px] text-charcoal/60">Shown publicly to other Traike users as &ldquo;a Traike user&rdquo;, with no name.</p>
+              <p className="text-[13px] text-charcoal/60">{t.publicNote}</p>
             </div>
           ))}
 
       <div className="space-y-2">
         <label className="block text-[13px] font-medium text-charcoal/80">
-          Anything else about this walk? (optional)
+          {t.more}
         </label>
         <textarea
           value={comment}
           onChange={(event) => setComment(event.target.value)}
           rows={2}
-          placeholder="I loved the nature stops, less into the shopping streets"
+          dir="auto"
+          placeholder={t.placeholder}
           className="w-full rounded-md border border-charcoal/15 px-3 py-2 text-base sm:text-sm focus:border-terra focus:outline-none"
         />
         <Button
@@ -215,7 +293,7 @@ export function WalkFeedbackCard({
           disabled={isSaving || !comment.trim()}
           onClick={() => void submitComment()}
         >
-          {isSaving ? "Saving…" : "Send"}
+          {isSaving ? t.saving : t.send}
         </Button>
       </div>
 
@@ -224,8 +302,20 @@ export function WalkFeedbackCard({
         onClick={ratedCount > 0 ? () => setIsDone(true) : onDismiss}
         className="w-full cursor-pointer text-center text-[13px] text-charcoal/40 transition hover:text-charcoal/70"
       >
-        {ratedCount > 0 ? "Done" : "Skip"}
+        {ratedCount > 0 ? t.done : t.skip}
       </button>
+      {onStopAsking && (
+        <button
+          type="button"
+          onClick={() => {
+            if (window.confirm(stopFeedbackOffConfirm(lang === "he"))) onStopAsking();
+          }}
+          className="w-full cursor-pointer text-center text-[13px] text-charcoal/60 underline transition hover:text-charcoal"
+        >
+          {t.stopAsking}
+        </button>
+      )}
     </Card>
+    </div>
   );
 }

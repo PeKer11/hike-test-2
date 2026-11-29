@@ -13,6 +13,7 @@ import {
   MIN_DEVIATION_DISTANCE_M,
   clampDeviationDistance,
   toRouteOrderMode,
+  stopFeedbackOffConfirm,
 } from "@/lib/types/walk-settings";
 import type { CalloutLevel } from "@/lib/types/discovery";
 import type {
@@ -375,6 +376,14 @@ export function WalkSettingsPanel({
                   : tx("Off — Traike won't learn your preferences, so future walks may feel less personalized.", HE.rememberOff)}
               </p>
             </div>
+
+            <Toggle
+              checked={settings.askStopFeedback}
+              onChange={(next) => {
+                if (next || window.confirm(stopFeedbackOffConfirm(he))) onChange({ askStopFeedback: next });
+              }}
+              label={tx("Ask about the stops after a walk", "לשאול על העצירות בסוף הליכה")}
+            />
 
             <div className="space-y-1">
               <Toggle

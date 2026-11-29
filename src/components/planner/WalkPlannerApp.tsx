@@ -409,6 +409,9 @@ export function WalkPlannerApp({
   const [feedbackAttractions, setFeedbackAttractions] = useState<
     Attraction[] | null
   >(null);
+  // Every stop that was on the current walk, whatever later changes of route took off it: what the feedback card lists.
+  const walkStopsRef = useRef(new Map<string, Attraction>());
+  const noteWalkStops = (stops: Attraction[]) => stops.forEach((a) => walkStopsRef.current.set(a.id, a));
   const [showWalkedPath, setShowWalkedPath] = useState(true);
   const [finishData, setFinishData] = useState<WalkFinishData | null>(null);
   // Bumps when the walker starts over: the planner chat opens a new conversation (the old one was about that walk).
@@ -1124,6 +1127,8 @@ export function WalkPlannerApp({
     resumedStartRef.current = snapshot.startedAt;
     walkStartTimeRef.current = snapshot.startedAt;
     walkBeganAtRef.current = snapshot.walkBeganAt ?? snapshot.startedAt;
+    walkStopsRef.current = new Map();
+    noteWalkStops([...(snapshot.walkStops ?? []), ...snapshot.plan.orderedAttractions]);
     walkLegsBeforeRef.current = snapshot.legsBefore ?? { minutes: 0, meters: 0 };
     legElapsedOffsetMinRef.current = snapshot.legOffsetMin ?? 0;
     walkIdCacheRef.current = snapshot.walkId ?? null;
@@ -1164,6 +1169,7 @@ export function WalkPlannerApp({
       legsBefore: { ...walkLegsBeforeRef.current },
       legOffsetMin: legElapsedOffsetMinRef.current,
       planState: planStateRef.current,
+      walkStops: [...walkStopsRef.current.values()],
     });
   };
   useEffect(() => {
@@ -1293,19 +1299,17 @@ export function WalkPlannerApp({
         walkedKm: totals.meters / 1000,
       });
     }
-    // Ask only about a walk that was actually walked, and only when there is
-    // somewhere to put the answer: signed in, with preference learning on.
-    // Asked before the teardown below, while the plan is still readable.
-    if (
-      walkMode &&
-      isSignedIn &&
-      walkSettings.preferenceLearningEnabled
-    ) {
-      const attractions = walkPlanRef.current?.orderedAttractions ?? [];
-      if (attractions.length > 0) {
-        setFeedbackAttractions(attractions);
+    // Ask after every walk, ended early too, when signed in (there is somewhere to put the answer)
+    // and the walker has not switched the question off. Asked before the teardown below, while the plan is still readable.
+    if (walkMode && isSignedIn && walkSettings.askStopFeedback) {
+      noteWalkStops(walkPlanRef.current?.orderedAttractions ?? []);
+      const seen = visitTrackerRef.current?.visitedIds ?? new Set<string>();
+      const stops = [...walkStopsRef.current.values()].sort((x, y) => Number(seen.has(y.id)) - Number(seen.has(x.id)));
+      if (stops.length > 0) {
+        setFeedbackAttractions(stops);
       }
     }
+    walkStopsRef.current = new Map();
 
     finishCompanionWalk(completed);
     walkChat.reset();
@@ -1411,6 +1415,7 @@ export function WalkPlannerApp({
     setWalkPreview(null);
     setWalkPlan(plan);
     walkPlanRef.current = plan;
+    if (walkBeganAtRef.current !== null) noteWalkStops(plan.orderedAttractions);
     // A rebuild mid-walk: the plan state follows the stops the walker is really on now.
     if (planStateRef.current) planStateRef.current = withStops(planStateRef.current, plan.orderedAttractions);
     setWalkPhase("planned");
@@ -3299,6 +3304,8 @@ export function WalkPlannerApp({
       walkBeganAtRef.current = Date.now();
       walkLegsBeforeRef.current = { minutes: 0, meters: 0 };
       legElapsedOffsetMinRef.current = 0;
+      walkStopsRef.current = new Map();
+      noteWalkStops(plan.orderedAttractions);
       const seeded = seedPlanState(plan, walkInputRef.current ?? { origin: walkGeometryRef.current[0] }, Date.now(), { budgetMin: statedBudgetRef.current });
       // Kinds the planner chat heard "no" to before the walk stay excluded on it.
       planStateRef.current = applyOps(seeded, statedExcludedRef.current.map((category) => ({ op: "exclude_category" as const, category })), Date.now()).state;
@@ -5118,6 +5125,12 @@ export function WalkPlannerApp({
                 <WalkFeedbackCard
                   attractions={feedbackAttractions}
                   learnPreferences={walkSettings.preferenceLearningEnabled}
+                  lang={uiLang === "he" ? "he" : "en"}
+                  onEnableLearning={() => setWalkSettings({ learningConsent: "granted", preferenceLearningEnabled: true })}
+                  onStopAsking={() => {
+                    setWalkSettings({ askStopFeedback: false });
+                    setFeedbackAttractions(null);
+                  }}
                   onDismiss={() => setFeedbackAttractions(null)}
                 />
               )}

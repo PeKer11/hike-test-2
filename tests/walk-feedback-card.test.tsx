@@ -122,3 +122,57 @@ describe("WalkFeedbackCard", () => {
     expect(onDismiss).toHaveBeenCalled();
   });
 });
+
+describe("in Hebrew", () => {
+  const renderHe = (over: Partial<Parameters<typeof WalkFeedbackCard>[0]> = {}) => {
+    const props = { attractions, learnPreferences: true, lang: "he" as const, onDismiss: vi.fn(), onEnableLearning: vi.fn(), onStopAsking: vi.fn(), ...over };
+    const view = render(<WalkFeedbackCard {...props} />);
+    return { ...view, props };
+  };
+
+  it("is a right-to-left card with Hebrew words, and isolates place names", () => {
+    const { container } = renderHe();
+    expect(container.querySelector('[dir="rtl"]')).not.toBeNull();
+    expect(screen.getByRole("heading", { name: "איך היו העצירות?" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "שליחה" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "דילוג" })).toBeTruthy();
+    expect(screen.getByText("Yarkon Park").closest("bdi")).not.toBeNull();
+    expect(container.textContent).not.toMatch(/How were|Anything else|Thanks/);
+  });
+
+  it("with learning off, offers to turn it on; ratings already tapped are sent again once consent is written", async () => {
+    const { props } = renderHe({ learnPreferences: false });
+    expect(screen.getByText(/כדי שהדירוג ישפר את המסלולים, צריך להפעיל/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("אהבתי: Yarkon Park"));
+    mockFetch.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "להפעיל" }));
+
+    expect(props.onEnableLearning).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
+    expect(mockFetch.mock.calls[0][0]).toBe("/api/consent");
+    expect(lastBody()).toMatchObject({ learnPreferences: true, ratings: [{ name: "Yarkon Park", liked: true }] });
+  });
+
+  it("only claims the rating shapes the next walk when the server saved it", async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ saved: false }) });
+    renderHe();
+    fireEvent.click(screen.getByLabelText("אהבתי: Yarkon Park"));
+    fireEvent.click(screen.getByRole("button", { name: "סיום" }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.getByText("תודה!")).toBeTruthy();
+    expect(screen.queryByText(/המסלולים הבאים/)).toBeNull();
+  });
+
+  it("'don't ask again' asks first; cancel keeps asking", () => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    const { props } = renderHe();
+    fireEvent.click(screen.getByRole("button", { name: "לא לשאול שוב" }));
+    expect(confirm).toHaveBeenCalledWith("בטוח? ככה נשפר את המסלולים שלך.");
+    expect(props.onStopAsking).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "לא לשאול שוב" }));
+    expect(props.onStopAsking).toHaveBeenCalledTimes(1);
+  });
+});

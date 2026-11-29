@@ -26,6 +26,8 @@ export interface ActiveWalkSnapshot {
   legOffsetMin?: number;
   /** The walk's constraints and first stops (loop, budget, exclusions, "the same places"). */
   planState?: PlanState | null;
+  /** Every stop that has been on the walk, for the after-walk feedback. */
+  walkStops?: WalkPlan["orderedAttractions"];
   savedAt: number;
 }
 

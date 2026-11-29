@@ -79,6 +79,8 @@ function sanitizeSettings(
     calloutLevel: toCalloutLevel(candidate?.calloutLevel),
     // Only an explicit true opts in; a missing or odd value is off.
     socialSharingEnabled: candidate?.socialSharingEnabled === true,
+    // Missing counts as on: only an explicit "no" stops the question.
+    askStopFeedback: candidate?.askStopFeedback !== false,
     stopSuggestionMode: candidate?.stopSuggestionMode === "ask" ? "ask" : "propose",
     routeOrderMode: toRouteOrderMode(candidate?.routeOrderMode),
   };

@@ -577,9 +577,10 @@ describe("which group each control lands in", () => {
       section("What we remember between walks"),
     ).getAllByRole("button");
 
-    expect(toggles).toHaveLength(2);
+    expect(toggles).toHaveLength(3);
     expect(toggles[0]).toBe(screen.getByLabelText("Remember my preferences"));
-    expect(toggles[1]).toBe(screen.getByLabelText("Keep my recent requests"));
+    expect(toggles[1]).toBe(screen.getByLabelText("Ask about the stops after a walk"));
+    expect(toggles[2]).toBe(screen.getByLabelText("Keep my recent requests"));
   });
 
   it("only offers the silence-heading toggle when there's a question to leave unanswered", () => {
@@ -652,5 +653,35 @@ describe("routeOrderMode (Best route from here)", () => {
     render(<WalkSettingsPanel settings={DEFAULT_WALK_SETTINGS} onChange={vi.fn()} lang="he" />);
     fireEvent.click(screen.getByRole("button", { name: /הגדרות הליכה/ }));
     expect(screen.getByLabelText(/המסלול הכי טוב מכאן/)).toBeTruthy();
+  });
+});
+
+describe("asking about stops after a walk", () => {
+  it("is on for a stored blob that predates the setting, and stays off once switched off", () => {
+    store[STORAGE_KEY] = JSON.stringify({ uiLanguage: "he" });
+    const first = renderHook(() => useWalkSettings());
+    expect(first.result.current.settings.askStopFeedback).toBe(true);
+    act(() => first.result.current.setSettings({ askStopFeedback: false }));
+    first.unmount();
+    expect(renderHook(() => useWalkSettings()).result.current.settings.askStopFeedback).toBe(false);
+  });
+
+  it("turning it off asks first in Hebrew: cancel leaves it on, OK saves off", () => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    const onChange = vi.fn();
+    render(<WalkSettingsPanel settings={DEFAULT_WALK_SETTINGS} onChange={onChange} lang="he" />);
+    fireEvent.click(screen.getByRole("button", { name: /הגדרות/ }));
+    const toggle = screen.getByLabelText("לשאול על העצירות בסוף הליכה");
+    expect(isOn(toggle)).toBe(true);
+
+    fireEvent.click(toggle);
+    expect(confirm).toHaveBeenCalledWith("בטוח? ככה נשפר את המסלולים שלך.");
+    expect(onChange).not.toHaveBeenCalled();
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(toggle);
+    expect(onChange).toHaveBeenCalledWith({ askStopFeedback: false });
+    vi.unstubAllGlobals();
   });
 });

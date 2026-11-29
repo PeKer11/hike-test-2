@@ -86,7 +86,7 @@ vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
 }));
 /** The planner chat's props, as the planner last handed them. */
-type ChatProps = { getCurrentWalk: () => unknown; resetTick?: number; onPlacesChange: (places: Attraction[]) => void };
+type ChatProps = { getCurrentWalk: () => unknown; resetTick?: number; onPlacesChange: (places: Attraction[]) => void; onBuild: (build: Record<string, unknown>) => unknown };
 let chat: ChatProps | null = null;
 vi.mock("@/components/assistant/AssistantChat", () => ({
   AssistantChat: (props: ChatProps) => {
@@ -635,5 +635,48 @@ describe("after End walk (bug 3: could not plan again or clear)", () => {
     expect(await screen.findByText("Walk ended")).toBeTruthy();
     expect(screen.queryByText(/You finished your walk/)).toBeNull();
     expect(screen.getByText("0 of 2")).toBeTruthy();
+  });
+});
+
+describe("stop feedback after a walk", () => {
+  const heading = () => screen.queryByRole("heading", { name: "How were the stops?" });
+
+  async function startSignedIn(settings: Record<string, unknown> = {}) {
+    settingsStore["walk-settings"] = JSON.stringify({ learningConsent: "declined", ...settings });
+    renderPlanner();
+    await buildWalk();
+    await startWalk();
+    signedIn = true;
+    await waitFor(() => expect(chat).not.toBeNull());
+  }
+
+  const end = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "End Walk" }));
+    await screen.findByText("Walk ended");
+  };
+
+  it("is asked at an early end even with learning off", async () => {
+    await startSignedIn();
+    await end();
+    expect(heading()).not.toBeNull();
+  });
+
+  it("lists every stop the walk had, including the ones a change of route dropped", async () => {
+    await startSignedIn();
+    walkPlanQueue.push(respondWith(planOf([MARKET])));
+    await act(async () => {
+      await chat!.onBuild({ origin: ORIGIN, availableMinutes: 60, walkingPaceMinPerKm: 15, radiusMeters: 1000, stops: [MARKET] });
+    });
+    await waitFor(() => expect(screen.queryByLabelText("Map marker 1. Covered Market")).not.toBeNull());
+    await end();
+    for (const name of ["City Museum", "Old Cathedral", "Covered Market"]) {
+      expect(screen.getByLabelText(`Liked ${name}`)).toBeTruthy();
+    }
+  });
+
+  it("is not asked once the walker switched it off", async () => {
+    await startSignedIn({ askStopFeedback: false });
+    await end();
+    expect(heading()).toBeNull();
   });
 });

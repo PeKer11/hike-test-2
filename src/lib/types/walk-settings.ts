@@ -142,6 +142,8 @@ export interface WalkSettings {
    * consent screen's yes/no.
    */
   socialSharingEnabled: boolean;
+  /** Ask how the stops were when a walk ends (signed in). On unless the walker switched it off. */
+  askStopFeedback: boolean;
 }
 
 export type LearningConsent = "unset" | "granted" | "declined";
@@ -162,6 +164,10 @@ export function toCalloutLevel(value: unknown): CalloutLevel {
     ? (value as CalloutLevel)
     : "normal";
 }
+
+/** The confirm shown before the walker switches the after-walk question off, wherever they do it. */
+export const stopFeedbackOffConfirm = (he: boolean) =>
+  he ? "בטוח? ככה נשפר את המסלולים שלך." : "Sure? This is how we improve your routes.";
 
 export const MIN_PACE_CHECK_INTERVAL_MS = 30_000;
 
@@ -194,6 +200,7 @@ export const DEFAULT_WALK_SETTINGS: WalkSettings = {
   historyPersistenceEnabled: true,
   calloutLevel: "normal",
   socialSharingEnabled: false,
+  askStopFeedback: true,
   stopSuggestionMode: "propose",
   routeOrderMode: "ask",
 };
