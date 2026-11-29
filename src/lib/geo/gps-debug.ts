@@ -209,19 +209,20 @@ export const gpsDebug = {
 };
 
 let latched = false;
-/** True when the page was opened with `?gpsdebug=1`; remembered for the session because in-app navigation drops the query. */
+let staleCleared = false;
+/** True only for this page load when it was opened with `?gpsdebug=1` (kept across in-app navigation, which drops the query); never persisted. */
 export function isGpsDebugOn(): boolean {
   if (latched) return true;
   try {
     if (typeof window === "undefined") return false;
-    if (new URLSearchParams(window.location.search).get("gpsdebug") === "1") {
-      latched = true;
+    if (!staleCleared) {
+      staleCleared = true;
+      // Older builds kept the flag in sessionStorage, so the overlay stuck; clear that key once.
       try {
-        sessionStorage.setItem("traike.gpsdebug", "1");
+        sessionStorage.removeItem("traike.gpsdebug");
       } catch {}
-      return true;
     }
-    if (sessionStorage.getItem("traike.gpsdebug") === "1") {
+    if (new URLSearchParams(window.location.search).get("gpsdebug") === "1") {
       latched = true;
       return true;
     }

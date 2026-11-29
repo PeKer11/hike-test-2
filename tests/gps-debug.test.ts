@@ -176,3 +176,28 @@ describe("gps debug counters", () => {
     });
   });
 });
+
+describe("isGpsDebugOn: one page load only, never persisted", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    sessionStorage.clear();
+    vi.resetModules();
+  });
+
+  it("is on with ?gpsdebug=1 and writes nothing to sessionStorage", async () => {
+    vi.resetModules();
+    window.history.replaceState(null, "", "/app?gpsdebug=1");
+    const { isGpsDebugOn } = await import("@/lib/geo/gps-debug");
+    expect(isGpsDebugOn()).toBe(true);
+    expect(sessionStorage.getItem("traike.gpsdebug")).toBeNull();
+  });
+
+  it("a stale sessionStorage flag no longer turns it on, and is removed", async () => {
+    vi.resetModules();
+    sessionStorage.setItem("traike.gpsdebug", "1");
+    window.history.replaceState(null, "", "/app");
+    const { isGpsDebugOn } = await import("@/lib/geo/gps-debug");
+    expect(isGpsDebugOn()).toBe(false);
+    expect(sessionStorage.getItem("traike.gpsdebug")).toBeNull();
+  });
+});
