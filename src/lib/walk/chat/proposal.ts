@@ -1,5 +1,6 @@
 import type { Coordinates } from "@/lib/types";
 import { haversineDistance } from "@/lib/utils/geo";
+import type { Violation } from "@/lib/walk/plan-validator";
 import { detourMinutes } from "@/lib/walk/walk-stats";
 
 import type { ChatLang } from "./reply";
@@ -36,7 +37,12 @@ export type ProposalPreview =
   | { status: "failed" }
   | { status: "nofit"; name: string }
   /** Every place the card would add is already a stop of the walk. */
-  | { status: "present"; name: string };
+  | { status: "present"; name: string }
+  /**
+   * The dry run breaks what the walker asked for (time, loop, a kind of place): no Approve. `repair` is the stop to
+   * offer to drop when the walk is over the stated time; `planMin` is what approving anyway would cost.
+   */
+  | { status: "violates"; violations: Violation[]; planMin: number; repair?: { id: string; name: string } };
 
 const T = {
   en: {
@@ -50,6 +56,14 @@ const T = {
     failed: "I couldn't build a route with that change.",
     nofit: (n: string) => `${n} doesn't fit in the time left.`,
     present: (n: string) => `${n} is already on the walk.`,
+    budget: (plan: number, limit: number) => `This needs ${plan} min, you have ${limit}.`,
+    dropAsk: (n: string) => `Drop ${n}?`,
+    loop: "This route doesn't end back at the start.",
+    excludedKind: (n: string) => `${n} is a kind of place you said no to.`,
+    excludedPlace: (n: string) => `You said no to ${n}.`,
+    missingKeep: (n: string) => `${n} would be dropped.`,
+    dropButton: (n: string) => `Drop ${n}`,
+    overButton: (m: number) => `Approve ${m} min`,
   },
   he: {
     back: "חזרה להתחלה",
@@ -62,8 +76,36 @@ const T = {
     failed: "לא הצלחתי לבנות מסלול עם השינוי הזה.",
     nofit: (n: string) => `${n} לא נכנס בזמן שנשאר.`,
     present: (n: string) => `${n} כבר במסלול.`,
+    budget: (plan: number, limit: number) => `המסלול דורש ${plan} דק׳, יש לך ${limit}.`,
+    dropAsk: (n: string) => `להוריד את ${n}?`,
+    loop: "המסלול לא חוזר להתחלה.",
+    excludedKind: (n: string) => `${n}: ביקשת בלי מקומות כאלה.`,
+    excludedPlace: (n: string) => `ביקשת בלי ${n}.`,
+    missingKeep: (n: string) => `${n} יורד מהמסלול.`,
+    dropButton: (n: string) => `להוריד את ${n}`,
+    overButton: (m: number) => `לאשר ${m} דק׳`,
   },
 } as const;
+
+/** What is wrong with a route, in the walker's language (code-written, never the model's words). */
+export function violationText(violations: Violation[], lang: ChatLang, repairName?: string): string {
+  const t = T[lang];
+  const parts = violations.map((v) => {
+    if (v.kind === "budget") return t.budget(v.planMin, v.limitMin) + (repairName ? ` ${t.dropAsk(repairName)}` : "");
+    if (v.kind === "loop") return t.loop;
+    if (v.kind === "excluded_category") return t.excludedKind(v.stop);
+    if (v.kind === "excluded_place") return t.excludedPlace(v.stop);
+    return t.missingKeep(v.stop);
+  });
+  return [...new Set(parts)].join(" ");
+}
+
+/** The violating card's two ways out: drop the offered stop, or go over the stated time on purpose. */
+export function violationButtons(preview: Extract<ProposalPreview, { status: "violates" }>, lang: ChatLang): { drop: string | null; over: string | null } {
+  const t = T[lang];
+  const overBudget = preview.violations.length > 0 && preview.violations.every((v) => v.kind === "budget");
+  return { drop: preview.repair ? t.dropButton(preview.repair.name) : null, over: overBudget ? t.overButton(preview.planMin) : null };
+}
 
 const signed = (n: number, text: string) => `${n < 0 ? "−" : "+"}${text}`;
 
@@ -91,6 +133,7 @@ export function proposalLines(
   if (preview.status === "failed") return { line1: t.failed, line2: null, actionable: false };
   if (preview.status === "nofit") return { line1: t.nofit(preview.name), line2: null, actionable: false };
   if (preview.status === "present") return { line1: t.present(preview.name), line2: null, actionable: false };
+  if (preview.status === "violates") return { line1, line2: violationText(preview.violations, lang, preview.repair?.name), actionable: false };
   const approx = preview.status === "estimate" ? "~" : "";
   const min = Math.round(Math.abs(preview.minDelta));
   const km = (Math.abs(preview.distDeltaM) / 1000).toFixed(1);

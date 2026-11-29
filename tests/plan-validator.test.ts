@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+
+import type { Attraction, WalkPlan } from "@/lib/types";
+import { proposalLines, violationButtons, type ProposalPreview } from "@/lib/walk/chat/proposal";
+import { applyOps, seedPlanState } from "@/lib/walk/plan-state";
+import { budgetRepair, validatePlan } from "@/lib/walk/plan-validator";
+
+const at = (id: string, lat: number, category: Attraction["category"] = "museum", score?: number): Attraction => ({
+  id,
+  name: id.toUpperCase(),
+  coordinates: { lat, lng: 34.78 },
+  category,
+  avgVisitMinutes: 10,
+  tags: {},
+  ...(score !== undefined ? { score } : {}),
+});
+const origin = { lat: 32.08, lng: 34.78 };
+const T0 = 5_000_000;
+const A = at("a", 32.09, "museum", 0.9);
+const B = at("b", 32.1, "museum", 0.4);
+const plan = (stops: Attraction[], over: Partial<WalkPlan> & { routeQuality?: { closesLoop: boolean } } = {}) => ({
+  orderedAttractions: stops,
+  segments: [],
+  totalDistanceMeters: 2000,
+  totalMinutes: 25,
+  feasible: true,
+  droppedAttractions: [],
+  geometry: [origin, { lat: 32.1, lng: 34.78 }],
+  ...over,
+});
+const state = (ops: Parameters<typeof applyOps>[1] = []) => applyOps(seedPlanState({ orderedAttractions: [A, B] }, { origin }, T0), ops, T0).state;
+
+describe("validatePlan", () => {
+  it("passes a walk with no stated limits", () => {
+    expect(validatePlan(plan([A, B], { totalMinutes: 300 }), state(), T0)).toEqual([]);
+  });
+
+  it("a walk over the stated time (2 min of slack) is a budget violation, counted from when it was said", () => {
+    const s = state([{ op: "set_budget", minutes: 30 }]);
+    expect(validatePlan(plan([A, B], { totalMinutes: 32 }), s, T0)).toEqual([]);
+    expect(validatePlan(plan([A, B], { totalMinutes: 69 }), s, T0)).toEqual([{ kind: "budget", planMin: 69, limitMin: 30 }]);
+    expect(validatePlan(plan([A, B], { totalMinutes: 25 }), s, T0 + 10 * 60_000)).toEqual([{ kind: "budget", planMin: 25, limitMin: 20 }]);
+  });
+
+  it("a loop must close: the server's closesLoop, else the line's end within 150 m of the start", () => {
+    const s = state([{ op: "set_loop", on: true }]);
+    expect(validatePlan(plan([A, B]), s, T0).map((v) => v.kind)).toEqual(["loop"]);
+    expect(validatePlan(plan([A, B], { routeQuality: { closesLoop: true } }), s, T0)).toEqual([]);
+    expect(validatePlan(plan([A, B], { geometry: [origin, { lat: 32.1, lng: 34.78 }, { lat: 32.0805, lng: 34.78 }] }), s, T0)).toEqual([]);
+  });
+
+  it("a new stop of a kind the walker said no to is a violation; one already on the walk is not", () => {
+    const s = state([{ op: "exclude_category", category: "park" }]);
+    const garden = at("g", 32.11, "park");
+    expect(validatePlan(plan([A, B, garden]), s, T0)).toEqual([{ kind: "excluded_category", stop: "G", category: "park" }]);
+    expect(validatePlan(plan([A, B]), state([{ op: "exclude_category", category: "museum" }]), T0)).toEqual([]);
+  });
+
+  it("an excluded place and a lost keep are violations; a keep the walker skipped or visited is not", () => {
+    const kiosk = { name: "Kiosk", coordinates: { lat: 32.12, lng: 34.78 } };
+    const s = state([{ op: "add", place: kiosk }]);
+    const keptId = s.hard.keepIds[0];
+    expect(validatePlan(plan([A, B]), s, T0)).toEqual([{ kind: "missing_keep", stop: "Kiosk" }]);
+    expect(validatePlan(plan([A, B]), s, T0, { droppedIds: [keptId] })).toEqual([]);
+    const banned = state([{ op: "exclude_place", stopNo: 2 }]);
+    expect(validatePlan(plan([A, B]), banned, T0)).toEqual([{ kind: "excluded_place", stop: "B" }]);
+  });
+});
+
+describe("budgetRepair", () => {
+  it("offers the lowest-scored stop the walker did not keep and the change did not add", () => {
+    expect(budgetRepair([A, B], state())?.id).toBe("b");
+    expect(budgetRepair([A, B], state(), ["b"])?.id).toBe("a");
+    expect(budgetRepair([A], state(), ["a"])).toBeNull();
+  });
+});
+
+describe("the violating card", () => {
+  const preview: ProposalPreview = { status: "violates", violations: [{ kind: "budget", planMin: 69, limitMin: 30 }], planMin: 69, repair: { id: "b", name: "Old Cathedral" } };
+  const card = { adds: [{ name: "Kiosk", coordinates: origin }], dropNames: [], headBack: false };
+
+  it("says what is wrong in code-written words, and has no Approve", () => {
+    expect(proposalLines(card, preview, "he")).toEqual({ line1: "+ Kiosk", line2: "המסלול דורש 69 דק׳, יש לך 30. להוריד את Old Cathedral?", actionable: false });
+    expect(proposalLines(card, preview, "en").line2).toBe("This needs 69 min, you have 30. Drop Old Cathedral?");
+  });
+
+  it("offers the drop and the walk over time as its two ways out", () => {
+    expect(violationButtons(preview, "he")).toEqual({ drop: "להוריד את Old Cathedral", over: "לאשר 69 דק׳" });
+    const loop: ProposalPreview = { status: "violates", violations: [{ kind: "loop", endGapM: 900 }], planMin: 40 };
+    expect(violationButtons(loop, "en")).toEqual({ drop: null, over: null });
+    expect(proposalLines(card, loop, "en").line2).toBe("This route doesn't end back at the start.");
+  });
+});

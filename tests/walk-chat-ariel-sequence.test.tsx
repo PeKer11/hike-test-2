@@ -185,8 +185,7 @@ describe("Ariel's sequence (Binyamina, 2026-11-29)", () => {
     expect(chatBox().queryByRole("button", { name: "Approve" })).toBeNull();
   });
 
-  // Red first (P0); P3 (validator + hard budget) turns it on.
-  it.skip("5. 'I have half an hour' + a 69-minute change: no Approve, an honest drop offer, nothing asked over 30", async () => {
+  it("5. 'I have half an hour' + a 69-minute change: no Approve, an honest drop offer, nothing asked over 30", async () => {
     await startSimulatedWalk();
     await advance(5_000);
     const callsBefore = walkPlanCalls.length;
@@ -197,7 +196,7 @@ describe("Ariel's sequence (Binyamina, 2026-11-29)", () => {
 
     // The card says what is wrong and offers the fix; it never offers to approve a 69-minute walk.
     expect(chatBox().queryByRole("button", { name: "Approve" })).toBeNull();
-    expect(chatBox().getByText(/69/)).toBeTruthy();
+    expect(chatBox().getByText(/This needs 69 min, you have (29|30)\. Drop Old Cathedral\?/)).toBeTruthy();
     expect(chatBox().getByRole("button", { name: /Old Cathedral/ })).toBeTruthy();
     // Every route asked for after the walker said 30 minutes was asked for within 30 minutes.
     const after = walkPlanCalls.slice(callsBefore);
@@ -208,5 +207,36 @@ describe("Ariel's sequence (Binyamina, 2026-11-29)", () => {
     const before = walkPlanCalls.length;
     await say("yes");
     expect(walkPlanCalls.length).toBe(before);
+  });
+
+  it("5b. the card's 'Drop Old Cathedral' asks again without it, and that one can be approved within 30", async () => {
+    await startSimulatedWalk();
+    await advance(5_000);
+    rebuildMinutes = 69;
+    assistantAnswer = { reply: "", proposal: { adds: [{ name: "Corner Kiosk", coordinates: { lat: 32.1, lng: 34.7805 }, distM: 300 }], skipStopIndexes: [], headBack: false } };
+    await say("יש לי חצי שעה");
+    rebuildMinutes = 26;
+    fireEvent.click(chatBox().getByRole("button", { name: "Drop Old Cathedral" }));
+    await flush();
+    await advance(500);
+    fireEvent.click(chatBox().getByRole("button", { name: "Approve" }));
+    await flush();
+    const built = walkPlanCalls[walkPlanCalls.length - 1];
+    expect((built.explicitAttractions as Attraction[]).map((a) => a.id)).not.toContain("a2");
+    expect(built.availableMinutes as number).toBeLessThanOrEqual(30);
+  });
+
+  it("5c. 'Approve 69 min' is the walker choosing to go over: it builds, and the limit is dropped", async () => {
+    await startSimulatedWalk();
+    await advance(5_000);
+    rebuildMinutes = 69;
+    assistantAnswer = { reply: "", proposal: { adds: [{ name: "Corner Kiosk", coordinates: { lat: 32.1, lng: 34.7805 }, distM: 300 }], skipStopIndexes: [], headBack: false } };
+    await say("יש לי חצי שעה");
+    const before = walkPlanCalls.length;
+    fireEvent.click(chatBox().getByRole("button", { name: "Approve 69 min" }));
+    await flush();
+    expect(walkPlanCalls.length).toBe(before + 1);
+    const kioskId = `chat-${Math.round(32.1 * 1e5)}-${Math.round(34.7805 * 1e5)}`;
+    expect((walkPlanCalls[before].explicitAttractions as Attraction[]).map((a) => a.id)).toContain(kioskId);
   });
 });

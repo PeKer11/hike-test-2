@@ -390,6 +390,9 @@ export interface TspResult {
   totalDistanceMeters: number;
   totalWalkingMinutes: number;
   totalVisitMinutes: number;
+  /** A loop's walk from the last stop back to the start (0 for a one-way walk); not in the totals above. */
+  homeMeters?: number;
+  homeMinutes?: number;
   feasible: boolean;
   droppedAttractions: Attraction[];
 }
@@ -583,12 +586,17 @@ export async function planWalkOrder(
     prevLabel = attraction;
   }
 
+  const last = finalAttractions[finalAttractions.length - 1];
+  const homeMeters = request.returnToStart && last ? dist(last, request.returnTo ? { coordinates: request.returnTo } : originPoint) : 0;
+
   return {
     orderedAttractions: finalAttractions,
     segments,
     totalDistanceMeters,
     totalWalkingMinutes,
     totalVisitMinutes,
+    homeMeters,
+    homeMinutes: homeMinutes(finalAttractions),
     // Without pins neither pass above lets the total exceed the budget or the
     // walk end out of range, so these only turn false when a pinned attraction
     // no longer fits the remaining time, or strands the walker at the end.
@@ -609,8 +617,9 @@ export async function buildWalkPlan(
   return {
     orderedAttractions: tsp.orderedAttractions,
     segments: tsp.segments,
-    totalDistanceMeters: tsp.totalDistanceMeters,
-    totalMinutes: tsp.totalWalkingMinutes + tsp.totalVisitMinutes,
+    // A loop's totals include the walk home: "30 minutes" means back at the start in 30 minutes.
+    totalDistanceMeters: tsp.totalDistanceMeters + (tsp.homeMeters ?? 0),
+    totalMinutes: tsp.totalWalkingMinutes + tsp.totalVisitMinutes + (tsp.homeMinutes ?? 0),
     feasible: tsp.feasible,
     droppedAttractions: tsp.droppedAttractions,
   };

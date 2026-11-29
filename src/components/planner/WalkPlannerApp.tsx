@@ -36,7 +36,8 @@ import { AssistantChat, type AssistantBuild } from "@/components/assistant/Assis
 import type { WalkCompanionInput } from "@/lib/types/walk-companion";
 import { walkPlanRequestBody } from "@/lib/walk/plan-request";
 import type { ChatAction } from "@/lib/walk/chat/reply";
-import { basisCheck, previewFromPlan, type ProposalBasis, type ProposalPreview } from "@/lib/walk/chat/proposal";
+import { basisCheck, previewFromPlan, violationText, type ProposalBasis, type ProposalPreview } from "@/lib/walk/chat/proposal";
+import { budgetRepair, validatePlan } from "@/lib/walk/plan-validator";
 import type {
   Attraction,
   AttractionCategory,
@@ -136,7 +137,7 @@ import {
 } from "@/lib/walk/walk-stats";
 import { RouteEndDetector } from "@/lib/walk/route-end";
 import { isRealCompletion } from "@/lib/walk/walk-completion";
-import { applyOps, seedPlanState, withStops, type PlanOp, type PlanState } from "@/lib/walk/plan-state";
+import { applyOps, remainingBudgetMin, seedPlanState, withStops, type PlanOp, type PlanState } from "@/lib/walk/plan-state";
 import { opsFromText } from "@/lib/walk/chat/constraints";
 import {
   pathLengthM,
@@ -428,6 +429,15 @@ export function WalkPlannerApp({
   const applyPlanOps = (ops: PlanOp[]) => {
     if (!planStateRef.current || ops.length === 0) return;
     planStateRef.current = applyOps(planStateRef.current, ops, Date.now(), { visitedIds: visitTrackerRef.current?.visitedIds }).state;
+  };
+  // Minutes left of a time the walker stated (from when they said it), or undefined when they stated none.
+  const statedBudgetLeft = () => (planStateRef.current ? remainingBudgetMin(planStateRef.current, Date.now()) : undefined);
+  // Why a rebuilt route may not replace the walk (it breaks what the walker asked for), or null.
+  const planRefusal = (plan: WalkPlan, droppedIds: string[] = []): string | null => {
+    const ps = planStateRef.current;
+    if (!ps) return null;
+    const v = validatePlan(plan, ps, Date.now(), { droppedIds, visitedIds: visitTrackerRef.current?.visitedIds });
+    return v.length > 0 ? violationText(v, uiLang === "he" ? "he" : "en") : null;
   };
   const pinnedAttractionIdsRef = useRef<string[]>([]);
   const [pinnedAttractionIds, setPinnedAttractionIds] = useState<string[]>([]);
@@ -1694,6 +1704,8 @@ export function WalkPlannerApp({
       aiDecided?: boolean;
       /** A trigger fired this, not the walker: when an update is already running it is dropped without a word. */
       automatic?: boolean;
+      /** Mid-walk: why the new route may not replace the walk (see `planRefusal`), or null. A refusal keeps the old route. */
+      validate?: (plan: WalkPlan) => string | null;
     },
   ): Promise<WalkPlan | null> => {
     // One mid-walk rebuild at a time. The walk keeps running on its old route while a
@@ -1922,6 +1934,9 @@ export function WalkPlannerApp({
       } else if (snapshot && (data.orderedAttractions.length === 0 || (data.geometry?.length ?? 0) < 2)) {
         // A route with no stops or no line would drop the walker out of the walk; keep the one they were on.
         reportReplanFailed();
+      } else if (snapshot && options?.validate?.(data)) {
+        // It breaks what the walker asked for (their time, a loop, a kind of place): keep their route and say why.
+        showWalkNotice(options.validate(data) as string, "warn");
       } else {
         if (snapshot) commitSwap();
         showPlan(data, data.geometry ?? [], options?.autoResume === true);
@@ -2318,11 +2333,14 @@ export function WalkPlannerApp({
     const kept = (state.currentAttractions ?? []).filter((a) => !drop.has(a.id));
     // A place within 40 m of a stop that stays on the walk is that stop, not a new one (two markers for one place).
     const added = fresh.filter((a) => !kept.some((k) => haversineDistance(k.coordinates, a.coordinates) <= SAME_PLACE_M));
-    const request = buildExtendedTimeRebuildRequest({
+    const next = {
       ...state,
       currentAttractions: [...kept, ...added],
       pinnedIds: [...state.pinnedIds.filter((id) => !drop.has(id)), ...added.map((a) => a.id)],
-    });
+    };
+    // A time the walker stated is a hard limit: the planner gets that time, the clock is not grown to fit.
+    const budget = statedBudgetLeft();
+    const request = budget !== undefined ? buildOptionRebuildRequest(next, next.currentAttractions, { minutesFromNow: budget }) : buildExtendedTimeRebuildRequest(next);
     return { ...request, added, drop };
   };
 
@@ -2337,7 +2355,7 @@ export function WalkPlannerApp({
     return {
       minutes: (stats.remainingM / 1000) * input.walkingPaceMinPerKm + visits,
       distM: stats.remainingM,
-      allowedRemainingMin: input.availableMinutes - stats.elapsedMin,
+      allowedRemainingMin: statedBudgetLeft() ?? input.availableMinutes - stats.elapsedMin,
     };
   };
 
@@ -2410,6 +2428,14 @@ export function WalkPlannerApp({
       allowedRemainingMin: baseline.allowedRemainingMin,
     });
     proposalPreviewRef.current = { key: action.key, plan, basis: currentBasis(state), minDelta: numbers.minDelta, placedIds: placedAdds.map((a) => a.id) };
+    // The gate: a route that breaks what the walker asked for gets no Approve, only an honest way out.
+    const ps = planStateRef.current;
+    const violations = ps ? validatePlan(data, ps, Date.now(), { droppedIds: action.dropStopIds, visitedIds: visitedIds }) : [];
+    if (ps && violations.length > 0) {
+      const over = violations.some((v) => v.kind === "budget");
+      const fix = over ? budgetRepair(onRoute.filter((a) => kept.some((k) => k.id === a.id)), ps, placedAdds.map((a) => a.id)) : null;
+      return { status: "violates", violations, planMin: Math.round(data.totalMinutes), ...(fix ? { repair: { id: fix.id, name: fix.name } } : {}) };
+    }
     return { ...numbers, placed: placedAdds.map((a) => a.name), unplaced: missing.map((a) => a.name), dropNames: [...new Set(dropNames)] };
   };
 
@@ -2426,6 +2452,8 @@ export function WalkPlannerApp({
       void runThemedOption("short");
       return;
     }
+    // "Approve 69 min" on a card over the stated time: the walker drops their limit for this walk.
+    if (action.relaxBudget) applyPlanOps([{ op: "relax", what: "budget" }]);
     const stored = proposalPreviewRef.current?.key === action.key ? proposalPreviewRef.current : null;
     const verdict = stored ? basisCheck(stored.basis, currentBasis(state)) : null;
     if (stored && verdict === "replanned") {
@@ -2455,14 +2483,17 @@ export function WalkPlannerApp({
     // Only the ids this change newly marks: undoing it forgets exactly those.
     const newlyDropped = dropStopIds.filter((id) => !droppedStopIdsRef.current.has(id));
     for (const id of dropStopIds) droppedStopIdsRef.current.add(id);
-    const buildOptions = preview
-      ? {
-          ...options,
-          keepAttractions: preview.plan.orderedAttractions,
-          fixedOrder: true,
-          ...(preview.exactRoute ? { presetGeometry: preview.plan.geometry ?? undefined } : {}),
-        }
-      : options;
+    const buildOptions = {
+      ...(preview
+        ? {
+            ...options,
+            keepAttractions: preview.plan.orderedAttractions,
+            fixedOrder: true,
+            ...(preview.exactRoute ? { presetGeometry: preview.plan.geometry ?? undefined } : {}),
+          }
+        : options),
+      validate: (p: WalkPlan) => planRefusal(p, dropStopIds),
+    };
     const before = captureChatEditSnapshot();
     void handleBuildWalk(input, buildOptions).then((plan) => {
       keepPinned(added.map((a) => a.id), plan);
@@ -4963,6 +4994,7 @@ export function WalkPlannerApp({
                           fixedOrder: build.fixedOrder,
                           aiDecided: true,
                           routeRules: build.routeRules,
+                          validate: (p) => planRefusal(p),
                         },
                       ).then((p) => p !== null);
                     }

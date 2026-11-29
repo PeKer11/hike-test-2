@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { ChatIcon, ChevronDownIcon } from "@/components/ui/icons";
 import type { WalkChat } from "@/lib/hooks/useWalkChat";
 import { CHAT_COPY } from "@/lib/walk/chat/chat-copy";
-import { proposalLines } from "@/lib/walk/chat/proposal";
+import { proposalLines, violationButtons } from "@/lib/walk/chat/proposal";
 import type { ChatLang } from "@/lib/walk/chat/reply";
 
 const SHOWN_MESSAGES = 20;
@@ -122,6 +122,26 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange }: { chat
                   <Card className="space-y-1 p-3 text-[15px] text-charcoal">
                     <p className="font-semibold">{lines.line1}</p>
                     {lines.line2 && <p className="text-charcoal/70">{lines.line2}</p>}
+                    {m.preview?.status === "violates" && (() => {
+                      const ways = violationButtons(m.preview, lang);
+                      return (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {ways.drop && (
+                            <Button type="button" onClick={() => chat.repair(m.id)} className="min-h-9 px-4 text-[13px]">
+                              {ways.drop}
+                            </Button>
+                          )}
+                          {ways.over && (
+                            <Button type="button" variant="secondary" onClick={() => chat.approveOver(m.id)} className="min-h-9 px-4 text-[13px]">
+                              {ways.over}
+                            </Button>
+                          )}
+                          <Button type="button" variant="secondary" onClick={() => chat.decline(m.id)} className="min-h-9 px-4 text-[13px]">
+                            {copy.no}
+                          </Button>
+                        </div>
+                      );
+                    })()}
                     {(lines.actionable || m.preview?.status === "computing" || !m.preview) && (
                       <div className="flex gap-2 pt-1">
                         <Button

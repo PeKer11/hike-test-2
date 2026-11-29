@@ -87,6 +87,10 @@ export interface WalkChat {
   runAction: (messageId: number, actionIndex: number) => "started" | "busy" | "recheck" | "noop";
   /** Close a proposal with no change (the card's No, or a typed no). */
   decline: (messageId: number) => void;
+  /** A card over the walker's stated time: offer the same change with its suggested stop dropped (a new card). */
+  repair: (messageId: number) => void;
+  /** A card over the walker's stated time: approve it anyway (the walker drops their limit). */
+  approveOver: (messageId: number) => void;
   /** Clear the conversation and the per-walk question count (call when a walk ends). */
   reset: () => void;
 }
@@ -180,6 +184,8 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
       const message = messagesRef.current.find((m) => m.id === messageId);
       const action = message?.actions[actionIndex];
       if (!message || message.used || !action || usedIds.current.has(messageId)) return "noop";
+      // A card that breaks what the walker asked for has no Approve: only its own two ways out (repair, approveOver).
+      if (action.kind === "proposal" && message.preview?.status === "violates") return "noop";
       usedIds.current.add(messageId);
       setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, used: true } : m)));
       const result = depsRef.current.onAction(action);
@@ -202,6 +208,37 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
     if (previewRef.current?.messageId === messageId) previewRef.current.controller.abort();
     setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, used: true, declined: true } : m)));
   }, []);
+
+  const repair = useCallback(
+    (messageId: number) => {
+      const message = messagesRef.current.find((m) => m.id === messageId);
+      const action = message?.actions.find((a) => a.kind === "proposal");
+      const fix = message?.preview?.status === "violates" ? message.preview.repair : undefined;
+      if (!message || message.used || action?.kind !== "proposal" || !fix) return;
+      const id = nextId.current;
+      const next: ProposalAction = { ...action, key: String(id), dropStopIds: [...action.dropStopIds, fix.id], dropNames: [...action.dropNames, fix.name] };
+      push("app", "", [next]);
+      startPreview(id, next);
+    },
+    [push, startPreview],
+  );
+
+  const approveOver = useCallback(
+    (messageId: number) => {
+      const message = messagesRef.current.find((m) => m.id === messageId);
+      const action = message?.actions.find((a) => a.kind === "proposal");
+      if (!message || message.used || usedIds.current.has(messageId) || action?.kind !== "proposal") return;
+      usedIds.current.add(messageId);
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, used: true } : m)));
+      const result = depsRef.current.onAction({ ...action, relaxBudget: true });
+      if (result === "busy" || result === "recheck") {
+        usedIds.current.delete(messageId);
+        setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, used: false } : m)));
+        if (result === "recheck") startPreview(messageId, action);
+      }
+    },
+    [startPreview],
+  );
 
   const autoRun = (id: number, text: string, actions: ChatAction[]) => {
     if (actions.length !== 1 || actions[0].kind !== "detour" || !GO_WORDS.test(text)) return;
@@ -236,6 +273,11 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
       }
       if (isAffirm(text)) {
         const newest = [...messagesRef.current].reverse().find((m) => m.role === "app");
+        // A yes to a card that breaks the walker's own limits approves nothing: the card's buttons say what can.
+        if (newest && !newest.used && !newest.superseded && newest.preview?.status === "violates") {
+          push("app", lang === "he" ? "בחרו באחת האפשרויות בכרטיס." : "Pick one of the options on the card.");
+          return;
+        }
         if (newest && newest.id === affirmReplyId.current) {
           // A second yes while (or just after) the first one ran: nothing to do, and no model turn.
           affirmReplyId.current = push("app", lang === "he" ? "כבר על זה" : "Already on it");
@@ -463,5 +505,5 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
     previewRef.current?.controller.abort();
   }, []);
 
-  return { messages, pending, llmUsed, send, openTick, openWith, runAction, decline, reset };
+  return { messages, pending, llmUsed, send, openTick, openWith, runAction, decline, repair, approveOver, reset };
 }

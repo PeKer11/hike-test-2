@@ -47,3 +47,16 @@ describe("returnToStart", () => {
     expect(toFar.orderedAttractions.length).toBe(0);
   });
 });
+
+describe("a loop's totals include the walk home (P3)", () => {
+  it("buildWalkPlan adds the leg back to the start to the minutes and the metres", async () => {
+    const { buildWalkPlan } = await import("@/lib/optimization/tsp-planner");
+    const stops = [stop("a", 32.0, 34.91)];
+    const open = await buildWalkPlan({ ...base }, stops);
+    const loop = await buildWalkPlan({ ...base, returnToStart: true }, stops);
+    expect(loop.orderedAttractions).toHaveLength(1);
+    // About 1 km out, so about 1 km (and its minutes) back.
+    expect(loop.totalDistanceMeters - open.totalDistanceMeters).toBeGreaterThan(800);
+    expect(loop.totalMinutes - open.totalMinutes).toBeGreaterThan(10);
+  });
+});
