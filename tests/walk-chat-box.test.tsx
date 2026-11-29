@@ -8,7 +8,7 @@ import type { WalkChat } from "@/lib/hooks/useWalkChat";
 afterEach(cleanup);
 
 function chatWith(over: Partial<WalkChat> = {}): WalkChat {
-  return { messages: [], pending: false, llmUsed: 0, send: vi.fn(), openTick: 0, openWith: vi.fn(), runAction: vi.fn(), decline: vi.fn(), repair: vi.fn(), approveOver: vi.fn(), reset: vi.fn(), ...over };
+  return { messages: [], pending: false, llmUsed: 0, send: vi.fn(), openTick: 0, openWith: vi.fn(), runAction: vi.fn(), decline: vi.fn(), repair: vi.fn(), approveOver: vi.fn(), settle: vi.fn(), reset: vi.fn(), ...over };
 }
 
 describe("WalkChatBox", () => {
@@ -221,7 +221,9 @@ describe("WalkChatBox proposal card", () => {
 
   it("collapses to one grey line once approved, declined or superseded", () => {
     for (const [extra, text] of [
-      [{ used: true }, "✓ Approved"],
+      [{ used: true }, "Updating…"],
+      [{ used: true, outcome: "applied", note: "32 min · ends 12:40" }, "✓ Updated · 32 min · ends 12:40"],
+      [{ used: true, outcome: "failed", note: "This route doesn't end back at the start." }, "Not updated: This route doesn't end back at the start."],
       [{ used: true, declined: true }, "Cancelled"],
       [{ superseded: true }, "Replaced by a new proposal"],
     ] as const) {

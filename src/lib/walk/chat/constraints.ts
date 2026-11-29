@@ -69,6 +69,24 @@ export function loopFromText(text: string): boolean | null {
   return LOOP_ON.some((w) => new RegExp(w, "u").test(t)) ? true : null;
 }
 
+const RETRACE = [
+  ...["הלוך וחזור", "הלוך ושוב", "אותו רחוב", "אותה דרך"].map(he),
+  ...["same street", "same way back", "out and back", "retrace", "retracing"].map(en),
+];
+const RETRACE_NO = new RegExp(
+  [...["לא", "ולא", "שלא", "בלי", "ובלי", "ללא"].map((w) => `(?<![\\p{L}])${w}(?![\\p{L}])`), ...["not", "no", "don t", "dont", "without", "avoid"].map(en)].join("|"),
+  "u",
+);
+
+/**
+ * "Not the same street there and back": a refusal together with a retracing phrase. Either alone ("it was fun
+ * there and back", "I don't want a garden") says nothing about the route.
+ */
+export function noRetraceFromText(text: string): boolean {
+  const t = clean(text);
+  return RETRACE_NO.test(t) && RETRACE.some((w) => new RegExp(w, "u").test(t));
+}
+
 const KEEP_SAME = [
   ...["אותם מקומות", "אותן מקומות", "אותם המקומות", "אותן עצירות", "אותן התחנות", "אותן תחנות", "אותו מסלול", "אותן נקודות"].map(he),
   ...["same places", "same stops", "the same ones", "same route", "keep the stops", "same spots"].map(en),
@@ -166,8 +184,10 @@ export function opsFromText(text: string): PlanOp[] {
   const minutes = budgetFromText(text);
   if (minutes !== null) ops.push({ op: "set_budget", minutes });
   if (keepSameFromText(text)) ops.push({ op: "keep_same_places" });
-  const loop = loopFromText(text);
+  const noRetrace = noRetraceFromText(text);
+  const loop = noRetrace ? true : loopFromText(text);
   if (loop !== null) ops.push({ op: "set_loop", on: loop });
+  if (noRetrace) ops.push({ op: "set_no_repeat", on: true });
   for (const category of excludedCategoriesFromText(text)) ops.push({ op: "exclude_category", category });
   return ops;
 }

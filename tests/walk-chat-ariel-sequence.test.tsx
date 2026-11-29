@@ -38,6 +38,11 @@ const { WalkPlannerApp } = await import("@/components/planner/WalkPlannerApp");
 
 const ORIGIN: Coordinates = { lat: 32.08, lng: 34.78 };
 const ROUTE: Coordinates[] = [ORIGIN, { lat: 32.116, lng: 34.78 }];
+/** A clean loop: out along one line, home along another. */
+const ROUND: Coordinates[] = [ORIGIN, { lat: 32.116, lng: 34.78 }, { lat: 32.116, lng: 34.783 }, { lat: 32.08, lng: 34.783 }, ORIGIN];
+/** What the router really did on his phone: out and back on one street. */
+const OUT_AND_BACK: Coordinates[] = [ORIGIN, { lat: 32.116, lng: 34.78 }, ORIGIN];
+let loopLine: Coordinates[];
 const stop = (id: string, name: string, lat: number, category: Attraction["category"] = "museum"): Attraction => ({
   id,
   name,
@@ -110,6 +115,7 @@ beforeEach(() => {
   walkPlanCalls = [];
   assistantAnswer = { reply: "ok" };
   rebuildMinutes = 40;
+  loopLine = ROUND;
   settingsStore = { "walk-settings": JSON.stringify({ ...DEFAULT_WALK_SETTINGS, deviationMode: "ask" }) };
   Object.defineProperty(window, "localStorage", {
     configurable: true,
@@ -133,7 +139,7 @@ beforeEach(() => {
           ok: true,
           json: async () => ({
             ...planOf(kept, { totalMinutes: rebuildMinutes, totalDistanceMeters: rebuildMinutes * 35 }),
-            ...(loop ? { routeQuality: { endGapM: 0, closesLoop: true, repeatedKm: 0, forbiddenKm: 0 } } : {}),
+            ...(loop ? { geometry: loopLine, routeQuality: { endGapM: 0, closesLoop: true, repeatedKm: 0, forbiddenKm: 0 } } : {}),
           }),
         };
       }
@@ -239,5 +245,57 @@ describe("Ariel's sequence (Binyamina, 2026-11-29)", () => {
     expect(walkPlanCalls.length).toBe(before + 1);
     const kioskId = `chat-${Math.round(32.1 * 1e5)}-${Math.round(34.7805 * 1e5)}`;
     expect((walkPlanCalls[before].explicitAttractions as Attraction[]).map((a) => a.id)).toContain(kioskId);
+  });
+});
+
+describe("a loop that is only a loop on the card (round 5)", () => {
+  it("an out-and-back gets no Approve, only the honest line and 'approve anyway'", async () => {
+    await startSimulatedWalk();
+    await advance(5_000);
+    loopLine = OUT_AND_BACK;
+    await say("עכשיו בא לי שהמסלול יהיה מעגלי");
+    expect(walkPlanCalls[walkPlanCalls.length - 1].noRepeat).toBe(true);
+    expect(chatBox().getByText(/I couldn't find a way back without \d\.\d km on the same street\./)).toBeTruthy();
+    expect(chatBox().queryByRole("button", { name: "Approve" })).toBeNull();
+    fireEvent.click(chatBox().getByRole("button", { name: "Approve anyway" }));
+    await flush();
+    await advance(500);
+    expect(walkPlanCalls[walkPlanCalls.length - 1].noRepeat).toBe(false);
+    expect(chatBox().getByText(/✓ Updated · 40 min · ends \d\d:\d\d/)).toBeTruthy();
+  });
+
+  it("'not the same street there and back' asks the router for exactly that, with the street already walked", async () => {
+    await startSimulatedWalk();
+    await advance(20_000);
+    await say("אני לא רוצה אבל ללכת באותו רחוב הלוך וחזור");
+    const asked = walkPlanCalls[walkPlanCalls.length - 1];
+    expect(asked.noRepeat).toBe(true);
+    expect(asked.maxEndDistanceFromOriginMeters).toBe(0);
+    expect((asked.avoidTrack as Coordinates[]).length).toBeGreaterThan(1);
+  });
+
+  it("a built change reads 'Updated' with its numbers, never just 'Approved'", async () => {
+    await startSimulatedWalk();
+    await advance(5_000);
+    await say("make it a loop");
+    fireEvent.click(chatBox().getByRole("button", { name: "Approve" }));
+    await flush();
+    await advance(500);
+    expect(chatBox().getByText(/✓ Updated · 40 min · ends \d\d:\d\d/)).toBeTruthy();
+    expect(chatBox().queryByText(/Approved/)).toBeNull();
+  });
+
+  it("a build the gate refuses reads 'Not updated' and why", async () => {
+    await startSimulatedWalk();
+    await advance(5_000);
+    await say("make it a loop");
+    // The dry run was clean; the real build comes back along the same street. (The walker moved on a little, so the line is built again.)
+    loopLine = OUT_AND_BACK;
+    await advance(12_000);
+    fireEvent.click(chatBox().getByRole("button", { name: "Approve" }));
+    await flush();
+    await advance(500);
+    expect(chatBox().getByText(/Not updated: I couldn't find a way back/)).toBeTruthy();
+    expect(chatBox().queryByText(/✓/)).toBeNull();
   });
 });

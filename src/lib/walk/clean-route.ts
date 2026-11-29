@@ -1,6 +1,9 @@
 import type { Coordinates } from "@/lib/types";
+import { simplifyPath } from "@/lib/places/path";
+import { haversineDistance } from "@/lib/utils/geo";
 import { buildAvoidPolygons } from "./avoid-polygons";
 import { analyzeRoute, type RouteQuality } from "./route-quality";
+import { localProjector } from "./route-frame";
 
 export type AvoidPolygons = { type: "MultiPolygon"; coordinates: number[][][][] };
 
@@ -57,4 +60,83 @@ export async function buildCleanRoute(opts: {
     if (cost(quality) < cost(best.quality)) best = { geometry, quality };
   }
   return { ...best, attempts };
+}
+
+/** Router calls one loop may cost. */
+const LOOP_MAX_CALLS = 4;
+/** The most points of a line that become avoid strips. */
+export const AVOID_MAX_POINTS = 150;
+const VIA_MIN_OFFSET_M = 150;
+const VIA_OFFSET_SHARE = 0.35;
+/** A detour that makes the whole walk longer than this (times the first closed route) is not worth it. */
+const VIA_MAX_LENGTH = 1.4;
+
+const pathM = (line: Coordinates[]) => line.reduce((sum, p, i) => sum + (i ? haversineDistance(line[i - 1], p) : 0), 0);
+
+/** Two points off the middle of the way home, one on each side of it. */
+function viaPoints(from: Coordinates, to: Coordinates): Coordinates[] {
+  const proj = localProjector(from);
+  const end = proj.toXY(to);
+  const len = Math.hypot(end.x, end.y);
+  if (len < 1) return [];
+  const offset = Math.max(VIA_MIN_OFFSET_M, VIA_OFFSET_SHARE * len);
+  return [1, -1].map((side) => proj.toLatLng(end.x / 2 - (side * offset * end.y) / len, end.y / 2 + (side * offset * end.x) / len));
+}
+
+export interface LoopRouteResult extends CleanRouteResult {
+  /** Metres of the way home, from the last stop back to `returnTo`. */
+  closingM: number;
+}
+
+/**
+ * A loop that does not walk a street twice: the way out is routed as it comes, and only the way home steers
+ * around it (and around `avoidTrack`, the street already walked). Avoiding repeats over the whole route, as
+ * `buildCleanRoute` does, blocks the way out too and moves both legs to the same other street.
+ */
+export async function buildLoopRoute(opts: {
+  origin: Coordinates;
+  stops: Coordinates[];
+  returnTo: Coordinates;
+  avoidTrack?: Coordinates[];
+  route: (waypoints: Coordinates[], avoid: AvoidPolygons | null) => Promise<Coordinates[]>;
+  forbiddenWays?: Coordinates[][];
+}): Promise<LoopRouteResult> {
+  const { origin, stops, returnTo, avoidTrack = [], route, forbiddenWays = [] } = opts;
+  const out = await buildCleanRoute({ waypoints: [origin, ...stops], route, noRepeat: false, forbiddenWays, maxAttempts: 2 });
+  let attempts = out.attempts;
+  const call = (waypoints: Coordinates[], avoid: AvoidPolygons | null) => {
+    attempts += 1;
+    return route(waypoints, avoid);
+  };
+  const last = stops[stops.length - 1] ?? origin;
+  const join = (closing: Coordinates[]) => {
+    const geometry = [...out.geometry, ...closing.slice(1)];
+    const quality = analyzeRoute(geometry, forbiddenWays, { closeTo: returnTo });
+    return { geometry, quality, closingM: pathM(closing), lengthM: pathM(geometry), cost: quality.repeatedKm + quality.forbiddenKm };
+  };
+
+  let avoid = buildAvoidPolygons(simplifyPath([...avoidTrack, ...out.geometry], AVOID_MAX_POINTS), [last, returnTo]);
+  let best: ReturnType<typeof join> | null = null;
+  if (avoid) {
+    try {
+      best = join(await call([last, returnTo], avoid));
+    } catch {
+      avoid = null; // nothing routes around those streets
+    }
+  }
+  // The plain way home: what there is to show when no other way exists.
+  best ??= join(await call([last, returnTo], null));
+  const baseM = best.lengthM;
+  if (best.cost > ACCEPTABLE_BAD_KM) {
+    for (const via of viaPoints(last, returnTo)) {
+      if (attempts >= LOOP_MAX_CALLS || best.cost <= ACCEPTABLE_BAD_KM) break;
+      try {
+        const tried = join(await call([last, via, returnTo], avoid));
+        if (tried.cost < best.cost && tried.lengthM <= VIA_MAX_LENGTH * baseM) best = tried;
+      } catch {
+        // that side has no way through
+      }
+    }
+  }
+  return { geometry: best.geometry, quality: best.quality, closingM: best.closingM, attempts };
 }

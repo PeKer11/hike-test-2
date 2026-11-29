@@ -158,14 +158,14 @@ function twoOpt(tour: number[], matrix: number[][], originIndex: number): number
 }
 
 /** Closed-tour length: origin -> stops in order -> origin. */
-function loopLength(tour: number[], matrix: number[][]): number {
+function loopLength(tour: number[], matrix: number[][], home: (i: number) => number): number {
   let total = 0;
   let prev = 0;
   for (const i of tour) {
     total += matrix[prev][i];
     prev = i;
   }
-  return total + matrix[prev][0];
+  return total + home(prev);
 }
 
 /**
@@ -173,13 +173,13 @@ function loopLength(tour: number[], matrix: number[][]): number {
  * the farthest stop and the way home then retraces the way out, so a small set
  * of stops is searched exhaustively instead (7! = 5040 orders at most).
  */
-function bestLoopOrder(tour: number[], matrix: number[][]): number[] {
+function bestLoopOrder(tour: number[], matrix: number[][], home: (i: number) => number = (i) => matrix[i][0]): number[] {
   if (tour.length < 2 || tour.length > 7) return tour;
   let best = tour;
-  let bestLen = loopLength(tour, matrix);
+  let bestLen = loopLength(tour, matrix, home);
   const permute = (rest: number[], acc: number[]) => {
     if (rest.length === 0) {
-      const len = loopLength(acc, matrix);
+      const len = loopLength(acc, matrix, home);
       if (len < bestLen - 0.1) {
         best = [...acc];
         bestLen = len;
@@ -467,7 +467,11 @@ export async function planWalkOrder(
   } else {
     tourIndices = nearestNeighbor(matrix, n);
     tourIndices = twoOpt(tourIndices, matrix, 0);
-    if (request.returnToStart) tourIndices = bestLoopOrder(tourIndices, matrix);
+    if (request.returnToStart) {
+      // The loop closes at `returnTo` when given: mid-walk the matrix origin is the walker, not the start.
+      const end = request.returnTo ? { coordinates: request.returnTo } : null;
+      tourIndices = bestLoopOrder(tourIndices, matrix, end ? (i) => dist(usable[i - 1], end) : undefined);
+    }
   }
 
   // Minutes to walk from the last stop of `list` back to the origin (loops only).

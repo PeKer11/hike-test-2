@@ -62,6 +62,9 @@ const T = {
     budget: (plan: number, limit: number) => `This needs ${plan} min, you have ${limit}.`,
     dropAsk: (n: string) => `Drop ${n}?`,
     loop: "This route doesn't end back at the start.",
+    retrace: (km: string) => `I couldn't find a way back without ${km} km on the same street.`,
+    anyway: "Approve anyway",
+    applied: (min: number, clock: string) => `${min} min · ends ${clock}`,
     excludedKind: (n: string) => `${n} is a kind of place you said no to.`,
     excludedPlace: (n: string) => `You said no to ${n}.`,
     missingKeep: (n: string) => `${n} would be dropped.`,
@@ -84,6 +87,9 @@ const T = {
     budget: (plan: number, limit: number) => `המסלול דורש ${plan} דק׳, יש לך ${limit}.`,
     dropAsk: (n: string) => `להוריד את ${n}?`,
     loop: "המסלול לא חוזר להתחלה.",
+    retrace: (km: string) => `לא מצאתי דרך חזרה בלי ללכת שוב ${km} ק״מ באותו רחוב.`,
+    anyway: "לאשר בכל זאת",
+    applied: (min: number, clock: string) => `${min} דק׳ · סיום ${clock}`,
     excludedKind: (n: string) => `${n}: ביקשת בלי מקומות כאלה.`,
     excludedPlace: (n: string) => `ביקשת בלי ${n}.`,
     missingKeep: (n: string) => `${n} יורד מהמסלול.`,
@@ -98,6 +104,7 @@ export function violationText(violations: Violation[], lang: ChatLang, repairNam
   const parts = violations.map((v) => {
     if (v.kind === "budget") return t.budget(v.planMin, v.limitMin) + (repairName ? ` ${t.dropAsk(repairName)}` : "");
     if (v.kind === "loop") return t.loop;
+    if (v.kind === "retrace") return t.retrace(v.repeatedKm.toFixed(1));
     if (v.kind === "excluded_category") return t.excludedKind(v.stop);
     if (v.kind === "excluded_place") return t.excludedPlace(v.stop);
     return t.missingKeep(v.stop);
@@ -108,8 +115,15 @@ export function violationText(violations: Violation[], lang: ChatLang, repairNam
 /** The violating card's two ways out: drop the offered stop, or go over the stated time on purpose. */
 export function violationButtons(preview: Extract<ProposalPreview, { status: "violates" }>, lang: ChatLang): { drop: string | null; over: string | null } {
   const t = T[lang];
-  const overBudget = preview.violations.length > 0 && preview.violations.every((v) => v.kind === "budget");
-  return { drop: preview.repair ? t.dropButton(preview.repair.name) : null, over: overBudget ? t.overButton(preview.planMin) : null };
+  // Time and retracing are the walker's to give up; anything else gets no "go anyway".
+  const waivable = preview.violations.length > 0 && preview.violations.every((v) => v.kind === "budget" || v.kind === "retrace");
+  const retrace = preview.violations.some((v) => v.kind === "retrace");
+  return { drop: preview.repair ? t.dropButton(preview.repair.name) : null, over: waivable ? (retrace ? t.anyway : t.overButton(preview.planMin)) : null };
+}
+
+/** What a built change says under "Updated". */
+export function appliedNote(planMinutes: number, nowMs: number, lang: ChatLang): string {
+  return T[lang].applied(Math.round(planMinutes), endClock(nowMs, planMinutes));
 }
 
 const signed = (n: number, text: string) => `${n < 0 ? "−" : "+"}${text}`;

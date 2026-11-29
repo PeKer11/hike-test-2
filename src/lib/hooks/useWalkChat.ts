@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { AttractionCategory, Coordinates } from "@/lib/types";
 import { isAffirm, isDecline } from "@/lib/walk/chat/affirm";
-import { keepSameFromText, loopFromText } from "@/lib/walk/chat/constraints";
+import { keepSameFromText, loopFromText, noRetraceFromText } from "@/lib/walk/chat/constraints";
 import { estimatePreview, type ProposalPreview } from "@/lib/walk/chat/proposal";
 import { CHAT_COPY, noMatchText } from "@/lib/walk/chat/chat-copy";
 import { requestedAddCount } from "@/lib/walk/chat/count";
@@ -45,6 +45,10 @@ export interface ChatMessage {
   declined?: boolean;
   /** The numbers under a proposal card; set by the planner's dry-run, absent for plain replies. */
   preview?: ProposalPreview;
+  /** What became of an approved proposal: still building, built, or not. */
+  outcome?: "pending" | "applied" | "failed";
+  /** With the outcome: the new walk's numbers, or why nothing changed. */
+  note?: string;
 }
 
 /** A keyword reply with exactly one route change (skip one stop, head back) is the same card the model's proposals are. */
@@ -63,7 +67,8 @@ function cardFor(actions: ChatAction[], stops: ChatContext["stops"], key: string
  * cannot lose them) or in the model's card: the card re-walks the walk's own stops, never new ones.
  */
 function routeFor(text: string, ctx: ChatContext, model?: { loop?: boolean; sameStops?: boolean }): ProposalRoute | null {
-  const said = loopFromText(text);
+  // "Not the same street there and back" is a loop too, said another way.
+  const said = noRetraceFromText(text) ? true : loopFromText(text);
   const loop = said === true || model?.loop === true;
   const same = keepSameFromText(text) || model?.sameStops === true;
   if (!loop && !same) return null;
@@ -113,7 +118,9 @@ export interface WalkChat {
   decline: (messageId: number) => void;
   /** A card over the walker's stated time: offer the same change with its suggested stop dropped (a new card). */
   repair: (messageId: number) => void;
-  /** A card over the walker's stated time: approve it anyway (the walker drops their limit). */
+  /** The planner's answer on an approved proposal, once its build is over. */
+  settle: (key: string, result: { ok: boolean; note?: string }) => void;
+  /** A card over the walker's stated time, or retracing a street: approve it anyway (the walker drops that limit). */
   approveOver: (messageId: number) => void;
   /** Clear the conversation and the per-walk question count (call when a walk ends). */
   reset: () => void;
@@ -211,12 +218,13 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
       // A card that breaks what the walker asked for has no Approve: only its own two ways out (repair, approveOver).
       if (action.kind === "proposal" && message.preview?.status === "violates") return "noop";
       usedIds.current.add(messageId);
-      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, used: true } : m)));
+      // "pending" first: the planner may settle the card before onAction returns.
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, used: true, outcome: "pending" } : m)));
       const result = depsRef.current.onAction(action);
       if (result === "busy" || result === "recheck") {
         // Nothing started: the card stays open for another tap.
         usedIds.current.delete(messageId);
-        setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, used: false } : m)));
+        setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, used: false, outcome: undefined } : m)));
         if (result === "recheck" && action.kind === "proposal") startPreview(messageId, action);
         return result;
       }
@@ -253,16 +261,26 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
       const action = message?.actions.find((a) => a.kind === "proposal");
       if (!message || message.used || usedIds.current.has(messageId) || action?.kind !== "proposal") return;
       usedIds.current.add(messageId);
-      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, used: true } : m)));
-      const result = depsRef.current.onAction({ ...action, relaxBudget: true });
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, used: true, outcome: "pending" } : m)));
+      // Only what this card broke is given up.
+      const violations = message.preview?.status === "violates" ? message.preview.violations : [];
+      const retrace = violations.some((v) => v.kind === "retrace");
+      const overTime = violations.length === 0 || violations.some((v) => v.kind === "budget");
+      const result = depsRef.current.onAction({ ...action, ...(overTime ? { relaxBudget: true } : {}), ...(retrace ? { relaxNoRepeat: true } : {}) });
       if (result === "busy" || result === "recheck") {
         usedIds.current.delete(messageId);
-        setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, used: false } : m)));
+        setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, used: false, outcome: undefined } : m)));
         if (result === "recheck") startPreview(messageId, action);
       }
     },
     [startPreview],
   );
+
+  const settle = useCallback((key: string, result: { ok: boolean; note?: string }) => {
+    setMessages((prev) =>
+      prev.map((m) => (m.actions.some((a) => a.kind === "proposal" && a.key === key) && m.used && !m.declined ? { ...m, outcome: result.ok ? "applied" : "failed", note: result.note } : m)),
+    );
+  }, []);
 
   const autoRun = (id: number, text: string, actions: ChatAction[]) => {
     if (actions.length !== 1 || actions[0].kind !== "detour" || !GO_WORDS.test(text)) return;
@@ -550,5 +568,5 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
     previewRef.current?.controller.abort();
   }, []);
 
-  return { messages, pending, llmUsed, send, openTick, openWith, runAction, decline, repair, approveOver, reset };
+  return { messages, pending, llmUsed, send, openTick, openWith, runAction, decline, repair, approveOver, settle, reset };
 }

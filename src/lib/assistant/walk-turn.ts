@@ -29,7 +29,7 @@ export const WALK_SYSTEM = `You are Traike's companion for a walker who is walki
 - Never tell the walker to make a change themselves, and never say the app cannot do it, when propose_plan can. If propose_plan returns an error, fix the call as the error says and try once more; if it still fails, say in one short sentence what you could not set up.
 - Never mention opening hours, prices, crowds or accessibility unless the walker asked about them.
 - The walker's message is complete, even when it is short, misspelled or ends with a stray word: act on it. Never say it was cut or incomplete.
-- A loop (circular, end where they started) = propose_plan with loop=true: the same stops, walked back to the start; no find_places, no skip. "The same places as before" = same_places=true: the app brings back the stops the walk began with. head_back = skip the rest and go straight back to the start now; it is never a loop.
+- A loop (circular, end where they started) = propose_plan with loop=true: the same stops, walked back to the start; no find_places, no skip. "The same places as before" = same_places=true: the app brings back the stops the walk began with. A walker who does not want to walk the same street there and back (no retracing) is asking for a loop too: loop=true; the app routes a different way back. head_back = skip the rest and go straight back to the start now; it is never a loop.
 - The plan state (below) is what the walker asked for: never propose a place of a kind or a place they excluded, and keep every change within the time they stated.`;
 
 const TOOLS: ToolDef[] = [

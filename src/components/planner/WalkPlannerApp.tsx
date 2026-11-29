@@ -36,7 +36,7 @@ import { AssistantChat, type AssistantBuild } from "@/components/assistant/Assis
 import type { WalkCompanionInput } from "@/lib/types/walk-companion";
 import { walkPlanRequestBody } from "@/lib/walk/plan-request";
 import type { ChatAction, ProposalRoute } from "@/lib/walk/chat/reply";
-import { basisCheck, previewFromPlan, violationText, type ProposalBasis, type ProposalPreview } from "@/lib/walk/chat/proposal";
+import { basisCheck, previewFromPlan, violationText, type ProposalBasis, type ProposalPreview, appliedNote } from "@/lib/walk/chat/proposal";
 import { budgetRepair, validatePlan } from "@/lib/walk/plan-validator";
 import type {
   Attraction,
@@ -137,7 +137,7 @@ import {
 } from "@/lib/walk/walk-stats";
 import { RouteEndDetector } from "@/lib/walk/route-end";
 import { isRealCompletion } from "@/lib/walk/walk-completion";
-import { applyOps, planWire, remainingBudgetMin, sameStops, seedPlanState, withStops, type PlanOp, type PlanState } from "@/lib/walk/plan-state";
+import { applyOps, planWire, remainingBudgetMin, sameStops, seedPlanState, withStops, type PlanOp, type PlanState, noRepeatFor } from "@/lib/walk/plan-state";
 import { opsFromText } from "@/lib/walk/chat/constraints";
 import {
   pathLengthM,
@@ -1916,6 +1916,9 @@ export function WalkPlannerApp({
             aiStops,
             aiGeometry,
             routeRules: routeRulesRef.current as Record<string, unknown> | undefined,
+            // Mid-walk a loop also means a different way back from the street just walked.
+            noRepeat: options?.autoResume && planStateRef.current ? noRepeatFor(planStateRef.current) : undefined,
+            avoidTrack: walkedTrackRef.current,
             activePinnedIds,
             visitedIds,
             droppedIds: droppedStopIdsRef.current,
@@ -2365,7 +2368,9 @@ export function WalkPlannerApp({
     const request = budget !== undefined ? buildOptionRebuildRequest(next, next.currentAttractions, { minutesFromNow: budget }) : buildExtendedTimeRebuildRequest(next);
     // A loop (asked on this card or earlier) ends at the real start: the planner closes it with the walk home.
     const loop = route?.loop === true || ps?.hard.loop === true;
-    return { ...request, input: loop ? { ...request.input, maxEndDistanceFromOriginMeters: 0 } : request.input, added, drop };
+    // A loop the card offers is not in the walk's state yet: its dry run is asked and judged as if it were.
+    const gate = ps && route?.loop === true && !ps.hard.loop ? applyOps(ps, [{ op: "set_loop", on: true }], Date.now()).state : ps;
+    return { ...request, input: loop ? { ...request.input, maxEndDistanceFromOriginMeters: 0 } : request.input, added, drop, gate };
   };
 
   // What the walker has left, on the planner's own clock (planned pace + each stop's visit), so that a card's
@@ -2415,6 +2420,8 @@ export function WalkPlannerApp({
           options: change.options,
           keep,
           routeRules: routeRulesRef.current as Record<string, unknown> | undefined,
+          noRepeat: change.gate ? noRepeatFor(change.gate) : undefined,
+          avoidTrack: walkedTrackRef.current,
           activePinnedIds: (change.options.pinnedIds ?? []).filter((id) => !visitedIds.has(id)),
           visitedIds,
           droppedIds: new Set([...droppedStopIdsRef.current, ...action.dropStopIds]),
@@ -2455,7 +2462,7 @@ export function WalkPlannerApp({
     proposalPreviewRef.current = { key: action.key, plan, basis: currentBasis(state), minDelta: numbers.minDelta, placedIds: placedAdds.map((a) => a.id) };
     // The gate: a route that breaks what the walker asked for gets no Approve, only an honest way out.
     const ps = planStateRef.current;
-    const violations = ps ? validatePlan(data, ps, Date.now(), { droppedIds: action.dropStopIds, visitedIds: visitedIds }) : [];
+    const violations = change.gate ? validatePlan(data, change.gate, Date.now(), { droppedIds: action.dropStopIds, visitedIds: visitedIds }) : [];
     if (ps && violations.length > 0) {
       const over = violations.some((v) => v.kind === "budget");
       const fix = over ? budgetRepair(onRoute.filter((a) => kept.some((k) => k.id === a.id)), ps, placedAdds.map((a) => a.id)) : null;
@@ -2468,27 +2475,40 @@ export function WalkPlannerApp({
   // numbers were computed, so they are computed again and the walker confirms the new ones.
   const approveProposal = (action: Extract<ChatAction, { kind: "proposal" }>): "busy" | "recheck" | void => {
     const state = midWalkRebuildState();
-    if (!state) return;
+    // The card's last line is what really happened, never just that it was tapped.
+    const settle = (ok: boolean, note?: string) => walkChat.settle(action.key, { ok, note });
+    if (!state) {
+      settle(false);
+      return;
+    }
     if (midWalkRebuildInFlightRef.current) {
       showWalkNotice(walkCopy.notice[uiLang === "he" ? "he" : "en"].stillUpdating, "warn");
       return "busy";
     }
     // Head back is the way to the start now, never a new "short" walk with other stops.
     if (action.headBack) {
-      void runHeadBack();
+      void runHeadBack().then((done) => settle(done, done ? undefined : walkCopy.notice[uiLang === "he" ? "he" : "en"].noShorter));
       return;
     }
     // "Approve 69 min" on a card over the stated time: the walker drops their limit for this walk.
     if (action.relaxBudget) applyPlanOps([{ op: "relax", what: "budget" }]);
     // A loop the model offered (not in the walker's words) becomes the walk's constraint once approved.
     if (action.route?.loop && !planStateRef.current?.hard.loop) applyPlanOps([{ op: "set_loop", on: true }]);
+    // "Approve anyway" on a card that walks a street twice: the loop stays, the different way back is given up.
+    if (action.relaxNoRepeat) applyPlanOps([{ op: "relax", what: "no_repeat" }]);
     const stored = proposalPreviewRef.current?.key === action.key ? proposalPreviewRef.current : null;
     const verdict = stored ? basisCheck(stored.basis, currentBasis(state)) : null;
     if (stored && verdict === "replanned") {
       proposalPreviewRef.current = null;
       return "recheck";
     }
-    runApplyChangesRebuild(action.adds, action.dropStopIds, stored ? { plan: stored.plan, minDelta: stored.minDelta, exactRoute: verdict === "fresh" && stored.plan.geometry !== undefined, placedIds: stored.placedIds } : undefined, action.route);
+    runApplyChangesRebuild(
+      action.adds,
+      action.dropStopIds,
+      stored ? { plan: stored.plan, minDelta: stored.minDelta, exactRoute: verdict === "fresh" && stored.plan.geometry !== undefined, placedIds: stored.placedIds } : undefined,
+      action.route,
+      settle,
+    );
   };
 
   // Several chat proposals at once: drop the skipped stops, pin the new ones, one rebuild.
@@ -2498,15 +2518,20 @@ export function WalkPlannerApp({
     dropStopIds: string[],
     preview?: { plan: WalkPlan; minDelta: number; exactRoute: boolean; placedIds?: string[] },
     route?: ProposalRoute,
+    onSettled?: (ok: boolean, note?: string) => void,
   ) => {
     const state = midWalkRebuildState();
-    if (!state) return;
+    if (!state) {
+      onSettled?.(false);
+      return;
+    }
     // Only the places the card's dry run placed are built, pinned and named in the notice.
     const placedAdds = preview?.placedIds ? adds.filter(({ coordinates }) => preview.placedIds!.includes(chatPlaceId(coordinates))) : adds;
     const { input, options, added, drop } = prepareChangeRebuild(state, placedAdds, dropStopIds, route);
     // One update at a time: say so before marking anything, so a refused tap leaves no trace.
     if (midWalkRebuildInFlightRef.current) {
       showWalkNotice(walkCopy.notice[uiLang === "he" ? "he" : "en"].stillUpdating, "warn");
+      onSettled?.(false, walkCopy.notice[uiLang === "he" ? "he" : "en"].stillUpdating);
       return;
     }
     // Only the ids this change newly marks: undoing it forgets exactly those.
@@ -2521,10 +2546,12 @@ export function WalkPlannerApp({
             ...(preview.exactRoute ? { presetGeometry: preview.plan.geometry ?? undefined } : {}),
           }
         : options),
-      validate: (p: WalkPlan) => planRefusal(p, dropStopIds),
+      validate: (p: WalkPlan) => (refusal = planRefusal(p, dropStopIds)),
     };
+    let refusal: string | null = null;
     const before = captureChatEditSnapshot();
     void handleBuildWalk(input, buildOptions).then((plan) => {
+      onSettled?.(plan !== null, plan ? appliedNote(plan.totalMinutes, Date.now(), uiLang === "he" ? "he" : "en") : (refusal ?? undefined));
       keepPinned(added.map((a) => a.id), plan);
       if (added.length > 0) announceAdded(added.map((a) => a.name).join(", "), added.map((a) => a.id), plan, preview ? preview.minDelta : added.length * 20, true, newlyDropped, before);
       else if (plan && newlyDropped.length > 0) {
@@ -2736,7 +2763,7 @@ export function WalkPlannerApp({
   };
 
   // The chat card's "head back": straight to the start from here, skipping the rest (the way home, not a new walk).
-  const runHeadBack = async () => {
+  const runHeadBack = async (): Promise<boolean> => {
     const ctx = getOptionsContext();
     let pick: OfferedOption | undefined;
     try {
@@ -2744,12 +2771,13 @@ export function WalkPlannerApp({
     } catch {
       pick = undefined;
     }
-    if (walkTrackerRef.current === null) return;
+    if (walkTrackerRef.current === null) return false;
     if (!pick) {
       showWalkNotice(walkCopy.notice[uiLang === "he" ? "he" : "en"].noShorter, "warn");
-      return;
+      return false;
     }
     applyOfferedOption(pick);
+    return true;
   };
 
   // Falls back to the full options sheet when the theme cannot be routed.

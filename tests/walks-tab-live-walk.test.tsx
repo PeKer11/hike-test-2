@@ -386,7 +386,7 @@ describe("the proposal card computes a real route before anything changes", () =
     expect(built.presetGeometry).toEqual(ROUTE);
     expect((built.explicitAttractions as Attraction[]).map((a) => a.id)).toEqual((dry.explicitAttractions as Attraction[]).map((a) => a.id));
     expect(screen.getByTestId("walk-notice").textContent).toContain("נוסף: Alush Garden");
-    expect(within(chatEl()).getByText("✓ אושר")).toBeTruthy();
+    expect(within(chatEl()).getByText(/^✓ עודכן · \d+ דק׳ · סיום \d\d:\d\d$/)).toBeTruthy();
   });
 
   it("C3: 'לא' closes the card silently: no build, no notice", async () => {

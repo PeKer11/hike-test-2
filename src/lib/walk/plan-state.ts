@@ -24,6 +24,8 @@ export interface PlanConstraints {
   /** A stated time limit: `minutes` counted from `fromMs`. */
   budget?: { minutes: number; fromMs: number };
   loop?: boolean;
+  /** Not the same street twice. Unset: follows `loop`. False: the walker accepted walking a street again. */
+  noRepeat?: boolean;
   keepIds: string[];
   excludedCategories: AttractionCategory[];
   excludedPlaces: Array<{ id?: string; name: string; coordinates?: Coordinates }>;
@@ -50,9 +52,10 @@ export type PlanOp =
   | { op: "exclude_place"; stopNo?: number; place?: PlaceRef }
   | { op: "set_budget"; minutes: number }
   | { op: "set_loop"; on: boolean }
+  | { op: "set_no_repeat"; on: boolean }
   | { op: "keep_same_places" }
   | { op: "head_back" }
-  | { op: "relax"; what: "budget" | "loop" | "exclusions" };
+  | { op: "relax"; what: "budget" | "loop" | "no_repeat" | "exclusions" };
 
 const LOG_CAP = 20;
 /** Two places this close are one place (the planner's own rule for chat adds). */
@@ -165,9 +168,14 @@ function applyOne(s: PlanState, o: PlanOp, now: number, visited: Set<string>): P
     case "set_budget":
       if (!Number.isFinite(o.minutes) || o.minutes <= 0) return "bad minutes";
       return { ...s, hard: { ...hard, budget: { minutes: clampBudget(o.minutes), fromMs: now } } };
-    case "set_loop":
+    case "set_loop": {
       // The stops stay exactly as they are: a loop is a way of walking them, not a new walk.
-      return { ...s, hard: { ...hard, loop: o.on } };
+      // To the walker "circular" also means a different way back, so asking for one drops an earlier "retracing is fine".
+      const { noRepeat: _was, ...rest } = hard;
+      return { ...s, hard: { ...rest, loop: o.on, ...(o.on ? { noRepeat: true } : {}) } };
+    }
+    case "set_no_repeat":
+      return { ...s, hard: { ...hard, noRepeat: o.on } };
     case "keep_same_places": {
       const gone = new Set([...visited, ...s.removedIds]);
       return { ...s, stops: s.baseline.filter((x) => !gone.has(x.id)) };
@@ -179,7 +187,11 @@ function applyOne(s: PlanState, o: PlanOp, now: number, visited: Set<string>): P
         const { budget: _drop, ...rest } = hard;
         return { ...s, hard: rest };
       }
-      if (o.what === "loop") return { ...s, hard: { ...hard, loop: false } };
+      if (o.what === "loop") {
+        const { noRepeat: _was, ...rest } = hard;
+        return { ...s, hard: { ...rest, loop: false } };
+      }
+      if (o.what === "no_repeat") return { ...s, hard: { ...hard, noRepeat: false } };
       return { ...s, hard: { ...hard, excludedCategories: [], excludedPlaces: [] } };
   }
 }
@@ -206,6 +218,11 @@ export function applyOps(
     }
   }
   return { state: { ...state, log: log.slice(-LOG_CAP) }, rejected };
+}
+
+/** Whether the router is asked not to walk a street twice: true, false (the walker said retracing is fine) or no opinion. */
+export function noRepeatFor(s: PlanState): boolean | undefined {
+  return s.hard.noRepeat ?? (s.hard.loop ? true : undefined);
 }
 
 /** Minutes left of a stated budget at `now`, or undefined when the walker stated none. */
@@ -239,6 +256,7 @@ const opWords = (o: PlanOp): string => {
     case "exclude_place": return `not ${o.place?.name ?? `stop ${o.stopNo}`}`;
     case "set_budget": return `time limit ${o.minutes} min`;
     case "set_loop": return o.on ? "loop" : "not a loop";
+    case "set_no_repeat": return o.on ? "no street twice" : "retracing is fine";
     case "relax": return `relax ${o.what}`;
     default: return o.op.replace(/_/g, " ");
   }

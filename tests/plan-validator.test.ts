@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { Attraction, WalkPlan } from "@/lib/types";
-import { proposalLines, violationButtons, type ProposalPreview } from "@/lib/walk/chat/proposal";
+import { proposalLines, violationButtons, violationText, type ProposalPreview } from "@/lib/walk/chat/proposal";
 import { applyOps, seedPlanState } from "@/lib/walk/plan-state";
 import { budgetRepair, validatePlan } from "@/lib/walk/plan-validator";
+import { FALAFEL, GAN_MEIR, SOUTH, START, ladder } from "./helpers/ladder";
 
 const at = (id: string, lat: number, category: Attraction["category"] = "museum", score?: number): Attraction => ({
   id,
@@ -42,11 +43,27 @@ describe("validatePlan", () => {
     expect(validatePlan(plan([A, B], { totalMinutes: 25 }), s, T0 + 10 * 60_000)).toEqual([{ kind: "budget", planMin: 25, limitMin: 20 }]);
   });
 
-  it("a loop must close: the server's closesLoop, else the line's end within 150 m of the start", () => {
+  it("a loop must end within 150 m of the start, judged on the line itself and not on the server's word", () => {
     const s = state([{ op: "set_loop", on: true }]);
-    expect(validatePlan(plan([A, B]), s, T0).map((v) => v.kind)).toEqual(["loop"]);
-    expect(validatePlan(plan([A, B], { routeQuality: { closesLoop: true } }), s, T0)).toEqual([]);
-    expect(validatePlan(plan([A, B], { geometry: [origin, { lat: 32.1, lng: 34.78 }, { lat: 32.0805, lng: 34.78 }] }), s, T0)).toEqual([]);
+    expect(validatePlan(plan([A, B], { routeQuality: { closesLoop: true } }), s, T0).map((v) => v.kind)).toEqual(["loop"]);
+    const round = [origin, { lat: 32.1, lng: 34.78 }, { lat: 32.1, lng: 34.79 }, { lat: 32.08, lng: 34.79 }, { lat: 32.0805, lng: 34.78 }];
+    expect(validatePlan(plan([A, B], { geometry: round, routeQuality: { closesLoop: false } }), s, T0)).toEqual([]);
+  });
+
+  it("a loop that comes home along the same street is a retrace, unless the walker said retracing is fine", async () => {
+    const line = await ladder()([START, GAN_MEIR, FALAFEL, START]);
+    const s = applyOps(seedPlanState({ orderedAttractions: [A, B] }, { origin: START }, T0), [{ op: "set_loop", on: true }], T0).state;
+    const out = validatePlan(plan([A, B], { geometry: line }), s, T0);
+    expect(out.map((v) => v.kind)).toEqual(["retrace"]);
+    expect(violationText(out, "he")).toMatch(/^לא מצאתי דרך חזרה בלי ללכת שוב \d\.\d ק״מ באותו רחוב\.$/);
+    expect(violationButtons({ status: "violates", violations: out, planMin: 25 }, "he")).toEqual({ drop: null, over: "לאשר בכל זאת" });
+    expect(validatePlan(plan([A, B], { geometry: line }), applyOps(s, [{ op: "relax", what: "no_repeat" }], T0).state, T0)).toEqual([]);
+  });
+
+  it("mid-walk, a line that starts 600 m away and ends at the start is a closed loop", async () => {
+    const line = await ladder()([FALAFEL, { lat: SOUTH, lng: 34.9556 }, { lat: SOUTH, lng: 34.946 }, START]);
+    const s = applyOps(seedPlanState({ orderedAttractions: [A, B] }, { origin: START }, T0), [{ op: "set_loop", on: true }], T0).state;
+    expect(validatePlan(plan([A, B], { geometry: line, routeQuality: { closesLoop: false } }), s, T0)).toEqual([]);
   });
 
   it("a new stop of a kind the walker said no to is a violation; one already on the walk is not", () => {

@@ -58,3 +58,25 @@ describe("walkPlanRequestBody", () => {
     expect(b.noRepeat).toBe(true);
   });
 });
+
+describe("walkPlanRequestBody: no retracing", () => {
+  const track = Array.from({ length: 400 }, (_, i) => ({ lat: 32 + i * 1e-5, lng: 34 }));
+
+  it("asks the router not to repeat streets, and says which one was already walked (at most 150 points)", () => {
+    const b = walkPlanRequestBody({ ...base, options: { autoResume: true }, noRepeat: true, avoidTrack: track });
+    expect(b.noRepeat).toBe(true);
+    const sent = b.avoidTrack as unknown[];
+    expect(sent.length).toBe(150);
+    expect(sent[0]).toEqual(track[0]);
+    expect(sent[149]).toEqual(track[399]);
+  });
+
+  it("says nothing when the walk is not a loop, and overrides a planner rule the walker relaxed", () => {
+    const plain = walkPlanRequestBody({ ...base, options: {}, avoidTrack: track });
+    expect(plain.noRepeat).toBeUndefined();
+    expect(plain.avoidTrack).toBeUndefined();
+    const relaxed = walkPlanRequestBody({ ...base, options: {}, routeRules: { noRepeat: true }, noRepeat: false, avoidTrack: track });
+    expect(relaxed.noRepeat).toBe(false);
+    expect(relaxed.avoidTrack).toBeUndefined();
+  });
+});

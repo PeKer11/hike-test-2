@@ -28,7 +28,7 @@ import {
   bearingBetween,
   haversineDistance,
 } from "@/lib/utils/geo";
-import { buildCleanRoute } from "@/lib/walk/clean-route";
+import { AVOID_MAX_POINTS, buildCleanRoute, buildLoopRoute, type CleanRouteResult } from "@/lib/walk/clean-route";
 import { isAccess, routeModeFor } from "@/lib/walk/access";
 import { accessRules } from "@/lib/walk/access-rules";
 import { orsRoute, routeDetail } from "@/lib/walk/ors-route";
@@ -70,6 +70,8 @@ interface WalkPlanApiRequest {
   presetGeometry?: unknown;
   /** Never walk the same street twice: the route is re-planned around repeats. */
   noRepeat?: boolean;
+  /** The line the walker already walked: the way home of a loop avoids it. */
+  avoidTrack?: unknown;
   /** Streets the walker does not want to walk along, by name. */
   avoidStreets?: string[];
   /** Also avoid roads OSM marks as unsafe on foot (fast, or no sidewalk). */
@@ -379,6 +381,16 @@ function estimateMinutes(
       a.avgVisitMinutes,
     0,
   );
+}
+
+/** The client's walked line: finite points only, at most `AVOID_MAX_POINTS` of them. */
+function trackPoints(value: unknown): Coordinates[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .slice(0, AVOID_MAX_POINTS)
+    .flatMap((p: { lat?: unknown; lng?: unknown } | null) =>
+      typeof p?.lat === "number" && Number.isFinite(p.lat) && typeof p.lng === "number" && Number.isFinite(p.lng) ? [{ lat: p.lat, lng: p.lng }] : [],
+    );
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -740,12 +752,23 @@ export async function POST(request: Request): Promise<NextResponse> {
     // 4. Fetch ORS geometry for the ordered route (origin → attraction 1 → 2 → ...)
     let geometry: Coordinates[] | undefined;
     let routeQuality: Pick<RouteQuality, "endGapM" | "closesLoop" | "repeatedKm" | "forbiddenKm"> | undefined;
+    // A loop closes at the real start, which mid-walk is not where this route begins.
+    const closeAt = returnToStart ? (returnTo ?? origin) : undefined;
+    const cleanLoop = returnToStart && body.noRepeat === true;
+    // The planner priced the way home as the shortest walk back; a different way home is longer, and the totals say so.
+    const addExtraMetres = (extraM: number) => {
+      if (extraM <= 0) return;
+      plan.totalDistanceMeters += extraM;
+      plan.totalMinutes += (extraM / 1000) * walkingPaceMinPerKm;
+    };
 
     // A stroller / wheelchair walk is always routed here with its own router mode: a preset may come from a builder that did not know.
     const preset = isAccess(body.access) ? null : usablePresetGeometry(body.presetGeometry, origin, body.fixedOrder === true && hasExplicit);
     if (preset) {
       geometry = preset;
-      routeQuality = analyzeRoute(preset, []);
+      routeQuality = analyzeRoute(preset, [], { closeTo: closeAt });
+      // The card's own line, sent back: its totals must be the ones the card showed.
+      if (cleanLoop) addExtraMetres(preset.reduce((sum, p, i) => sum + (i ? haversineDistance(preset[i - 1], p) : 0), 0) - plan.totalDistanceMeters);
     } else if (plan.orderedAttractions.length > 0) {
       if (!process.env.ORS_API_KEY) {
         warnings.push(
@@ -776,12 +799,25 @@ export async function POST(request: Request): Promise<NextResponse> {
           if (forbiddenLookupFailed) {
             warnings.push("Could not check the streets you wanted to avoid: the map-data service did not answer.");
           }
-          const clean = await buildCleanRoute({
-            waypoints,
-            noRepeat: body.noRepeat === true,
-            forbiddenWays: forbidden.map((w) => w.path),
-            route: (w, a) => orsRoute(w, a, accessMode),
-          });
+          const route = (w: Coordinates[], a: Parameters<typeof orsRoute>[1]) => orsRoute(w, a, accessMode);
+          const forbiddenWays = forbidden.map((w) => w.path);
+          let clean: CleanRouteResult;
+          // A stroller / wheelchair route needs the router's own detail of one whole line, which a joined loop has not.
+          if (cleanLoop && !access) {
+            const loop = await buildLoopRoute({
+              origin,
+              stops: plan.orderedAttractions.map((a) => a.coordinates),
+              returnTo: returnTo ?? origin,
+              avoidTrack: trackPoints(body.avoidTrack),
+              forbiddenWays,
+              route,
+            });
+            const homeM = plan.totalDistanceMeters - plan.segments.reduce((sum, s) => sum + s.distanceMeters, 0);
+            addExtraMetres(loop.closingM - homeM);
+            clean = loop;
+          } else {
+            clean = await buildCleanRoute({ waypoints, noRepeat: body.noRepeat === true, forbiddenWays, route });
+          }
           geometry = clean.geometry;
           const { endGapM, closesLoop, repeatedKm, forbiddenKm } = clean.quality;
           const summary = { endGapM, closesLoop, repeatedKm, forbiddenKm };

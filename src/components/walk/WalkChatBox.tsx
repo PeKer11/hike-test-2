@@ -112,7 +112,16 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange }: { chat
               if (closed) {
                 return (
                   <li key={m.id} dir="auto" className="text-start text-[13px] text-charcoal/50">
-                    {m.declined ? copy.cancelled : m.superseded ? copy.replaced : copy.approved}
+                    {/* A tap is not a result: the line says what the build really did. */}
+                    {m.declined
+                      ? copy.cancelled
+                      : !m.used
+                        ? copy.replaced
+                        : m.outcome === "applied"
+                          ? [copy.updated, m.note].filter(Boolean).join(" · ")
+                          : m.outcome === "failed"
+                            ? [copy.notUpdated, m.note].filter(Boolean).join(": ")
+                            : copy.updating}
                   </li>
                 );
               }

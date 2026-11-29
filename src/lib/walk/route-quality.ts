@@ -48,11 +48,16 @@ const km = (paths: Coordinates[][]) =>
  * Checks the loop closes and finds the streets a route walks twice, and the
  * stretches that run along `forbidden` streets (crossing one is not a hit).
  */
-export function analyzeRoute(geometry: Coordinates[], forbidden: Coordinates[][] = []): RouteQuality {
+export function analyzeRoute(
+  geometry: Coordinates[],
+  forbidden: Coordinates[][] = [],
+  /** Where the walk should end. Default: where this line starts (mid-walk that is the walker, not the start). */
+  opts: { closeTo?: Coordinates } = {},
+): RouteQuality {
   if (geometry.length < 2) {
     return { endGapM: 0, closesLoop: true, repeatedKm: 0, repeatedPaths: [], forbiddenKm: 0, forbiddenPaths: [] };
   }
-  const endGapM = haversineDistance(geometry[0], geometry[geometry.length - 1]);
+  const endGapM = haversineDistance(opts.closeTo ?? geometry[0], geometry[geometry.length - 1]);
 
   const samples = samplePath(geometry, STEP_M);
   const lookBack = Math.ceil(MIN_LOOP_M / STEP_M);

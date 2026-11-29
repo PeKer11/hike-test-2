@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { haversineDistance } from "@/lib/utils/geo";
+import type { AvoidPolygons } from "@/lib/walk/clean-route";
+import { FALAFEL, GAN_MEIR, START, encodePolyline, ladder } from "./helpers/ladder";
 
 // The server checks the walker's stored learning consent; these tests are about what happens once it is granted.
 vi.mock("@/lib/preferences/consent", () => ({ hasLearningConsent: vi.fn(async () => true) }));
@@ -1531,5 +1534,56 @@ describe("POST /api/walk-plan with a presetGeometry mid-walk (what an approved p
   it("ignores the preset when the order is not fixed", async () => {
     const res = await POST(postRequest(body({ presetGeometry: preset, fixedOrder: undefined })));
     expect((await res.json()).geometry).not.toEqual(preset);
+  });
+});
+
+describe("POST /api/walk-plan: a loop that does not walk a street twice", () => {
+  beforeEach(() => {
+    resetMocks();
+    const router = ladder();
+    mockGetDirections.mockImplementation(async (req: { coordinates: number[][]; options?: { avoid_polygons?: AvoidPolygons } }) => {
+      const path = await router(req.coordinates.map(([lng, lat]) => ({ lat, lng })), req.options?.avoid_polygons ?? null);
+      return { routes: [{ geometry: encodePolyline(path), segments: [] }] };
+    });
+    vi.stubEnv("ORS_API_KEY", "test-key");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const body = (extra: Record<string, unknown>) => ({
+    lat: START.lat,
+    lng: START.lng,
+    availableMinutes: 90,
+    walkingPaceMinPerKm: 15,
+    explicitAttractions: [makeAttraction("gan", GAN_MEIR.lat, GAN_MEIR.lng, 5), makeAttraction("falafel", FALAFEL.lat, FALAFEL.lng, 5)],
+    fixedOrder: true,
+    maxEndDistanceFromOriginMeters: 0,
+    returnTo: START,
+    ...extra,
+  });
+
+  it("comes home on the other street, and the totals count the longer way", async () => {
+    const plain = await (await POST(postRequest(body({})))).json();
+    const clean = await (await POST(postRequest(body({ noRepeat: true })))).json();
+    expect(plain.routeQuality.repeatedKm).toBeGreaterThanOrEqual(0.6);
+    expect(clean.routeQuality.repeatedKm).toBeLessThanOrEqual(0.05);
+    expect(clean.routeQuality.closesLoop).toBe(true);
+    const extraM = clean.totalDistanceMeters - plain.totalDistanceMeters;
+    expect(extraM).toBeGreaterThan(180);
+    expect(extraM).toBeLessThan(320);
+    expect(clean.totalMinutes - plain.totalMinutes).toBeCloseTo((extraM / 1000) * 15, 3);
+    // The preview's line, sent back at approve, is shown as is with the same totals.
+    const again = await (await POST(postRequest(body({ noRepeat: true, presetGeometry: clean.geometry })))).json();
+    expect(Math.abs(again.totalMinutes - clean.totalMinutes)).toBeLessThan(0.5);
+  });
+
+  it("takes the walked track into account, and ignores a track that is not a list of points", async () => {
+    const walked = await ladder()([START, GAN_MEIR]);
+    const from = { lat: GAN_MEIR.lat, lng: GAN_MEIR.lng, explicitAttractions: [makeAttraction("falafel", FALAFEL.lat, FALAFEL.lng, 5)] };
+    const res = await (await POST(postRequest(body({ ...from, noRepeat: true, avoidTrack: walked })))).json();
+    expect(res.geometry.every((p: Coordinates) => haversineDistance(p, { lat: START.lat, lng: 34.9476 }) > 30)).toBe(true);
+    const bad = await POST(postRequest(body({ noRepeat: true, avoidTrack: [{ lat: "x" }, null, 4] })));
+    expect(bad.status).toBe(200);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { budgetFromText, excludedCategoriesFromText, keepSameFromText, loopFromText, opsFromText } from "@/lib/walk/chat/constraints";
+import { budgetFromText, excludedCategoriesFromText, keepSameFromText, loopFromText, noRetraceFromText, opsFromText } from "@/lib/walk/chat/constraints";
 
 describe("budgetFromText", () => {
   it.each([
@@ -69,5 +69,27 @@ describe("opsFromText", () => {
     ]);
     expect(opsFromText("לא בא לי גן בעצם")).toEqual([{ op: "exclude_category", category: "park" }]);
     expect(opsFromText("what is this building?")).toEqual([]);
+  });
+});
+
+describe("not the same street there and back", () => {
+  it.each([
+    "אני לא רוצה אבל ללכת באותו רחוב הלוך וחזור",
+    "בלי הלוך ושוב",
+    "לא באותה דרך חזרה",
+    "I don't want to walk the same street twice",
+    "not the same way back please",
+    "no out and back",
+  ])("asks for a loop with no retracing: %s", (text) => {
+    expect(noRetraceFromText(text)).toBe(true);
+    expect(opsFromText(text).filter((o) => o.op === "set_loop" || o.op === "set_no_repeat")).toEqual([
+      { op: "set_loop", on: true },
+      { op: "set_no_repeat", on: true },
+    ]);
+  });
+
+  it.each(["הלכתי הלוך וחזור, היה כיף", "is it on the same street?", "I don't want a garden", "לא בא לי גן"])("is not that: %s", (text) => {
+    expect(noRetraceFromText(text)).toBe(false);
+    expect(opsFromText(text).some((o) => o.op === "set_no_repeat")).toBe(false);
   });
 });

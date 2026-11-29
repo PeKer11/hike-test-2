@@ -1,6 +1,7 @@
 import type { Attraction, AttractionCategory, WalkPlan } from "@/lib/types";
 import { haversineDistance } from "@/lib/utils/geo";
-import { isExcludedPlace, remainingBudgetMin, type PlanState } from "@/lib/walk/plan-state";
+import { isExcludedPlace, noRepeatFor, remainingBudgetMin, type PlanState } from "@/lib/walk/plan-state";
+import { analyzeRoute } from "@/lib/walk/route-quality";
 
 /**
  * The gate every rebuilt or previewed walk passes before the walker sees it: a route that breaks what the walker
@@ -9,6 +10,7 @@ import { isExcludedPlace, remainingBudgetMin, type PlanState } from "@/lib/walk/
 export type Violation =
   | { kind: "budget"; planMin: number; limitMin: number }
   | { kind: "loop"; endGapM: number }
+  | { kind: "retrace"; repeatedKm: number }
   | { kind: "excluded_category"; stop: string; category: AttractionCategory }
   | { kind: "excluded_place"; stop: string }
   | { kind: "missing_keep"; stop: string };
@@ -17,6 +19,11 @@ export type Violation =
 export const BUDGET_SLACK_MIN = 2;
 /** A loop that ends this close to the start is closed. */
 export const LOOP_CLOSE_M = 150;
+/** Repeated street that is still not "the same way there and back": this much, or this share of the walk. */
+const RETRACE_MIN_KM = 0.15;
+const RETRACE_SHARE = 0.1;
+
+const lengthKm = (line: Array<{ lat: number; lng: number }>) => line.reduce((sum, p, i) => sum + (i ? haversineDistance(line[i - 1], p) : 0), 0) / 1000;
 
 export function validatePlan(
   plan: WalkPlan & { routeQuality?: { closesLoop?: boolean; endGapM?: number } },
@@ -30,11 +37,19 @@ export function validatePlan(
   if (limit !== undefined && plan.totalMinutes > limit + BUDGET_SLACK_MIN) {
     out.push({ kind: "budget", planMin: Math.round(plan.totalMinutes), limitMin: Math.round(limit) });
   }
-  if (s.hard.loop) {
-    const end = plan.geometry?.[plan.geometry.length - 1];
-    const gap = plan.routeQuality?.endGapM ?? (end ? haversineDistance(end, s.start) : undefined);
-    const closes = plan.routeQuality?.closesLoop ?? (gap !== undefined ? gap <= LOOP_CLOSE_M : true);
-    if (!closes) out.push({ kind: "loop", endGapM: Math.round(gap ?? 0) });
+  const wantsNoRepeat = noRepeatFor(s) === true;
+  if (s.hard.loop || wantsNoRepeat) {
+    // Judged on the line itself, against the walk's real start: mid-walk the server's line starts at the walker.
+    const line = plan.geometry && plan.geometry.length >= 2 ? plan.geometry : null;
+    const quality = line ? analyzeRoute(line, [], { closeTo: s.start }) : null;
+    if (s.hard.loop) {
+      const gap = quality?.endGapM ?? plan.routeQuality?.endGapM;
+      const closes = quality ? quality.endGapM <= LOOP_CLOSE_M : (plan.routeQuality?.closesLoop ?? true);
+      if (!closes) out.push({ kind: "loop", endGapM: Math.round(gap ?? 0) });
+    }
+    if (wantsNoRepeat && line && quality && quality.repeatedKm > Math.max(RETRACE_MIN_KM, RETRACE_SHARE * lengthKm(line))) {
+      out.push({ kind: "retrace", repeatedKm: quality.repeatedKm });
+    }
   }
   // A kind the walker said no to: only a stop this change brings in (one already on the walk is theirs to drop).
   const onWalk = new Set(s.stops.map((x) => x.id));

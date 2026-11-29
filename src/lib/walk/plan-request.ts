@@ -1,5 +1,7 @@
 import type { Attraction, AttractionCategory, Coordinates } from "@/lib/types";
 import type { WalkCompanionInput } from "@/lib/types/walk-companion";
+import { simplifyPath } from "@/lib/places/path";
+import { AVOID_MAX_POINTS } from "@/lib/walk/clean-route";
 
 export interface PlanRequestArgs {
   input: WalkCompanionInput;
@@ -19,6 +21,10 @@ export interface PlanRequestArgs {
   aiGeometry?: Coordinates[];
   aiDecided?: boolean;
   routeRules?: Record<string, unknown>;
+  /** Do not walk a street twice. False overrides a planner rule the walker has since relaxed; unset leaves it. */
+  noRepeat?: boolean;
+  /** The line walked so far, so that the way home of a loop does not go back along it. */
+  avoidTrack?: Coordinates[];
   activePinnedIds: string[];
   visitedIds: Iterable<string>;
   droppedIds: Iterable<string>;
@@ -52,6 +58,8 @@ export function walkPlanRequestBody(a: PlanRequestArgs): Record<string, unknown>
     fixedOrder: a.aiStops || options?.fixedOrder === true ? true : undefined,
     presetGeometry: a.aiGeometry ?? options?.presetGeometry,
     ...a.routeRules,
+    ...(a.noRepeat === undefined ? {} : { noRepeat: a.noRepeat }),
+    avoidTrack: a.noRepeat && a.avoidTrack && a.avoidTrack.length >= 2 ? simplifyPath(a.avoidTrack, AVOID_MAX_POINTS) : undefined,
     pinnedAttractionIds: a.activePinnedIds,
     fillRemainingTime: options?.fillRemainingTime ?? false,
     heading: options?.heading,

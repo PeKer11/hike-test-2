@@ -19,7 +19,9 @@ export const CHAT_COPY: Record<
     newest: string;
     approve: string;
     no: string;
-    approved: string;
+    updating: string;
+    updated: string;
+    notUpdated: string;
     cancelled: string;
     replaced: string;
   }
@@ -40,7 +42,9 @@ export const CHAT_COPY: Record<
     newest: "Newest messages",
     approve: "Approve",
     no: "No",
-    approved: "✓ Approved",
+    updating: "Updating…",
+    updated: "✓ Updated",
+    notUpdated: "Not updated",
     cancelled: "Cancelled",
     replaced: "Replaced by a new proposal",
   },
@@ -60,7 +64,9 @@ export const CHAT_COPY: Record<
     newest: "להודעות החדשות",
     approve: "אשר",
     no: "לא",
-    approved: "✓ אושר",
+    updating: "מעדכן…",
+    updated: "✓ עודכן",
+    notUpdated: "לא עודכן",
     cancelled: "בוטל",
     replaced: "הוחלף בהצעה חדשה",
   },
