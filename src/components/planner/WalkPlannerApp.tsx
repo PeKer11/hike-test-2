@@ -136,6 +136,8 @@ import {
 } from "@/lib/walk/walk-stats";
 import { RouteEndDetector } from "@/lib/walk/route-end";
 import { isRealCompletion } from "@/lib/walk/walk-completion";
+import { applyOps, seedPlanState, withStops, type PlanOp, type PlanState } from "@/lib/walk/plan-state";
+import { opsFromText } from "@/lib/walk/chat/constraints";
 import {
   pathLengthM,
   rejoinBlock,
@@ -419,6 +421,14 @@ export function WalkPlannerApp({
   const swapHereRef = useRef<Coordinates | null>(null);
   // Read by the PaceChecker callback, which closes over a stale render's state.
   const walkPlanRef = useRef<WalkPlan | null>(null);
+  // The walk's constraints and first stops (docs/MEMORY-RECSYS-REDESIGN-PLAN-2026-11-29.md): seeded at Start, kept
+  // across rebuilds and reloads, gone at End walk. `statedBudgetRef`: a time the planner chat heard before the walk.
+  const planStateRef = useRef<PlanState | null>(null);
+  const statedBudgetRef = useRef<number | undefined>(undefined);
+  const applyPlanOps = (ops: PlanOp[]) => {
+    if (!planStateRef.current || ops.length === 0) return;
+    planStateRef.current = applyOps(planStateRef.current, ops, Date.now(), { visitedIds: visitTrackerRef.current?.visitedIds }).state;
+  };
   const pinnedAttractionIdsRef = useRef<string[]>([]);
   const [pinnedAttractionIds, setPinnedAttractionIds] = useState<string[]>([]);
   const [previousPlan, setPreviousPlan] = useState<PlanSnapshot | null>(null);
@@ -1108,6 +1118,7 @@ export function WalkPlannerApp({
     savedWalkIdRef.current = snapshot.walkId ? Promise.resolve(snapshot.walkId) : null;
     routeRulesRef.current = snapshot.routeRules as AssistantBuild["routeRules"];
     walkInputRef.current = { ...snapshot.input, origin: snapshot.lastFix ?? snapshot.input.origin };
+    planStateRef.current = snapshot.planState ?? seedPlanState(snapshot.plan, snapshot.input, snapshot.startedAt);
     const visits = new VisitTracker();
     snapshot.visitedIds.forEach((id) => visits.markVisited(id));
     visitTrackerRef.current = visits;
@@ -1140,6 +1151,7 @@ export function WalkPlannerApp({
       walkBeganAt: walkBeganAtRef.current ?? undefined,
       legsBefore: { ...walkLegsBeforeRef.current },
       legOffsetMin: legElapsedOffsetMinRef.current,
+      planState: planStateRef.current,
     });
   };
   useEffect(() => {
@@ -1329,6 +1341,8 @@ export function WalkPlannerApp({
     setWalkPlanError(null);
     clearRoute();
     clearWaypoints();
+    planStateRef.current = null;
+    statedBudgetRef.current = undefined;
   };
 
   // Full reset — the same teardown behind "Clear All" (advanced) and
@@ -1383,6 +1397,8 @@ export function WalkPlannerApp({
     setWalkPreview(null);
     setWalkPlan(plan);
     walkPlanRef.current = plan;
+    // A rebuild mid-walk: the plan state follows the stops the walker is really on now.
+    if (planStateRef.current) planStateRef.current = withStops(planStateRef.current, plan.orderedAttractions);
     setWalkPhase("planned");
     walkGeometryRef.current = geometry;
     setRemainingGeometry(geometry);
@@ -3211,6 +3227,7 @@ export function WalkPlannerApp({
       walkBeganAtRef.current = Date.now();
       walkLegsBeforeRef.current = { minutes: 0, meters: 0 };
       legElapsedOffsetMinRef.current = 0;
+      planStateRef.current = seedPlanState(plan, walkInputRef.current ?? { origin: walkGeometryRef.current[0] }, Date.now(), { budgetMin: statedBudgetRef.current });
     }
     walkPlanRef.current = plan;
     // Give the map the whole screen for the walk.
@@ -4386,6 +4403,8 @@ export function WalkPlannerApp({
     isSignedIn,
     freeChat: true,
     previewProposal: previewProposalRoute,
+    // The walker's own words set the walk's hard constraints on the device, before any model reads them.
+    onWalkerText: (text) => applyPlanOps(opsFromText(text)),
     getContext: () => {
       const snap = getCompanionSnapshot();
       if (!snap) return null;
@@ -4920,6 +4939,11 @@ export function WalkPlannerApp({
                     // Mid-walk: rebuild from where the walker is, with the time that is left — not from the chat's first start.
                     const midWalk = walkPhaseRef.current === "walking" ? midWalkRebuildState() : null;
                     if (midWalk) {
+                      // What the walker just stated to Sol is part of the walk's constraints too.
+                      applyPlanOps([
+                        ...(build.timeExplicit ? [{ op: "set_budget" as const, minutes: build.availableMinutes }] : []),
+                        ...(build.endExplicit && build.maxEndDistanceFromOriginMeters !== undefined ? [{ op: "set_loop" as const, on: build.maxEndDistanceFromOriginMeters === 0 }] : []),
+                      ]);
                       // Sol already holds the walk's stops (the queued saved places it was shown are in `stops` when it kept them):
                       // adding the wishlist on top would bring back a place the walker just asked to drop.
                       const { input, options } = buildOptionRebuildRequest(midWalk, stops, build.timeExplicit ? { minutesFromNow: build.availableMinutes } : undefined);
@@ -4945,6 +4969,8 @@ export function WalkPlannerApp({
                     setOriginIsHere(false);
                     setCurrentPosition(build.origin);
                     focusOn(build.origin, 14);
+                    // A time the walker stated before the walk is its budget once it starts.
+                    if (build.timeExplicit) statedBudgetRef.current = build.availableMinutes;
                     return handleBuildWalk(
                       {
                         origin: build.origin,

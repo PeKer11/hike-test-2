@@ -85,3 +85,16 @@ describe("shell bridge", () => {
     expect(bridge.getState().walkLive).toBe(true);
   });
 });
+
+describe("active walk store: the plan state", () => {
+  it("round-trips the walk's plan state, so a reload keeps its constraints and its first stops", async () => {
+    const { seedPlanState, applyOps } = await import("@/lib/walk/plan-state");
+    const a = { id: "a", name: "A", coordinates: { lat: 1, lng: 1 }, category: "museum" as const, avgVisitMinutes: 5, tags: {} };
+    const planState = applyOps(seedPlanState({ orderedAttractions: [a] }, { origin: { lat: 1, lng: 1 } }, 1), [{ op: "set_budget", minutes: 30 }, { op: "exclude_category", category: "park" }], 1).state;
+    saveActiveWalk({ ...snap(), planState }, 1_000);
+    const back = loadActiveWalk(2_000)?.planState;
+    expect(back?.hard.budget).toEqual({ minutes: 30, fromMs: 1 });
+    expect(back?.hard.excludedCategories).toEqual(["park"]);
+    expect(back?.baseline.map((s) => s.id)).toEqual(["a"]);
+  });
+});

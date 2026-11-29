@@ -1,6 +1,7 @@
 import type { Coordinates } from "@/lib/types";
 import type { WalkPlan } from "@/lib/types/walk-plan";
 import type { WalkCompanionInput } from "@/lib/types/walk-companion";
+import type { PlanState } from "@/lib/walk/plan-state";
 
 /**
  * A walk in progress, saved on the device so a reload (or a phone that killed the tab) does not end it.
@@ -23,6 +24,8 @@ export interface ActiveWalkSnapshot {
   legsBefore?: { minutes: number; meters: number };
   /** Minutes already spent against the current leg's budget before its first fix. */
   legOffsetMin?: number;
+  /** The walk's constraints and first stops (loop, budget, exclusions, "the same places"). */
+  planState?: PlanState | null;
   savedAt: number;
 }
 

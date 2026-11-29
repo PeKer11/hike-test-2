@@ -1,0 +1,173 @@
+import type { AttractionCategory } from "@/lib/types";
+import type { PlanOp } from "@/lib/walk/plan-state";
+
+/**
+ * The walker's hard constraints, read on the device before any model sees the words (the pattern of
+ * radiusFromText / requestedAddCount): a time limit, a loop, a kind of place they do not want, "the same places".
+ * Conservative on purpose: a missed phrase goes to the model, a false hit would change the walk.
+ */
+
+const clean = (text: string) => ` ${text.toLowerCase().replace(/['’`"״׳?!.,;:]/g, " ").replace(/-/g, " ").replace(/\s+/g, " ").trim()} `;
+
+/** Hebrew words may carry one prefix letter (ב, ל, ה, ו, ש, מ, כ): "בחצי שעה", "לגן". */
+const he = (w: string) => `(?<![\\p{L}\\d])[בלהושמכ]?${w}(?![\\p{L}\\d])`;
+const en = (w: string) => `(?<![\\p{L}\\d])${w}(?![\\p{L}\\d])`;
+
+const DURATIONS: Array<[RegExp, (m: RegExpExecArray) => number]> = [
+  [new RegExp(he("שעתיים וחצי"), "u"), () => 150],
+  [new RegExp(he("שעה וחצי"), "u"), () => 90],
+  [new RegExp(he("שלושת רבעי שעה"), "u"), () => 45],
+  [new RegExp(he("שעתיים"), "u"), () => 120],
+  [new RegExp(he("חצי שעה"), "u"), () => 30],
+  [new RegExp(he("רבע שעה"), "u"), () => 15],
+  [/(\d+(?:[.,]\d+)?)\s*(?:שעות|שעה|שע)(?![\p{L}\d])/u, (m) => Number(m[1].replace(",", ".")) * 60],
+  [/(\d+)\s*(?:דקות|דקה|דק)(?![\p{L}\d])/u, (m) => Number(m[1])],
+  [new RegExp(en("(?:an? |one )?hour and a half"), "u"), () => 90],
+  [new RegExp(en("half (?:an? )?hour"), "u"), () => 30],
+  [new RegExp(en("(?:a )?quarter (?:of an )?hour"), "u"), () => 15],
+  [new RegExp(en("two hours"), "u"), () => 120],
+  [/(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h)(?![\p{L}\d])/u, (m) => Number(m[1]) * 60],
+  [/(\d+)\s*(?:minutes?|mins?)(?![\p{L}\d])/u, (m) => Number(m[1])],
+  [new RegExp(en("(?:an|one) hour"), "u"), () => 60],
+  [new RegExp(he("שעה"), "u"), () => 60],
+];
+
+/** Words that make a duration a limit ("I have", "only", "within"), not a question ("what time"). */
+const BUDGET_CUE = new RegExp(
+  [
+    ...["יש לי", "נשאר לי", "נשארה לי", "נשארו לי", "רק", "עד", "תוך", "בתוך", "במשך", "מקסימום", "לא יותר מ", "בסך הכל", "סהכ", "בערך"].map((w) => `(?<![\\p{L}])${w}`),
+    ...["i have", "i ve got", "ive got", "i got", "only", "within", "max", "no more than", "left", "for about", "about"].map(en),
+  ].join("|"),
+  "u",
+);
+
+/** A stated time limit in minutes ("יש לי חצי שעה", "20 דק׳", "half an hour"), or null. */
+export function budgetFromText(text: string): number | null {
+  const t = clean(text);
+  for (const [re, minutes] of DURATIONS) {
+    const m = re.exec(t);
+    if (!m) continue;
+    const value = minutes(m);
+    if (!Number.isFinite(value) || value <= 0 || value > 600) return null;
+    // The duration alone ("חצי שעה") or with a limit word; "באיזו שעה נסגר" is a question about a time, not a limit.
+    const rest = t.replace(m[0], " ").replace(/[^\p{L}\d]+/gu, "");
+    return BUDGET_CUE.test(t) || rest.length === 0 ? Math.round(value) : null;
+  }
+  return null;
+}
+
+const LOOP_ON = [
+  ...["מעגלי", "מעגלית", "מעגל", "סיבוב", "לסיים בהתחלה", "לסיים בנקודת ההתחלה", "ולחזור להתחלה", "בסוף לחזור להתחלה", "לחזור לנקודת ההתחלה", "לחזור לאותה נקודה"].map(he),
+  ...["loop", "circular", "round trip", "roundtrip", "back where i started", "end where i started", "end at the start", "back to the start at the end"].map(en),
+];
+const LOOP_OFF = [...["לא מעגלי", "לא מעגל", "בלי מעגל", "לא צריך לחזור"].map(he), ...["not a loop", "no loop", "not circular", "one way"].map(en)];
+
+/** "Make it a loop" → true, "not a loop" → false, nothing said → null. */
+export function loopFromText(text: string): boolean | null {
+  const t = clean(text);
+  if (LOOP_OFF.some((w) => new RegExp(w, "u").test(t))) return false;
+  return LOOP_ON.some((w) => new RegExp(w, "u").test(t)) ? true : null;
+}
+
+const KEEP_SAME = [
+  ...["אותם מקומות", "אותן מקומות", "אותם המקומות", "אותן עצירות", "אותן התחנות", "אותן תחנות", "אותו מסלול", "אותן נקודות"].map(he),
+  ...["same places", "same stops", "the same ones", "same route", "keep the stops", "same spots"].map(en),
+];
+
+/** "The same places as before" (keep the stops, change only how). */
+export function keepSameFromText(text: string): boolean {
+  const t = clean(text);
+  return KEEP_SAME.some((w) => new RegExp(w, "u").test(t));
+}
+
+const LEXICON: Record<string, AttractionCategory> = {
+  גן: "park", גנים: "park", גינה: "park", גינות: "park", פארק: "park", פארקים: "park",
+  טבע: "nature",
+  מוזיאון: "museum", מוזיאונים: "museum",
+  קפה: "food", אוכל: "food", מסעדה: "food", מסעדות: "food", "בית קפה": "food", "בתי קפה": "food",
+  garden: "park", gardens: "park", park: "park", parks: "park",
+  nature: "nature",
+  museum: "museum", museums: "museum",
+  cafe: "food", cafes: "food", café: "food", coffee: "food", food: "food", restaurant: "food", restaurants: "food",
+};
+/** Plural or mass words are always a kind of place, never part of a name. */
+const ALWAYS_KIND = new Set(["גנים", "גינות", "פארקים", "מוזיאונים", "מסעדות", "אוכל", "טבע", "gardens", "parks", "museums", "restaurants", "cafes", "food", "nature"]);
+/** Words after a kind that do not make it a name: "לא בא לי גן בעצם". */
+const FILLER = new Set(["בעצם", "היום", "עכשיו", "יותר", "נוסף", "נוספת", "אחר", "אחרת", "כזה", "כזאת", "שוב", "בכלל", "עוד", "אבל", "תודה", "please", "anymore", "today", "now", "again", "thanks", "though", "either", "or", "and", "please"]);
+const NEGATIONS_HE = ["לא בא לי", "לא באלי", "לא רוצה", "לא רוצים", "בלי", "אין לי כוח ל", "לא מתחשק לי", "לא צריך", "די עם", "מספיק עם", "לא עוד"];
+const NEGATIONS_EN = ["no", "not a", "not an", "not any", "don t want", "dont want", "do not want", "without", "no more", "not into", "skip the", "skip"];
+const SKIPPABLE = new Set(["ללכת", "לראות", "לבקר", "להיכנס", "עוד", "שוב", "go", "to", "see", "visit", "any", "more", "want", "another"]);
+const PREFIX = /^[בלהושמכ](?=\p{L}{2})/u;
+
+function kindAt(tokens: string[], raw: string[], i: number): { category: AttractionCategory; used: number } | null {
+  if (tokens[i] === undefined) return null;
+  const two = `${tokens[i]} ${tokens[i + 1]}`;
+  if (tokens[i + 1] !== undefined && LEXICON[two]) return { category: LEXICON[two], used: 2 };
+  let word = tokens[i];
+  if (!LEXICON[word] && PREFIX.test(word) && LEXICON[word.replace(PREFIX, "")]) word = word.replace(PREFIX, "");
+  // English "a / the / any / more" before the kind.
+  if (["a", "an", "the", "any", "more", "another"].includes(word)) {
+    const next = kindAt(tokens, raw, i + 1);
+    return next ? { category: next.category, used: next.used + 1 } : null;
+  }
+  const category = LEXICON[word];
+  if (!category) return null;
+  // A capitalised English word is a name ("Rose Garden").
+  if (/^\p{Lu}/u.test(raw[i] ?? "")) return null;
+  return { category, used: 1 };
+}
+
+/**
+ * Kinds of place the walker said they do not want ("לא בא לי גן", "בלי מוזיאונים", "no parks"). Only after a
+ * negation, and a kind followed by a name ("גן העיר") is a place, not a kind.
+ */
+export function excludedCategoriesFromText(text: string): AttractionCategory[] {
+  const t = clean(text).trim();
+  const tokens = t.split(" ");
+  const raw = text.replace(/['’`"״׳?!.,;:-]/g, " ").split(/\s+/).filter(Boolean);
+  const found: AttractionCategory[] = [];
+  const negationEnds: number[] = [];
+  for (const phrase of [...NEGATIONS_HE, ...NEGATIONS_EN]) {
+    const words = phrase.split(" ");
+    for (let i = 0; i + words.length <= tokens.length; i += 1) {
+      const head = words.slice(0, -1).every((w, k) => tokens[i + k] === w);
+      const last = words[words.length - 1];
+      const tok = tokens[i + words.length - 1];
+      if (!head) continue;
+      // "אין לי כוח ל" glues to the next word ("לגנים"): the prefix ל is stripped by kindAt.
+      if (tok === last) negationEnds.push(i + words.length);
+    }
+  }
+  for (const start of negationEnds) {
+    for (let i = start; i < Math.min(tokens.length, start + 5); ) {
+      const kind = kindAt(tokens, raw, i);
+      if (!kind) {
+        // Only "go / see / more" may stand between the negation and the kind: "no, take me to the park" is not one.
+        if (!SKIPPABLE.has(tokens[i])) break;
+        i += 1;
+        continue;
+      }
+      const word = tokens[i + kind.used - 1].replace(PREFIX, "");
+      const next = (tokens[i + kind.used] ?? "").replace(/^ו/u, "");
+      const isName = !ALWAYS_KIND.has(word) && !ALWAYS_KIND.has(tokens[i + kind.used - 1]) && next !== "" && !FILLER.has(next) && !LEXICON[next] && !LEXICON[next.replace(PREFIX, "")];
+      if (!isName && !found.includes(kind.category)) found.push(kind.category);
+      i += kind.used;
+      // "בלי גנים ומוזיאונים": a list goes on through "ו" / "and" / "or".
+      if (next && (LEXICON[next] || LEXICON[next.replace(PREFIX, "")] || next === "and" || next === "or")) continue;
+      break;
+    }
+  }
+  return found;
+}
+
+/** Everything the words state, as plan ops (applied to the walk's plan state; P4 also sends them to the server). */
+export function opsFromText(text: string): PlanOp[] {
+  const ops: PlanOp[] = [];
+  const minutes = budgetFromText(text);
+  if (minutes !== null) ops.push({ op: "set_budget", minutes });
+  if (keepSameFromText(text)) ops.push({ op: "keep_same_places" });
+  const loop = loopFromText(text);
+  if (loop !== null) ops.push({ op: "set_loop", on: loop });
+  for (const category of excludedCategoriesFromText(text)) ops.push({ op: "exclude_category", category });
+  return ops;
+}

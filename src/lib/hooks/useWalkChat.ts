@@ -68,6 +68,8 @@ export interface WalkChatDeps {
   onAction: (action: ChatAction) => void | "busy" | "recheck";
   /** Dry-run route for a proposal card: resolves with the card's numbers, rejects when no route could be built. */
   previewProposal?: (action: ProposalAction, signal: AbortSignal) => Promise<ProposalPreview>;
+  /** The walker's words, as sent (the planner reads hard constraints from them). */
+  onWalkerText?: (text: string) => void;
   /** Try the free-form model chat first (the server decides who may); falls back to keywords. */
   freeChat?: boolean;
   doFetch?: typeof fetch;
@@ -215,6 +217,7 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
       const { lang, isSignedIn, getContext, doFetch, freeChat } = depsRef.current;
       const copy = CHAT_COPY[lang];
       push("user", text);
+      depsRef.current.onWalkerText?.(text);
 
       const ctx = getContext();
       if (!ctx) {

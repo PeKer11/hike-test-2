@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+
+import { budgetFromText, excludedCategoriesFromText, keepSameFromText, loopFromText, opsFromText } from "@/lib/walk/chat/constraints";
+
+describe("budgetFromText", () => {
+  it.each([
+    ["יש לי חצי שעה", 30],
+    ["חצי שעה", 30],
+    ["רק 20 דק׳", 20],
+    ["20 דקות", 20],
+    ["יש לי שעה", 60],
+    ["נשארה לי שעה וחצי", 90],
+    ["יש לי שעתיים", 120],
+    ["I have half an hour", 30],
+    ["only 45 minutes left", 45],
+    ["within an hour", 60],
+    ["half an hour", 30],
+  ])("%s → %i", (text, minutes) => expect(budgetFromText(text)).toBe(minutes));
+
+  it.each(["באיזו שעה זה נסגר?", "what time does it close", "the museum is 10 min away and nice", "שלום"])("not a limit: %s", (text) =>
+    expect(budgetFromText(text)).toBeNull(),
+  );
+});
+
+describe("loopFromText", () => {
+  it.each(["אפשר שהמסלול יהיה מעגלי אני", "תעשה את זה מעגלי", "אני רוצה את אותם מקומות כמו קודם, רק מעגלי", "make it a loop", "circular please", "I want to end where I started"])(
+    "loop: %s",
+    (text) => expect(loopFromText(text)).toBe(true),
+  );
+  it.each(["לא מעגלי", "not a loop"])("not a loop: %s", (text) => expect(loopFromText(text)).toBe(false));
+  it.each(["תוסיף עוד עצירה", "add a cafe"])("nothing said: %s", (text) => expect(loopFromText(text)).toBeNull());
+});
+
+describe("keepSameFromText", () => {
+  it("hears 'the same places'", () => {
+    expect(keepSameFromText("אני רוצה את אותם מקומות כמו קודם, רק מעגלי")).toBe(true);
+    expect(keepSameFromText("keep the same places, just a loop")).toBe(true);
+    expect(keepSameFromText("תוסיף מקום")).toBe(false);
+  });
+});
+
+describe("excludedCategoriesFromText", () => {
+  it.each([
+    ["לא בא לי גן בעצם", ["park"]],
+    ["בלי גנים ומוזיאונים", ["park", "museum"]],
+    ["לא רוצה מוזיאון", ["museum"]],
+    ["לא רוצה ללכת לגן", ["park"]],
+    ["no parks please", ["park"]],
+    ["I don't want a garden", ["park"]],
+    ["no more museums", ["museum"]],
+  ])("%s", (text, kinds) => expect(excludedCategoriesFromText(text)).toEqual(kinds));
+
+  it.each([
+    "קח אותי לגן העיר", // a name, and no negation
+    "לא בא לי גן העיר", // a negated name is a place, not a kind
+    "יש פה גן יפה", // no negation
+    "no, take me to the park", // the no answers something else
+    "add a garden",
+    "not the Rose Garden",
+  ])("not a kind: %s", (text) => expect(excludedCategoriesFromText(text)).toEqual([]));
+});
+
+describe("opsFromText", () => {
+  it("reads every constraint in one message", () => {
+    expect(opsFromText("אותם מקומות, רק מעגלי, ויש לי חצי שעה")).toEqual([
+      { op: "set_budget", minutes: 30 },
+      { op: "keep_same_places" },
+      { op: "set_loop", on: true },
+    ]);
+    expect(opsFromText("לא בא לי גן בעצם")).toEqual([{ op: "exclude_category", category: "park" }]);
+    expect(opsFromText("what is this building?")).toEqual([]);
+  });
+});
