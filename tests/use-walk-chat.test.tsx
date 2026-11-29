@@ -178,3 +178,32 @@ describe("useWalkChat", () => {
     expect(fresh.result.current.messages).toHaveLength(0);
   });
 });
+
+describe("a memory card is its own thing (review S1 and reload nit)", () => {
+  const free = () =>
+    vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ reply: "", proposal: { adds: [], skipStopIndexes: [0], headBack: false } }) })
+      .mockResolvedValue({ ok: true, status: 200, json: async () => ({ reply: "רשמתי", proposedMemory: [{ kind: "fact", text: "צמחוני" }] }) }) as unknown as typeof fetch;
+
+  it("does not stale an open proposal card", async () => {
+    const doFetch = free();
+    const { result } = renderHook(() => useWalkChat({ lang: "he", isSignedIn: true, freeChat: true, getContext: () => ctx, onAction: vi.fn(), doFetch }));
+    act(() => result.current.send("what is there to cut"));
+    await waitFor(() => expect(result.current.pending).toBe(false));
+    act(() => result.current.send("אני צמחוני אגב"));
+    await waitFor(() => expect(result.current.messages.some((m) => m.actions.some((a) => a.kind === "memory"))).toBe(true));
+    const proposal = result.current.messages.find((m) => m.actions.some((a) => a.kind === "proposal"))!;
+    expect(proposal.superseded).toBeFalsy();
+    expect(proposal.used).toBe(false);
+  });
+
+  it("whose save was in flight at a reload can be tapped again: no dots for ever, no invented result", () => {
+    const memory = { kind: "memory", memory: { kind: "fact", text: "צמחוני" }, label: "כן" };
+    sessionStorage.setItem("traike-walk-chat:w1", JSON.stringify([{ id: 1, role: "app", text: "", actions: [memory], used: true, outcome: "pending" }]));
+    const { result } = renderHook(() => useWalkChat({ lang: "he", isSignedIn: true, getContext: () => ctx, onAction: vi.fn(), walkKey: "w1" }));
+    expect(result.current.messages[0]).toMatchObject({ used: false });
+    expect(result.current.messages[0].outcome).toBeUndefined();
+    expect(result.current.messages[0].superseded).toBeFalsy();
+    sessionStorage.clear();
+  });
+});

@@ -27,6 +27,10 @@ const FREE_CHAT_TIMEOUT_MS = 30_000;
 const MAX_MESSAGES = 200;
 const STORE_PREFIX = "traike-walk-chat:";
 
+const isMemoryCard = (m: { actions: ChatAction[] }) => m.actions.some((a) => a.kind === "memory");
+/** New route buttons make older ones stale. A memory card is its own thing: it neither stales a card nor goes stale. */
+const stales = (actions: ChatAction[], older: ChatMessage) => actions.length > 0 && !isMemoryCard({ actions }) && older.actions.length > 0 && !isMemoryCard(older) && !older.used;
+
 /** The walk's conversation from this tab's session (a reload or a discarded tab mid-walk); cards that were open come back closed. */
 function readStored(walkKey: string): ChatMessage[] {
   try {
@@ -37,7 +41,12 @@ function readStored(walkKey: string): ChatMessage[] {
       .filter((m) => m && typeof m.id === "number" && (m.role === "user" || m.role === "app") && typeof m.text === "string" && Array.isArray(m.actions))
       .slice(-MAX_MESSAGES)
       // Its route preview was in flight and is gone: an open card cannot be approved after a reload.
-      .map((m) => (m.actions.length && !m.used ? { ...m, superseded: true, preview: undefined } : m.outcome === "pending" ? { ...m, outcome: undefined } : m));
+      .map((m) => {
+        // A memory card needs no route. One whose save was in flight is offered again: its answer is unknown, and a
+        // second tap writes the same thing.
+        if (isMemoryCard(m)) return !m.used || m.outcome === "pending" ? { ...m, used: false, outcome: undefined } : m;
+        return m.actions.length && !m.used ? { ...m, superseded: true, preview: undefined } : m.outcome === "pending" ? { ...m, outcome: undefined } : m;
+      });
   } catch {
     return [];
   }
@@ -251,14 +260,14 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
   const push = useCallback((role: ChatMessage["role"], text: string, actions: ChatAction[] = []) => {
     const id = nextId.current++;
     setMessages((prev) =>
-      [...prev.map((m) => (actions.length > 0 && m.actions.length > 0 && !m.used ? { ...m, superseded: true } : m)), { id, role, text, actions, used: false }].slice(-MAX_MESSAGES),
+      [...prev.map((m) => (stales(actions, m) ? { ...m, superseded: true } : m)), { id, role, text, actions, used: false }].slice(-MAX_MESSAGES),
     );
     return id;
   }, []);
 
   const replace = useCallback((id: number, text: string, actions: ChatAction[] = []) => {
     setMessages((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, text, actions } : actions.length > 0 && m.actions.length > 0 && !m.used ? { ...m, superseded: true } : m)),
+      prev.map((m) => (m.id === id ? { ...m, text, actions } : stales(actions, m) ? { ...m, superseded: true } : m)),
     );
   }, []);
 
