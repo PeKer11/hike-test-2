@@ -31,8 +31,12 @@ export default async function proxy(request: NextRequest) {
     request.nextUrl.pathname === "/app" ||
     request.nextUrl.pathname.startsWith("/app/");
 
-  if (isGated && !user) {
+  // A session alone is not enough: the email must be confirmed too, so the app
+  // does not depend only on the dashboard's "Confirm email" switch. With that
+  // switch off Supabase sets email_confirmed_at at sign-up, so nobody is locked out.
+  if (isGated && !user?.email_confirmed_at) {
     const loginUrl = new URL("/login", request.url);
+    if (user) loginUrl.searchParams.set("error", "email_not_confirmed");
     const redirect = NextResponse.redirect(loginUrl);
 
     // Carry over any cookies the refresh above rotated, otherwise the response
