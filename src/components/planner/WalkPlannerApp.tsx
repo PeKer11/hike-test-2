@@ -135,6 +135,7 @@ import {
   timeToFinishMin,
 } from "@/lib/walk/walk-stats";
 import { RouteEndDetector } from "@/lib/walk/route-end";
+import { isRealCompletion } from "@/lib/walk/walk-completion";
 import {
   pathLengthM,
   rejoinBlock,
@@ -407,6 +408,8 @@ export function WalkPlannerApp({
   >(null);
   const [showWalkedPath, setShowWalkedPath] = useState(true);
   const [finishData, setFinishData] = useState<WalkFinishData | null>(null);
+  // Bumps when the walker starts over: the planner chat opens a new conversation (the old one was about that walk).
+  const [chatResetTick, setChatResetTick] = useState(0);
   // "Keep walking" on the end-of-route card: do not ask again this walk.
   const [finishKeepWalking, setFinishKeepWalking] = useState(false);
   const walkInputRef = useRef<WalkCompanionInput | null>(null);
@@ -1242,11 +1245,26 @@ export function WalkPlannerApp({
     setFinishKeepWalking(false);
     resumedStartRef.current = null;
     walkIdCacheRef.current = null;
+    let completed = false;
     if (walkMode) {
       // The whole walk, not just the leg since the last change of route.
       const totals = walkTotals();
+      const planned = walkPlanRef.current?.orderedAttractions ?? [];
+      const seen = visitTrackerRef.current?.visitedIds ?? new Set<string>();
+      const visited = planned.filter((a) => seen.has(a.id)).length;
+      // Confetti and "completed" only for a walk really walked, not one ended by hand after two minutes.
+      completed = isRealCompletion({
+        elapsedMin: totals.minutes,
+        walkedM: totals.meters,
+        plannedStops: planned.length,
+        visitedStops: visited,
+        atRouteEnd: walkStatsRef.current?.atRouteEnd === true,
+        plannedM: walkLegsBeforeRef.current.meters + (walkPlanRef.current?.totalDistanceMeters ?? 0),
+      });
       setFinishData({
-        stops: walkPlanRef.current?.orderedAttractions.length ?? 0,
+        stops: visited,
+        plannedStops: planned.length,
+        completed,
         elapsedMin: totals.minutes,
         walkedKm: totals.meters / 1000,
       });
@@ -1265,7 +1283,7 @@ export function WalkPlannerApp({
       }
     }
 
-    finishCompanionWalk();
+    finishCompanionWalk(completed);
     walkChat.reset();
 
     // Invalidate any in-flight (mid-walk) rebuild: its success and failure
@@ -1299,6 +1317,18 @@ export function WalkPlannerApp({
     paceCarryRef.current = { mismatch: null, cardTimes: null };
     // Queued saved places belonged to that walk; the next one starts clean.
     setWishlist([]);
+    // The ended walk is gone: the build form is usable again and the planner chat no longer edits a dead walk.
+    resetPlan();
+  };
+
+  const resetPlan = () => {
+    setWalkPlan(null);
+    walkPlanRef.current = null;
+    walkInputRef.current = null;
+    setLastWalkInput(null);
+    setWalkPlanError(null);
+    clearRoute();
+    clearWaypoints();
   };
 
   // Full reset — the same teardown behind "Clear All" (advanced) and
@@ -1312,6 +1342,7 @@ export function WalkPlannerApp({
     setPreviewPlaces([]);
     walkRecorderRef.current?.clear();
     setRecordedPointCount(0);
+    setChatResetTick((n) => n + 1);
   };
 
   // "Show on map" on a saved walk: straight lines between its stops at once, the walking route over them when ORS answers.
@@ -2820,7 +2851,7 @@ export function WalkPlannerApp({
 
   // At walk end: write the summary (consent-gated, needs a loaded memory so the
   // session clock and the pace history are real), then forget the walk.
-  const finishCompanionWalk = () => {
+  const finishCompanionWalk = (completed: boolean) => {
     const memory = companionMemoryRef.current;
     const discovery = discoveryRef.current;
     const input = walkInputRef.current;
@@ -2839,7 +2870,8 @@ export function WalkPlannerApp({
       const planned = walkPlanRef.current?.orderedAttractions ?? [];
       const seenIds = visitTrackerRef.current?.visitedIds ?? new Set<string>();
       const nextStop = planned.findIndex((a) => !seenIds.has(a.id));
-      const done = { status: "completed" as const, totalMin: totals.minutes, distanceM: totals.meters };
+      // A walk ended early keeps its status (its run and where it stopped are recorded below).
+      const done = { ...(completed ? { status: "completed" as const } : {}), totalMin: totals.minutes, distanceM: totals.meters };
       void row
         .then(async (id) => {
           if (!id) return false;
@@ -4848,6 +4880,7 @@ export function WalkPlannerApp({
                 <ScreenBoundary name="assistant-chat" {...guard}><AssistantChat
                   lang={uiLang === "he" ? "he" : "en"}
                   prefill={chatPrefill}
+                  resetTick={chatResetTick}
                   origin={currentPosition ?? mapClickedCoords ?? null}
                   isBuilding={isWalkPlanLoading}
                   onPlacesChange={setPreviewPlaces}
@@ -5667,7 +5700,10 @@ export function WalkPlannerApp({
         {/* In the map section, not the aside: on a phone the aside is below the fold, so "End walk" looked like nothing happened. */}
         {finishData && (
           <div className="absolute inset-x-3 top-3 z-[800]">
-            <WalkFinishCard data={finishData} lang={uiLang === "he" ? "he" : "en"} onClose={() => setFinishData(null)} />
+            <WalkFinishCard data={finishData} lang={uiLang === "he" ? "he" : "en"} onClose={() => {
+              handleClearAll();
+              setFinishData(null);
+            }} />
           </div>
         )}
         {walkMode && isOffRoute && offRouteCard === null && optionsOffer === null && !isWalkPlanLoading ? (

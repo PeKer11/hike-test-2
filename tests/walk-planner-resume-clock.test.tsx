@@ -193,7 +193,7 @@ describe("a walk resumed after a reload", () => {
     fireEvent.click(screen.getByRole("button", { name: "End walk" }));
     fireEvent.click(screen.getByRole("button", { name: "End walk?" }));
     await flush();
-    const text = screen.getByText("You finished your walk!").closest("div")!.textContent ?? "";
+    const text = screen.getByText(/^(You finished your walk!|Walk ended)$/).closest("div")!.textContent ?? "";
     const minutes = Number(/(\d+) min/.exec(text)?.[1] ?? Number.NaN);
     // 20 minutes before the reload plus about a minute after the change.
     expect(minutes).toBeGreaterThanOrEqual(20);

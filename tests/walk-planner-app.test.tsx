@@ -567,8 +567,7 @@ async function tickTracker(ms = 3_000) {
   });
 }
 
-// Red first (P0); P1 (reset + calm finish card) turns these on.
-describe.skip("after End walk (bug 3: could not plan again or clear)", () => {
+describe("after End walk (bug 3: could not plan again or clear)", () => {
   it("leaves no walk behind: the planner chat sees none, and the route is gone from the map", async () => {
     renderPlanner();
     await buildWalk();

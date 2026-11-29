@@ -769,7 +769,7 @@ describe("ending the walk (walk feedback 2026-11)", () => {
     fireEvent.click(screen.getByRole("button", { name: "End walk" }));
     fireEvent.click(screen.getByRole("button", { name: "End walk?" }));
     await flush();
-    const finish = screen.getByText(/You finished your walk/);
+    const finish = screen.getByText(/You finished your walk|Walk ended/); // ended early: the calm card, same place
     expect(finish.closest("aside")).toBeNull();
     expect(finish.closest("section")).not.toBeNull();
   });

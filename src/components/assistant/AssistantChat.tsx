@@ -94,6 +94,8 @@ interface AssistantChatProps {
   onFocusArea?: (coordinates: Coordinates) => void;
   /** Text to put in the message box (e.g. "like my last walk, but here"); a new `tick` puts it there again. */
   prefill?: { text: string; tick: number } | null;
+  /** A new value starts a new chat (the walker started over). */
+  resetTick?: number;
   /** The words of the chat's own chrome (the planner's language). The assistant answers in the language it is written to. */
   lang?: AssistantLang;
 }
@@ -404,7 +406,7 @@ function toAttraction(c: Candidate, params?: WalkParams): Attraction {
   };
 }
 
-export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, lang = "en" }: AssistantChatProps) {
+export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, lang = "en" }: AssistantChatProps) {
   const t = COPY[lang];
   const getCurrentWalkRef = useRef(getCurrentWalk);
   getCurrentWalkRef.current = getCurrentWalk;
@@ -504,6 +506,15 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     setShowChats(false);
     setError(null);
   };
+
+  const resetTickRef = useRef(resetTick);
+  useEffect(() => {
+    if (resetTick === resetTickRef.current) return;
+    resetTickRef.current = resetTick;
+    newChat();
+    // newChat is rebuilt every render; this fires once per new tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetTick]);
 
   const deleteChat = async (id: string) => {
     await createClient().from("assistant_chats").delete().eq("id", id);

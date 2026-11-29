@@ -312,7 +312,7 @@ describe("P5: a change asked for while an update is running is not lost silently
 
 /** The finish card's numbers: "N min" and "X.Y km". */
 function finishCard() {
-  const text = screen.getByText("You finished your walk!").closest("div")!.textContent ?? "";
+  const text = screen.getByText(/^(You finished your walk!|Walk ended)$/).closest("div")!.textContent ?? "";
   const minutes = Number(/(\d+) min/.exec(text)?.[1] ?? Number.NaN);
   const km = Number(/(\d+\.\d) km/.exec(text)?.[1] ?? Number.NaN);
   return { minutes, km };
