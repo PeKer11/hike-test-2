@@ -98,6 +98,8 @@ interface AssistantChatProps {
   prefill?: { text: string; tick: number } | null;
   /** A new value starts a new chat (the walker started over). */
   resetTick?: number;
+  /** "Clear" was tapped: the planner drops its route and pins too. */
+  onClear?: () => void;
   /** The words of the chat's own chrome (the planner's language). The assistant answers in the language it is written to. */
   lang?: AssistantLang;
 }
@@ -108,6 +110,7 @@ const COPY = {
     title: "Plan with Traike",
     chats: (n: number) => `Chats (${n})`,
     newChat: "New chat",
+    clear: "Clear",
     settingsTitle: "Preferences",
     settingsAria: "Assistant preferences",
     noChats: "No chats yet.",
@@ -154,6 +157,7 @@ const COPY = {
     title: "תכנון עם טרייק",
     chats: (n: number) => `שיחות (${n})`,
     newChat: "שיחה חדשה",
+    clear: "ניקוי",
     settingsTitle: "העדפות",
     settingsAria: "העדפות העוזר",
     noChats: "אין שיחות עדיין.",
@@ -408,7 +412,7 @@ function toAttraction(c: Candidate, params?: WalkParams): Attraction {
   };
 }
 
-export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, lang = "en" }: AssistantChatProps) {
+export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, onClear, lang = "en" }: AssistantChatProps) {
   const t = COPY[lang];
   const getCurrentWalkRef = useRef(getCurrentWalk);
   getCurrentWalkRef.current = getCurrentWalk;
@@ -665,6 +669,20 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
           <button type="button" className="underline decoration-1 underline-offset-[2px] hover:text-tk-ink" onClick={newChat}>
             {t.newChat}
           </button>
+          {/* Not during a walk: clearing would end it. */}
+          {!walking && !pending && (messages.length > 0 || walkReady) && (
+            <button
+              type="button"
+              className="tk-btn tk-btn-secondary tk-btn-sm !w-auto gap-1.5"
+              onClick={() => {
+                newChat();
+                onClear?.();
+              }}
+            >
+              <CloseIcon className="h-4 w-4" />
+              {t.clear}
+            </button>
+          )}
           <button
             type="button"
             aria-label={t.settingsAria}

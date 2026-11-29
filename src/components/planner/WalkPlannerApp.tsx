@@ -1343,6 +1343,10 @@ export function WalkPlannerApp({
     setWishlist([]);
     // The ended walk is gone: the build form is usable again and the planner chat no longer edits a dead walk.
     resetPlan();
+    // A clean slate: the chat that planned it starts over (it stays under "Chats") and its map pins go with it.
+    setPreviewPlaces([]);
+    setWalkPreview(null);
+    setChatResetTick((n) => n + 1);
   };
 
   const resetPlan = () => {
@@ -1361,15 +1365,12 @@ export function WalkPlannerApp({
   // Full reset — the same teardown behind "Clear All" (advanced) and
   // "Start over" (simple view).
   const handleClearAll = () => {
-    setWalkPreview(null);
     clearWaypoints();
     clearRoute();
     cancelSearch();
     handleEndWalk();
-    setPreviewPlaces([]);
     walkRecorderRef.current?.clear();
     setRecordedPointCount(0);
-    setChatResetTick((n) => n + 1);
   };
 
   // "Show on map" on a saved walk: straight lines between its stops at once, the walking route over them when ORS answers.
@@ -4985,6 +4986,7 @@ export function WalkPlannerApp({
                   lang={uiLang === "he" ? "he" : "en"}
                   prefill={chatPrefill}
                   resetTick={chatResetTick}
+                  onClear={handleClearAll}
                   origin={currentPosition ?? mapClickedCoords ?? null}
                   isBuilding={isWalkPlanLoading}
                   onPlacesChange={setPreviewPlaces}
@@ -5822,15 +5824,6 @@ export function WalkPlannerApp({
             </button>
           </div>
         ) : null}
-        {/* In the map section, not the aside: on a phone the aside is below the fold, so "End walk" looked like nothing happened. */}
-        {finishData && (
-          <div className="absolute inset-x-3 top-3 z-[800]">
-            <WalkFinishCard data={finishData} lang={uiLang === "he" ? "he" : "en"} onClose={() => {
-              handleClearAll();
-              setFinishData(null);
-            }} />
-          </div>
-        )}
         {walkMode && isOffRoute && offRouteCard === null && optionsOffer === null && !isWalkPlanLoading ? (
           <button
             type="button"
@@ -5989,6 +5982,15 @@ export function WalkPlannerApp({
       </section>
       {!walkMode ? <MapCredits extra={mapCreditExtras} className="shrink-0 bg-paper px-3 py-1" /> : null}
       </div>
+      {/* Outside the aside (below the fold on a phone) and outside the map wrapper (hidden there once the walk is gone). */}
+      {finishData && (
+        <div className="fixed inset-x-3 top-3 z-[800] mx-auto max-w-[440px]">
+          <WalkFinishCard data={finishData} lang={uiLang === "he" ? "he" : "en"} onClose={() => {
+            handleClearAll();
+            setFinishData(null);
+          }} />
+        </div>
+      )}
       </div>
     </div>
   );

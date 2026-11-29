@@ -45,7 +45,9 @@ vi.mock("@/components/map", () => ({
     onTogglePin,
     routeGeometry,
     followPosition,
+    previewPlaces = [],
   }: {
+    previewPlaces?: unknown[];
     waypoints: { id: string; name: string }[];
     pinnedIds?: string[];
     onTogglePin?: (id: string) => void;
@@ -58,6 +60,7 @@ vi.mock("@/components/map", () => ({
       data-pinned={pinnedIds.join(",")}
       data-route-points={String(routeGeometry.length)}
       data-following={followPosition ? "yes" : "no"}
+      data-place-pins={String(previewPlaces.length)}
     >
       {waypoints.map((waypoint) => (
         <button
@@ -83,9 +86,10 @@ vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
 }));
 /** The planner chat's props, as the planner last handed them. */
-let chat: { getCurrentWalk: () => unknown; resetTick?: number } | null = null;
+type ChatProps = { getCurrentWalk: () => unknown; resetTick?: number; onPlacesChange: (places: Attraction[]) => void };
+let chat: ChatProps | null = null;
 vi.mock("@/components/assistant/AssistantChat", () => ({
-  AssistantChat: (props: { getCurrentWalk: () => unknown; resetTick?: number }) => {
+  AssistantChat: (props: ChatProps) => {
     chat = props;
     return null;
   },
@@ -582,6 +586,31 @@ describe("after End walk (bug 3: could not plan again or clear)", () => {
     expect(mapEl().getAttribute("data-route-points")).toBe("0");
     // Nothing left to clear, so no "Start over" that does nothing.
     expect(screen.queryByRole("button", { name: "Start over" })).toBeNull();
+  });
+
+  it("ending the walk alone starts a new planner chat and clears the chat's map pins", async () => {
+    renderPlanner();
+    await buildWalk();
+    await startWalk();
+    signedIn = true;
+    await waitFor(() => expect(chat).not.toBeNull());
+    const tick = chat!.resetTick ?? 0;
+    act(() => chat!.onPlacesChange([MARKET]));
+    await waitFor(() => expect(mapEl().getAttribute("data-place-pins")).toBe("1"));
+
+    fireEvent.click(screen.getByRole("button", { name: "End Walk" }));
+
+    await waitFor(() => expect(chat!.resetTick ?? 0).toBeGreaterThan(tick));
+    expect(mapEl().getAttribute("data-place-pins")).toBe("0");
+  });
+
+  it("the finish card is not inside the map wrapper a phone hides", async () => {
+    renderPlanner();
+    await buildWalk();
+    await startWalk();
+    fireEvent.click(screen.getByRole("button", { name: "End Walk" }));
+    // jsdom has no CSS: the class is what makes it display:none on a phone.
+    expect((await screen.findByText("Walk ended")).closest(".hidden")).toBeNull();
   });
 
   it("the finish card's button starts a new planner chat", async () => {

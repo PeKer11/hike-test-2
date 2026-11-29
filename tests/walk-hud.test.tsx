@@ -757,7 +757,7 @@ describe("the centred off-route card", () => {
 });
 
 describe("ending the walk (walk feedback 2026-11)", () => {
-  it("End takes two taps, the confirm lasts 5 s, and the finish card is in the map section, not the aside", async () => {
+  it("End takes two taps, the confirm lasts 5 s, and the finish card floats outside the aside and the map section", async () => {
     await startSimulatedWalk();
     await advance(2_000);
     fireEvent.click(screen.getByRole("button", { name: "End walk" }));
@@ -771,7 +771,9 @@ describe("ending the walk (walk feedback 2026-11)", () => {
     await flush();
     const finish = screen.getByText(/You finished your walk|Walk ended/); // ended early: the calm card, same place
     expect(finish.closest("aside")).toBeNull();
-    expect(finish.closest("section")).not.toBeNull();
+    // Not in the map wrapper either: a phone hides that once the ended walk leaves nothing to draw.
+    expect(finish.closest("section")).toBeNull();
+    expect(finish.closest(".fixed")).not.toBeNull();
   });
 
   it("asks 'Finish walk / Keep walking' at the end of the route with every stop visited, and never ends it by itself", async () => {
