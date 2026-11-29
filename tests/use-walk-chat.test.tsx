@@ -147,12 +147,34 @@ describe("useWalkChat", () => {
     expect(result.current.pending).toBe(false);
   });
 
-  it("keeps only the last twenty messages and reset clears the count", () => {
+  it("keeps the last 200 messages and reset clears the count", () => {
     const { result } = setup(reply(200, {}));
-    for (let i = 0; i < 12; i++) act(() => result.current.send("shorter"));
-    expect(result.current.messages).toHaveLength(20);
+    for (let i = 0; i < 101; i++) act(() => result.current.send("shorter"));
+    expect(result.current.messages).toHaveLength(200);
     act(() => result.current.reset());
     expect(result.current.messages).toHaveLength(0);
     expect(result.current.llmUsed).toBe(0);
+  });
+
+  it("keeps a long conversation (R6-3): 30 lines stay 30", () => {
+    const { result } = setup(reply(200, {}));
+    for (let i = 0; i < 15; i += 1) act(() => result.current.send("make it shorter"));
+    expect(result.current.messages).toHaveLength(30);
+  });
+
+  it("a reload mid-walk brings the conversation back, and End walk (reset) forgets it (R6-3)", () => {
+    sessionStorage.clear();
+    const deps = { lang: "en" as const, isSignedIn: true, getContext: () => ctx, onAction: vi.fn(), doFetch: reply(200, {}), walkKey: "w1" };
+    const first = renderHook(() => useWalkChat(deps));
+    act(() => first.result.current.send("make it shorter"));
+    expect(first.result.current.messages).toHaveLength(2);
+    first.unmount();
+    const again = renderHook(() => useWalkChat(deps));
+    expect(again.result.current.messages.map((m) => m.text)).toEqual(first.result.current.messages.map((m) => m.text));
+    act(() => again.result.current.reset());
+    expect(sessionStorage.getItem("traike-walk-chat:w1")).toBeNull();
+    again.unmount();
+    const fresh = renderHook(() => useWalkChat(deps));
+    expect(fresh.result.current.messages).toHaveLength(0);
   });
 });

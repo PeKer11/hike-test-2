@@ -16,7 +16,10 @@ export function WalkTurnDeck({
   name,
   minutes,
   minUnit,
+  compact = false,
 }: {
+  /** Chat mode: one 44px line ("next: X · 7 min") so the chat gets the room. */
+  compact?: boolean;
   /** "Next stop" in the walker's language. */
   label: string;
   name: string;
@@ -24,8 +27,23 @@ export function WalkTurnDeck({
   minutes: number | null;
   minUnit: string;
 }) {
+  if (compact) {
+    return (
+      <div data-testid="walk-turn-deck" data-variant="compact" className="tk-turn-deck -mx-4 flex h-11 items-center px-4 pt-2">
+        <p data-testid="walk-next-stop" dir="auto" className="min-w-0 truncate text-[16px] font-semibold">
+          {label} · <bdi>{name}</bdi>
+          {minutes !== null ? (
+            <>
+              {" · "}
+              <bdi>{minutes}</bdi> {minUnit}
+            </>
+          ) : null}
+        </p>
+      </div>
+    );
+  }
   return (
-    <div data-testid="walk-turn-deck" className="tk-turn-deck -mx-4 flex flex-col gap-2.5 px-4 pb-3.5 pt-8">
+    <div data-testid="walk-turn-deck" data-variant="full" className="tk-turn-deck -mx-4 flex flex-col gap-2.5 px-4 pb-3.5 pt-8">
       {minutes !== null ? (
         <div className="grid grid-cols-[48px_1fr_48px] items-center gap-3">
           <span aria-hidden className="grid h-12 w-12 place-items-center rounded-[6px] border border-[var(--tk-hair)] bg-[var(--tk-cream)] text-[var(--tk-tk-ink)] shadow-[0_2px_0_var(--tk-lip)]">

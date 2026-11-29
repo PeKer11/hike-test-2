@@ -127,6 +127,8 @@ const chatBox = () => within(screen.getByTestId("walk-chat"));
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // A walk's chat is kept per walk start for a reload (R6-3); walks here start at the same fake instant.
+  sessionStorage.clear();
   signedIn = false;
   walkPlanCalls = [];
   assistantAnswer = { reply: "ok" };

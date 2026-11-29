@@ -61,9 +61,12 @@ export function WalkSheet({
   onDragChange,
   label,
   deck,
+  chatMode = false,
   children,
 }: {
   sheetRef?: Ref<HTMLDivElement>;
+  /** The chat is open: a taller sheet whose body does not scroll (the chat list inside it is the one scroller). */
+  chatMode?: boolean;
   state: SheetState;
   onState: (next: SheetState) => void;
   /** True while the finger holds the sheet: the owner stops resizing the map until the release. */
@@ -300,7 +303,7 @@ export function WalkSheet({
       ref={setRef}
       data-testid="walk-hud"
       data-sheet={state}
-      className={`${FLOAT} pointer-events-auto absolute inset-x-0 bottom-0 flex ${state === "half" ? "max-h-[45%]" : "max-h-[62%]"} flex-col overflow-hidden rounded-t-[6px] border-t-[1.5px] border-[var(--tk-lip)] bg-paper shadow-[0_-6px_18px_rgba(30,20,10,0.16)] dark:shadow-[0_-8px_30px_rgba(0,0,0,0.5)]`}
+      className={`${FLOAT} pointer-events-auto absolute inset-x-0 bottom-0 flex ${state === "half" ? "max-h-[45%]" : chatMode ? "max-h-[88dvh]" : "max-h-[62%]"} flex-col overflow-hidden rounded-t-[6px] border-t-[1.5px] border-[var(--tk-lip)] bg-paper shadow-[0_-6px_18px_rgba(30,20,10,0.16)] dark:shadow-[0_-8px_30px_rgba(0,0,0,0.5)]`}
     >
       {/* The header (deck + handle) never scrolls: an open chat scrolls the body, so the handle is always on screen. */}
       <div
@@ -335,7 +338,7 @@ export function WalkSheet({
           <span aria-hidden className={`h-1 w-9 rounded-full ${deck ? "bg-[rgba(255,247,236,0.5)]" : "bg-charcoal/25"}`} />
         </button>
       </div>
-      <div ref={body} data-testid="walk-sheet-body" className="flex min-h-0 flex-1 touch-pan-y flex-col gap-2 overflow-y-auto overscroll-contain px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-2">
+      <div ref={body} data-testid="walk-sheet-body" className={`flex min-h-0 flex-1 flex-col gap-2 px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 ${chatMode ? "overflow-hidden" : "touch-pan-y overflow-y-auto overscroll-contain"}`}>
         {children}
       </div>
     </div>

@@ -1,12 +1,12 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 
 import { recognitionLang, textLang, useSpeechInput } from "@/lib/speech/recognition";
 import { speak, stopSpeaking, ttsSupported } from "@/lib/walk/tts";
 
 import { Button } from "@/components/ui";
-import { CloseIcon, ImageIcon, MicIcon, PlanIcon, SlidersIcon, SpeakerIcon, StopIcon, WarnIcon } from "@/components/ui/icons";
+import { ChevronDownIcon, CloseIcon, ImageIcon, MicIcon, PlanIcon, SlidersIcon, SpeakerIcon, StopIcon, WarnIcon } from "@/components/ui/icons";
 import {
   DEFAULT_PACE_MIN_PER_KM,
   type AssistantState,
@@ -104,12 +104,16 @@ interface AssistantChatProps {
   lang?: AssistantLang;
 }
 
+const CHAT_KEY = "traike-assistant-chat";
+const NEAR_BOTTOM_PX = 48;
+
 /** The chat's own labels. What is sent to the assistant (theme messages, the limits summary) stays in the walker's language or English. */
 const COPY = {
   en: {
     title: "Plan with Traike",
     chats: (n: number) => `Chats (${n})`,
     newChat: "New chat",
+    newMessages: "New messages",
     clear: "Clear",
     settingsTitle: "Preferences",
     settingsAria: "Assistant preferences",
@@ -157,6 +161,7 @@ const COPY = {
     title: "תכנון עם טרייק",
     chats: (n: number) => `שיחות (${n})`,
     newChat: "שיחה חדשה",
+    newMessages: "הודעות חדשות",
     clear: "ניקוי",
     settingsTitle: "העדפות",
     settingsAria: "העדפות העוזר",
@@ -479,11 +484,31 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     void refreshChats();
   }, [refreshChats]);
 
-  useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [messages, pending]);
+  // Follow the conversation only when the walker sent the message or was already at the bottom; otherwise offer a pill.
+  const atBottomRef = useRef(true);
+  const [showNewest, setShowNewest] = useState(false);
+  const lastRole = messages[messages.length - 1]?.role;
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    if (lastRole === "user" || atBottomRef.current) {
+      list.scrollTop = list.scrollHeight;
+      atBottomRef.current = true;
+      setShowNewest(false);
+    } else if (lastRole === "assistant") setShowNewest(true);
+  }, [messages.length, lastRole, pending]);
 
-  const openChat = async (id: string) => {
+  // The open chat survives a reload or a discarded tab: its id is kept on this device until New chat / Clear.
+  const rememberChat = (id: string | null) => {
+    try {
+      if (id) localStorage.setItem(CHAT_KEY, id);
+      else localStorage.removeItem(CHAT_KEY);
+    } catch {
+      // storage blocked: the chat is still under "Chats"
+    }
+  };
+
+  const openChat = async (id: string, restoring = false) => {
     const supabase = createClient();
     const [{ data: rows }, { data: chat }] = await Promise.all([
       supabase
@@ -494,7 +519,13 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
         .limit(400),
       supabase.from("assistant_chats").select("state").eq("id", id).maybeSingle(),
     ]);
+    if (restoring && !chat) {
+      rememberChat(null); // deleted, or pruned as the oldest of five
+      return;
+    }
     setChatId(id);
+    rememberChat(id);
+    atBottomRef.current = true;
     setMessages((rows ?? []) as Message[]);
     const candidates = ((chat?.state as Partial<AssistantState> | null)?.candidates ?? []) as Candidate[];
     setPlaces(candidates);
@@ -504,7 +535,23 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     setError(null);
   };
 
+  const restoredRef = useRef(false);
+  useEffect(() => {
+    if (restoredRef.current) return;
+    restoredRef.current = true;
+    let id: string | null = null;
+    try {
+      id = localStorage.getItem(CHAT_KEY);
+    } catch {
+      id = null;
+    }
+    if (id) void openChat(id, true);
+    // openChat is rebuilt every render; this runs once on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const newChat = () => {
+    rememberChat(null);
     setChatId(null);
     setMessages([]);
     setPlaces([]);
@@ -596,6 +643,7 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
         return;
       }
       setChatId(data.chatId);
+      rememberChat(data.chatId);
       // The model can move the start (set_start); the box and map must follow, or the next message would undo it.
       const so = data.state.origin;
       if (so && !walkingRef.current && (!origin || Math.abs(so.lat - origin.lat) > 1e-6 || Math.abs(so.lng - origin.lng) > 1e-6)) onSetOrigin(so);
@@ -732,7 +780,18 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
           </ul>
         )}
 
-        <div ref={listRef} className={`mx-[17px] mt-[10px] empty:hidden ${messages.length > 0 ? "max-h-72 space-y-2 overflow-y-auto" : "space-y-2"}`}>
+        <div className="relative">
+        <div
+          ref={listRef}
+          data-testid="assistant-messages"
+          data-sheet-scroll
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
+            if (atBottomRef.current) setShowNewest(false);
+          }}
+          className={`mx-[17px] mt-[10px] touch-pan-y overscroll-contain empty:hidden ${messages.length > 0 ? "max-h-[min(60dvh,520px)] space-y-2 overflow-y-auto" : "space-y-2"}`}
+        >
           {messages.map((m, i) => (
             <div
               key={i}
@@ -812,6 +871,22 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
             </div>
           )}
           {pending && <p className="text-[13px] text-charcoal/60">{t.thinking}</p>}
+        </div>
+        {showNewest && (
+          <button
+            type="button"
+            onClick={() => {
+              const list = listRef.current;
+              if (list) list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
+              atBottomRef.current = true;
+              setShowNewest(false);
+            }}
+            className="absolute bottom-2 start-1/2 flex min-h-9 -translate-x-1/2 items-center gap-1 rounded-full bg-tk-ink px-3 text-[13px] font-semibold text-tk-card shadow-[0_2px_6px_rgba(110,80,50,0.25)] rtl:translate-x-1/2"
+          >
+            <ChevronDownIcon className="h-4 w-4" />
+            {t.newMessages}
+          </button>
+        )}
         </div>
 
         {(error || mic.error) && <p className="mx-[17px] mt-2 text-[13px] text-red-700">{error ?? mic.error}</p>}

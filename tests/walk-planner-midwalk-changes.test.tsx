@@ -329,6 +329,9 @@ async function addStopFromChat() {
 }
 
 async function endWalk() {
+  // The chat that made the change is open (chat mode): its chevron brings End walk back (R6-3).
+  const minimize = screen.queryByRole("button", { name: "Minimize" });
+  if (minimize) fireEvent.click(minimize);
   fireEvent.click(screen.getByRole("button", { name: "End walk" }));
   fireEvent.click(screen.getByRole("button", { name: "End walk?" }));
   await flush();

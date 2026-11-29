@@ -10,7 +10,6 @@ import { CHAT_COPY } from "@/lib/walk/chat/chat-copy";
 import { proposalLines, violationButtons } from "@/lib/walk/chat/proposal";
 import type { ChatLang } from "@/lib/walk/chat/reply";
 
-const SHOWN_MESSAGES = 20;
 const NEAR_BOTTOM_PX = 48;
 
 /** Numbers and clock times each keep their own direction inside a Hebrew line. */
@@ -22,7 +21,7 @@ function Isolated({ text }: { text: string }) {
  * The in-walk "Ask" pill: expands to one input and the last few replies. Lives in the HUD stack. With `open` / `onOpenChange`
  * the sheet owns the open state (open = the sheet's full state); without them the box keeps its own.
  */
-export function WalkChatBox({ chat, lang, open: openProp, onOpenChange }: { chat: WalkChat; lang: ChatLang; open?: boolean; onOpenChange?: (open: boolean) => void }) {
+export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = false }: { chat: WalkChat; lang: ChatLang; open?: boolean; onOpenChange?: (open: boolean) => void; /** Chat mode: the box takes the sheet's whole body and its list is the one scroller, with the input pinned below. */ fill?: boolean }) {
   const copy = CHAT_COPY[lang];
   const [localOpen, setLocalOpen] = useState(false);
   const controlled = openProp !== undefined;
@@ -87,9 +86,9 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange }: { chat
   return (
     <div
       data-testid="walk-chat"
-      className="basis-full space-y-2 rounded-2xl bg-forest/5 p-3"
+      className={`basis-full rounded-2xl bg-forest/5 p-3 ${fill ? "flex min-h-0 flex-1 flex-col gap-2" : "space-y-2"}`}
     >
-      <div className="flex justify-end">
+      <div className="flex flex-none justify-end">
         <button
           type="button"
           onClick={() => setOpen(false)}
@@ -100,7 +99,7 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange }: { chat
         </button>
       </div>
       {chat.messages.length > 0 && (
-        <div className="relative">
+        <div className={`relative ${fill ? "flex min-h-0 flex-1 flex-col" : ""}`}>
         <ul
           ref={listRef}
           onScroll={(e) => {
@@ -108,10 +107,10 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange }: { chat
             atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
             if (atBottomRef.current) setShowNewest(false);
           }}
-          data-sheet-scroll className="max-h-[min(15rem,32dvh)] space-y-1.5 overflow-y-auto overscroll-contain touch-pan-y"
+          data-sheet-scroll className={`${fill ? "min-h-0 flex-1" : "max-h-[min(15rem,32dvh)]"} space-y-1.5 overflow-y-auto overscroll-contain touch-pan-y`}
           aria-live="polite"
         >
-          {chat.messages.slice(-SHOWN_MESSAGES).map((m) => {
+          {chat.messages.map((m) => {
             const proposal = m.actions.find((a) => a.kind === "proposal");
             if (proposal?.kind === "proposal") {
               const closed = m.used || m.superseded;
@@ -227,7 +226,7 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange }: { chat
         )}
         </div>
       )}
-      <form onSubmit={submit} className="flex gap-2">
+      <form onSubmit={submit} className="flex flex-none gap-2">
         <input
           type="text"
           dir="auto"

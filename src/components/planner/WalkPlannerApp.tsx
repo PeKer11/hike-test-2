@@ -4608,6 +4608,9 @@ export function WalkPlannerApp({
     lang: uiLang === "he" ? "he" : "en",
     isSignedIn,
     freeChat: true,
+    // The walk's own start: a reload mid-walk brings this walk's conversation back (and only this walk's).
+    // eslint-disable-next-line react-hooks/refs
+    walkKey: walkMode && walkBeganAtRef.current ? String(walkBeganAtRef.current) : null,
     previewProposal: previewProposalRoute,
     // The walker's own words set the walk's hard constraints on the device, before any model reads them.
     onWalkerText: (text) => applyPlanOps(opsFromText(text)),
@@ -6090,7 +6093,7 @@ export function WalkPlannerApp({
                   }
                 : null
             }
-            chat={(c) => <WalkChatBox chat={walkChat} lang={uiLang === "he" ? "he" : "en"} open={c.open} onOpenChange={c.setOpen} />}
+            chat={(c) => <WalkChatBox chat={walkChat} lang={uiLang === "he" ? "he" : "en"} open={c.open} onOpenChange={c.setOpen} fill={c.fill} />}
             openTick={walkChat.openTick}
             sheet={directionSheet}
             stats={walkStats}

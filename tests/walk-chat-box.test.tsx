@@ -167,10 +167,10 @@ describe("WalkChatBox scrolling", () => {
     expect(screen.queryByRole("button", { name: "Newest messages" })).toBeNull();
   });
 
-  it("shows up to twenty messages", () => {
+  it("shows the whole conversation, to scroll back to the first line (R6-3)", () => {
     const many = Array.from({ length: 25 }, (_, i) => msg(i + 1, i % 2 ? "app" : "user", `m${i}`));
     const { list } = setup(many);
-    expect(list.querySelectorAll("li")).toHaveLength(20);
+    expect(list.querySelectorAll("li")).toHaveLength(25);
   });
 });
 

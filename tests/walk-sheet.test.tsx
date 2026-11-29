@@ -160,14 +160,14 @@ describe("the three sheet states", () => {
     expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
   });
 
-  it("caps the sheet by state: half at 45%, peek and full at 62%", () => {
+  it("caps the sheet by state: half at 45%, peek at 62%, the open chat at 88dvh (R6-3 chat mode)", () => {
     render(withChat(chatWith()));
-    const cap = () => screen.getByTestId("walk-hud").className.split(/\s+/).filter((c) => /^max-h-\[\d+%\]$/.test(c));
+    const cap = () => screen.getByTestId("walk-hud").className.split(/\s+/).filter((c) => /^max-h-\[\d+(%|dvh)\]$/.test(c));
     expect(cap()).toEqual(["max-h-[62%]"]);
     fireEvent.click(handle());
     expect(cap()).toEqual(["max-h-[45%]"]);
     fireEvent.click(screen.getByRole("button", { name: "Ask" }));
-    expect(cap()).toEqual(["max-h-[62%]"]);
+    expect(cap()).toEqual(["max-h-[88dvh]"]);
   });
 
   it("opens Details from the Details button in half, not from another tap on the handle", () => {

@@ -23,7 +23,24 @@ import {
 export const MAX_CHAT_LLM_PER_WALK = 15;
 export const CHAT_REQUEST_TIMEOUT_MS = 10_000;
 const FREE_CHAT_TIMEOUT_MS = 30_000;
-const MAX_MESSAGES = 20;
+const MAX_MESSAGES = 200;
+const STORE_PREFIX = "traike-walk-chat:";
+
+/** The walk's conversation from this tab's session (a reload or a discarded tab mid-walk); cards that were open come back closed. */
+function readStored(walkKey: string): ChatMessage[] {
+  try {
+    const raw = sessionStorage.getItem(STORE_PREFIX + walkKey);
+    const list = raw ? (JSON.parse(raw) as ChatMessage[]) : [];
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((m) => m && typeof m.id === "number" && (m.role === "user" || m.role === "app") && typeof m.text === "string" && Array.isArray(m.actions))
+      .slice(-MAX_MESSAGES)
+      // Its route preview was in flight and is gone: an open card cannot be approved after a reload.
+      .map((m) => (m.actions.length && !m.used ? { ...m, superseded: true, preview: undefined } : m.outcome === "pending" ? { ...m, outcome: undefined } : m));
+  } catch {
+    return [];
+  }
+}
 const MAX_TEXT = 200;
 /** How long a card waits for its real route before it shows a rough estimate. */
 export const PREVIEW_TIMEOUT_MS = 6_000;
@@ -107,6 +124,8 @@ export interface WalkChatDeps {
   /** Try the free-form model chat first (the server decides who may); falls back to keywords. */
   freeChat?: boolean;
   doFetch?: typeof fetch;
+  /** The walk this conversation belongs to (its start time): kept in sessionStorage under it, so a reload keeps the chat. */
+  walkKey?: string | null;
 }
 
 export interface WalkChat {
@@ -141,16 +160,38 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
   const depsRef = useRef(deps);
   depsRef.current = deps;
 
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const walkKey = deps.walkKey ?? null;
+  const [messages, setMessages] = useState<ChatMessage[]>(() => (walkKey ? readStored(walkKey) : []));
   const messagesRef = useRef<ChatMessage[]>([]);
   messagesRef.current = messages;
+  const restoredKey = useRef(walkKey);
+  const keyRef = useRef(walkKey);
+  keyRef.current = walkKey;
   const usedIds = useRef(new Set<number>());
   // The "On it…" reply of the last typed yes: while it is the newest reply, another yes is a no-op.
   const affirmReplyId = useRef<number | null>(null);
   const [pending, setPending] = useState(false);
   const [llmUsed, setLlmUsed] = useState(0);
   const llmUsedRef = useRef(0);
-  const nextId = useRef(1);
+  const nextId = useRef(messages.reduce((max, m) => Math.max(max, m.id), 0) + 1);
+
+  // A walk that starts (or resumes) after the chat was mounted: bring back what this tab already said in it.
+  useEffect(() => {
+    if (!walkKey || restoredKey.current === walkKey) return;
+    restoredKey.current = walkKey;
+    const stored = readStored(walkKey);
+    if (!stored.length) return;
+    nextId.current = Math.max(nextId.current, stored.reduce((max, m) => Math.max(max, m.id), 0) + 1);
+    setMessages((cur) => (cur.length ? cur : stored));
+  }, [walkKey]);
+  useEffect(() => {
+    if (!walkKey || messages.length === 0) return;
+    try {
+      sessionStorage.setItem(STORE_PREFIX + walkKey, JSON.stringify(messages));
+    } catch {
+      // Storage full or blocked: the chat still works, it just does not survive a reload.
+    }
+  }, [walkKey, messages]);
   const freeChatOff = useRef(false);
   const [openTick, setOpenTick] = useState(0);
   const requestId = useRef(0);
@@ -591,6 +632,11 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
     usedIds.current.clear();
     affirmReplyId.current = null;
     setMessages([]);
+    try {
+      if (keyRef.current) sessionStorage.removeItem(STORE_PREFIX + keyRef.current);
+    } catch {
+      // nothing stored
+    }
   }, []);
 
   useEffect(() => () => {

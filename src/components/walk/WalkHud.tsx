@@ -30,7 +30,7 @@ interface WalkHudProps {
   /** The direction options after a collapse; takes the alert's slot (one card, never two). */
   sheet?: ReactNode;
   /** The in-walk chat (the "Ask" pill); shares the bottom row with End walk. A function gets the sheet's say: the chat is open exactly when the sheet is full. */
-  chat?: ReactNode | ((sheet: { open: boolean; setOpen: (open: boolean) => void }) => ReactNode);
+  chat?: ReactNode | ((sheet: { open: boolean; setOpen: (open: boolean) => void; /** Chat mode: fill the sheet. */ fill?: boolean }) => ReactNode);
   /** Bumps when the chat is opened from outside the sheet (the off-route card's Talk): the sheet goes to full. */
   openTick?: number;
   stats: WalkStatsData | null;
@@ -87,6 +87,8 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
     } else publishRef.current?.();
   };
   const [confirmEnd, setConfirmEnd] = useState(false);
+  // Chat mode: the sheet is full only while the chat is open. The chat gets the room; the stats and End walk wait behind the chevron.
+  const chatMode = sheetState === "full" && typeof chat === "function";
   const t = walkCopy.hud.sheet[lang];
   const gpsCopy = walkCopy.hud.gps[lang];
   const gpsLabel =
@@ -163,7 +165,8 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
         onState={setSheetState}
         onDragChange={onDragChange}
         label={t.handle}
-        deck={nextStop ? <WalkTurnDeck label={t.nextStop} name={nextStop.name} minutes={nextStop.minutes} minUnit={t.minUnit} /> : undefined}
+        chatMode={chatMode}
+        deck={nextStop ? <WalkTurnDeck label={t.nextStop} name={nextStop.name} minutes={nextStop.minutes} minUnit={t.minUnit} compact={chatMode} /> : undefined}
       >
         {sheet ?? (alert ? <WalkAlertCard key={alert.id} alert={alert} /> : null)}
         {gpsLabel ? (
@@ -206,8 +209,10 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
             ) : null}
           </div>
         ) : null}
-        {stats ? <WalkStatsBar stats={stats} lang={lang} /> : null}
-        {sheetState !== "peek" ? (
+        {stats && !chatMode ? <WalkStatsBar stats={stats} lang={lang} /> : null}
+        {chatMode && typeof chat === "function" ? (
+          <div className="flex min-h-0 flex-1 flex-col">{chat({ open: true, setOpen: (open) => setSheetState(open ? "full" : "half"), fill: true })}</div>
+        ) : sheetState !== "peek" ? (
           <div className="flex flex-wrap items-center gap-2">
             {typeof chat === "function" ? chat({ open: sheetState === "full", setOpen: (open) => setSheetState(open ? "full" : "half") }) : chat}
             <button
