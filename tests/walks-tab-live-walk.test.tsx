@@ -367,7 +367,7 @@ describe("the proposal card computes a real route before anything changes", () =
     expect(dry.returnTo).toBeDefined();
     expect(screen.queryByTestId("walk-notice")).toBeNull();
     const text = chatEl().textContent ?? "";
-    expect(text).toMatch(/דק׳ · .*ק״מ · סיום \d\d:\d\d/);
+    expect(text).toMatch(/\d+ דק׳ מעכשיו · [\d.]+ ק״מ · סיום \d\d:\d\d/);
     expect(text).not.toContain("~");
     expect((chatButton("אשר") as HTMLButtonElement).disabled).toBe(false);
   });
@@ -411,7 +411,7 @@ describe("the proposal card computes a real route before anything changes", () =
     expect(chatEl().textContent).toContain("מחשב מסלול");
     expect((chatButton("אשר") as HTMLButtonElement).disabled).toBe(true);
     await advance(6_100);
-    expect(chatEl().textContent).toMatch(/~\+\d+ דק׳/);
+    expect(chatEl().textContent).toMatch(/~\d+ דק׳ מעכשיו/);
     expect((chatButton("אשר") as HTMLButtonElement).disabled).toBe(false);
   });
 

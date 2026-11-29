@@ -8,7 +8,8 @@ import { analyzeRoute } from "@/lib/walk/route-quality";
  * asked for (over their time, not a loop, a kind of place they said no to) never reaches an Approve button.
  */
 export type Violation =
-  | { kind: "budget"; planMin: number; limitMin: number }
+  /** `homeOnly`: no stop fits, and the way back alone is already longer than the time. */
+  | { kind: "budget"; planMin: number; limitMin: number; homeOnly?: boolean }
   | { kind: "loop"; endGapM: number }
   | { kind: "retrace"; repeatedKm: number }
   | { kind: "excluded_category"; stop: string; category: AttractionCategory }

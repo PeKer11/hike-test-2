@@ -12,7 +12,7 @@ const ctx: ChatContext = {
   timing: { elapsedMin: 10, remainingMin: 30, availableMin: 60, overBudget: false, plannedKmh: 5 },
 };
 const answer = (name = "Erez") => ({ reply: "", proposal: { adds: [{ name, coordinates: { lat: 32.001, lng: 34.801 }, distM: 400 }], skipStopIndexes: [], headBack: false } });
-const READY: ProposalPreview = { status: "ready", minDelta: 12, distDeltaM: 800, endClock: "17:40" };
+const READY: ProposalPreview = { status: "ready", minDelta: 12, distDeltaM: 800, totalMin: 40, totalDistM: 3100, endClock: "17:40" };
 
 type Preview = (action: unknown, signal: AbortSignal) => Promise<ProposalPreview>;
 function setup(previewProposal: Preview, onActionResult?: () => "busy" | "recheck" | void) {

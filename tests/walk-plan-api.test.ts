@@ -1587,3 +1587,15 @@ describe("POST /api/walk-plan: a loop that does not walk a street twice", () => 
     expect(bad.status).toBe(200);
   });
 });
+
+describe("POST /api/walk-plan: filling a loop counts the walk home", () => {
+  beforeEach(resetMocks);
+
+  it("does not fill time the way back will take", async () => {
+    // 1.1 km out at 15 min/km: 17 min there, 5 at the stop, 17 back. Of 40 minutes nothing is left to fill.
+    const far = makeAttraction("far", 32.09, 34.78, 5);
+    mockFetchAttractions.mockResolvedValue([makeAttraction("osm-1", 32.0801, 34.78, 20)]);
+    await POST(postRequest({ ...baseBody([far], 40), fillRemainingTime: true, maxEndDistanceFromOriginMeters: 0 }));
+    expect(mockFetchAttractions).not.toHaveBeenCalled();
+  });
+});

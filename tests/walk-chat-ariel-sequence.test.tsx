@@ -43,6 +43,9 @@ const ROUND: Coordinates[] = [ORIGIN, { lat: 32.116, lng: 34.78 }, { lat: 32.116
 /** What the router really did on his phone: out and back on one street. */
 const OUT_AND_BACK: Coordinates[] = [ORIGIN, { lat: 32.116, lng: 34.78 }, ORIGIN];
 let loopLine: Coordinates[];
+/** Scripted answers for the next rebuilds: the walk's length, how many of the asked stops stay, and what is filled in. */
+let scripted: Array<{ minutes: number; keep: number; fill?: Attraction[] }>;
+let assistantCalls: number;
 const stop = (id: string, name: string, lat: number, category: Attraction["category"] = "museum"): Attraction => ({
   id,
   name,
@@ -116,6 +119,8 @@ beforeEach(() => {
   assistantAnswer = { reply: "ok" };
   rebuildMinutes = 40;
   loopLine = ROUND;
+  scripted = [];
+  assistantCalls = 0;
   settingsStore = { "walk-settings": JSON.stringify({ ...DEFAULT_WALK_SETTINGS, deviationMode: "ask" }) };
   Object.defineProperty(window, "localStorage", {
     configurable: true,
@@ -133,17 +138,25 @@ beforeEach(() => {
         const body = JSON.parse(String(init?.body)) as Body;
         walkPlanCalls.push(body);
         const kept = body.explicitAttractions as Attraction[] | undefined;
-        if (walkPlanCalls.length === 1 || !kept?.length) return { ok: true, json: async () => planOf([A, B]) };
+        if (walkPlanCalls.length === 1 || (!kept?.length && scripted.length === 0)) return { ok: true, json: async () => planOf([A, B]) };
         const loop = body.maxEndDistanceFromOriginMeters === 0;
+        const next = scripted.shift();
+        if (next) {
+          const stops = [...(kept ?? []).slice(0, next.keep), ...(body.fillRemainingTime === true ? (next.fill ?? []) : [])];
+          return { ok: true, json: async () => planOf(stops, { totalMinutes: next.minutes, totalDistanceMeters: next.minutes * 60, geometry: loop ? loopLine : ROUTE }) };
+        }
         return {
           ok: true,
           json: async () => ({
-            ...planOf(kept, { totalMinutes: rebuildMinutes, totalDistanceMeters: rebuildMinutes * 35 }),
+            ...planOf(kept!, { totalMinutes: rebuildMinutes, totalDistanceMeters: rebuildMinutes * 35 }),
             ...(loop ? { geometry: loopLine, routeQuality: { endGapM: 0, closesLoop: true, repeatedKm: 0, forbiddenKm: 0 } } : {}),
           }),
         };
       }
-      if (url === "/api/walk-assistant") return { ok: true, status: 200, json: async () => assistantAnswer };
+      if (url === "/api/walk-assistant") {
+        assistantCalls += 1;
+        return { ok: true, status: 200, json: async () => assistantAnswer };
+      }
       if (url === "/api/nearby") return { ok: true, json: async () => ({ places: [] }) };
       return { ok: false, status: 404, json: async () => ({ error: "not stubbed here" }) };
     }),
@@ -198,7 +211,7 @@ describe("Ariel's sequence (Binyamina, 2026-11-29)", () => {
     const callsBefore = walkPlanCalls.length;
     rebuildMinutes = 69;
     assistantAnswer = { reply: "", proposal: { adds: [{ name: "Corner Kiosk", coordinates: { lat: 32.1, lng: 34.7805 }, distM: 300 }], skipStopIndexes: [], headBack: false } };
-    await say("יש לי חצי שעה");
+    await say("יש לי חצי שעה, תוסיף קיוסק");
     await advance(500);
 
     // The card says what is wrong and offers the fix; it never offers to approve a 69-minute walk.
@@ -221,7 +234,7 @@ describe("Ariel's sequence (Binyamina, 2026-11-29)", () => {
     await advance(5_000);
     rebuildMinutes = 69;
     assistantAnswer = { reply: "", proposal: { adds: [{ name: "Corner Kiosk", coordinates: { lat: 32.1, lng: 34.7805 }, distM: 300 }], skipStopIndexes: [], headBack: false } };
-    await say("יש לי חצי שעה");
+    await say("יש לי חצי שעה, תוסיף קיוסק");
     rebuildMinutes = 26;
     fireEvent.click(chatBox().getByRole("button", { name: "Drop Old Cathedral" }));
     await flush();
@@ -238,7 +251,7 @@ describe("Ariel's sequence (Binyamina, 2026-11-29)", () => {
     await advance(5_000);
     rebuildMinutes = 69;
     assistantAnswer = { reply: "", proposal: { adds: [{ name: "Corner Kiosk", coordinates: { lat: 32.1, lng: 34.7805 }, distM: 300 }], skipStopIndexes: [], headBack: false } };
-    await say("יש לי חצי שעה");
+    await say("יש לי חצי שעה, תוסיף קיוסק");
     const before = walkPlanCalls.length;
     fireEvent.click(chatBox().getByRole("button", { name: "Approve 69 min" }));
     await flush();
@@ -297,5 +310,98 @@ describe("a loop that is only a loop on the card (round 5)", () => {
     await advance(500);
     expect(chatBox().getByText(/Not updated: I couldn't find a way back/)).toBeTruthy();
     expect(chatBox().queryByText(/✓/)).toBeNull();
+  });
+});
+
+describe("'I need half an hour' (round 5)", () => {
+  const hebrew = () => {
+    settingsStore["walk-settings"] = JSON.stringify({ ...DEFAULT_WALK_SETTINGS, deviationMode: "ask", uiLanguage: "he" });
+  };
+  async function startAtNoon() {
+    vi.setSystemTime(new Date(2026, 10, 29, 12, 8, 0));
+    hebrew();
+    render(<WalkPlannerApp />);
+    await flush();
+    fireEvent.change(screen.getByPlaceholderText(/Latitude|קו רוחב/), { target: { value: String(ORIGIN.lat) } });
+    fireEvent.change(screen.getByPlaceholderText(/Longitude|קו אורך/), { target: { value: String(ORIGIN.lng) } });
+    fireEvent.click(screen.getByRole("button", { name: /Build walking route|בנה מסלול הליכה/ }));
+    await flush();
+    fireEvent.click(screen.getByLabelText(/Simulate this walk|הדמיית הליכה/));
+    fireEvent.click(screen.getByRole("button", { name: /Start Walk|התחל הליכה/ }));
+    await flush();
+    raiseSheet();
+    signedIn = true;
+    await advance(2_000);
+  }
+  async function sayHe(text: string) {
+    const ask = screen.queryByRole("button", { name: "שאלו" });
+    if (ask) fireEvent.click(ask);
+    const box = within(screen.getByTestId("walk-chat")).getByRole("textbox");
+    fireEvent.change(box, { target: { value: text } });
+    fireEvent.submit(box.closest("form")!);
+    await flush();
+    await advance(500);
+  }
+  const card = () => screen.getByTestId("walk-chat").textContent ?? "";
+
+  it("asks no model, sends 30 minutes without pinning the walk's stops, and shows the new walk's totals", async () => {
+    await startAtNoon();
+    const before = walkPlanCalls.length;
+    scripted = [{ minutes: 28, keep: 1 }];
+    await sayHe("צריך חצי שעה");
+    expect(assistantCalls).toBe(0);
+    expect(walkPlanCalls.length).toBe(before + 1);
+    expect(walkPlanCalls[before].availableMinutes).toBe(30);
+    expect(walkPlanCalls[before].pinnedAttractionIds).toEqual([]);
+    expect(walkPlanCalls[before].fillRemainingTime).not.toBe(true);
+    expect(card()).toContain("28 דק׳ מעכשיו");
+    expect(card()).toContain("סיום 12:36");
+    expect(card()).toContain("ביקשת 30");
+    expect(card()).toContain("− Old Cathedral");
+    expect(card()).not.toMatch(/−\s?\d/);
+    fireEvent.click(chatBox().getByRole("button", { name: "אשר" }));
+    await flush();
+    const built = walkPlanCalls[walkPlanCalls.length - 1];
+    expect((built.explicitAttractions as Attraction[]).map((a) => a.id)).toEqual(["a1"]);
+  });
+
+  it("far short of the time, it fills what is left, and the fuller walk wins", async () => {
+    await startAtNoon();
+    const before = walkPlanCalls.length;
+    scripted = [
+      { minutes: 14, keep: 1 },
+      { minutes: 29, keep: 1, fill: [stop("n1", "Corner Gallery", 32.095)] },
+    ];
+    await sayHe("צריך חצי שעה");
+    expect(walkPlanCalls.length).toBe(before + 2);
+    expect(walkPlanCalls[before + 1].fillRemainingTime).toBe(true);
+    expect((walkPlanCalls[before + 1].explicitAttractions as Attraction[]).map((a) => a.id)).toEqual(["a1"]);
+    expect(card()).toContain("29 דק׳ מעכשיו");
+    expect(card()).toContain("+ Corner Gallery");
+    expect(card()).not.toContain("הכי קרוב");
+  });
+
+  it("when nothing gets near the time, it says this is the closest", async () => {
+    await startAtNoon();
+    scripted = [
+      { minutes: 14, keep: 1 },
+      { minutes: 20, keep: 1, fill: [stop("n1", "Corner Gallery", 32.095)] },
+    ];
+    await sayHe("צריך חצי שעה");
+    expect(card()).toContain("הכי קרוב: 20 דק׳ (ביקשת 30), אין עוד מקום מתאים קרוב");
+    expect(chatBox().getByRole("button", { name: "אשר" })).toBeTruthy();
+  });
+
+  it("when even the way back is longer than the time, it says so and has no Approve", async () => {
+    await startAtNoon();
+    // About 700 m out: at 15 min/km the way back alone is far over 5 minutes.
+    await advance(60_000);
+    scripted = [
+      { minutes: 0, keep: 0 },
+      { minutes: 0, keep: 0 },
+    ];
+    await sayHe("צריך 5 דקות, מעגלי");
+    expect(card()).toMatch(/רק החזרה לוקחת \d+ דק׳/);
+    expect(chatBox().queryByRole("button", { name: "אשר" })).toBeNull();
   });
 });

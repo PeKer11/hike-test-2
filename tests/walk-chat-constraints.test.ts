@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { budgetFromText, excludedCategoriesFromText, keepSameFromText, loopFromText, noRetraceFromText, opsFromText } from "@/lib/walk/chat/constraints";
+import { budgetFromText, durationOnlyFromText, excludedCategoriesFromText, keepSameFromText, loopFromText, noRetraceFromText, opsFromText } from "@/lib/walk/chat/constraints";
 
 describe("budgetFromText", () => {
   it.each([
@@ -92,4 +92,30 @@ describe("not the same street there and back", () => {
     expect(noRetraceFromText(text)).toBe(false);
     expect(opsFromText(text).some((o) => o.op === "set_no_repeat")).toBe(false);
   });
+});
+
+describe("a time the walker needs or wants", () => {
+  it.each([
+    ["צריך חצי שעה", 30],
+    ["אני רוצה שעה", 60],
+    ["בא לי 20 דקות", 20],
+    ["I need 30 minutes", 30],
+    ["make it half an hour", 30],
+  ])("is a limit: %s", (text, minutes) => expect(budgetFromText(text)).toBe(minutes));
+
+  it.each(["צריך לדעת באיזו שעה נסגר", "רוצה לדעת מתי בעוד שעה", "מתי בא לי שעה", "what time do I need to be there in an hour", "I want to see the hour hand"])("is not: %s", (text) =>
+    expect(budgetFromText(text)).toBeNull(),
+  );
+
+  it.each([
+    ["צריך חצי שעה", 30],
+    ["יש לי רק חצי שעה", 30],
+    ["חצי שעה, מעגלי", 30],
+    ["אני רוצה עכשיו רק חצי שעה", 30],
+    ["same places, I have 40 minutes", 40],
+  ])("the whole message is the time: %s", (text, minutes) => expect(durationOnlyFromText(text)).toBe(minutes));
+
+  it.each(["יש לי חצי שעה, תוסיף קיוסק", "צריך חצי שעה בלי גנים", "I have half an hour and want coffee", "מעגלי"])("says more than the time: %s", (text) =>
+    expect(durationOnlyFromText(text)).toBeNull(),
+  );
 });

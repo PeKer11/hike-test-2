@@ -13,6 +13,11 @@ import type { ChatLang } from "@/lib/walk/chat/reply";
 const SHOWN_MESSAGES = 20;
 const NEAR_BOTTOM_PX = 48;
 
+/** Numbers and clock times each keep their own direction inside a Hebrew line. */
+function Isolated({ text }: { text: string }) {
+  return text.split(/(\d+(?:[.:]\d+)*)/).map((part, i) => (i % 2 ? <bdi key={i}>{part}</bdi> : part));
+}
+
 /**
  * The in-walk "Ask" pill: expands to one input and the last few replies. Lives in the HUD stack. With `open` / `onOpenChange`
  * the sheet owns the open state (open = the sheet's full state); without them the box keeps its own.
@@ -54,7 +59,8 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange }: { chat
     } else if (last?.role === "app") {
       setShowNewest(true);
     }
-  }, [open, hasList, last?.id, last?.text, last?.actions.length, last?.role]);
+    // The preview's status too: a card that just got its numbers grew, and its buttons must stay in view.
+  }, [open, hasList, last?.id, last?.text, last?.actions.length, last?.role, last?.preview?.status]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -126,11 +132,17 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange }: { chat
                 );
               }
               const lines = proposalLines(proposal, m.preview, lang);
+              const numbered = m.preview?.status === "ready" || m.preview?.status === "estimate";
+              const textDir = lang === "he" ? "rtl" : "ltr";
               return (
                 <li key={m.id} dir="auto" className="text-start">
                   <Card className="space-y-1 p-3 text-[15px] text-charcoal">
                     <p className="font-semibold">{lines.line1}</p>
-                    {lines.line2 && <p className="text-charcoal/70">{lines.line2}</p>}
+                    {lines.line2 && (
+                      <p dir={textDir} className="text-charcoal/70">
+                        {numbered ? <Isolated text={lines.line2} /> : lines.line2}
+                      </p>
+                    )}
                     {m.preview?.status === "violates" && (() => {
                       const ways = violationButtons(m.preview, lang);
                       return (

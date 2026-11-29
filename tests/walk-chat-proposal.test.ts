@@ -7,7 +7,7 @@ const at = (h: number, m: number) => new Date(2026, 10, 25, h, m).getTime();
 describe("previewFromPlan", () => {
   it("is the new plan minus what is left now, with the finish clock from now", () => {
     const p = previewFromPlan({ planMinutes: 52, planDistM: 3100, baselineMin: 40, baselineDistM: 2300, nowMs: at(17, 0), allowedRemainingMin: 60 });
-    expect(p).toEqual({ status: "ready", minDelta: 12, distDeltaM: 800, endClock: "17:52", overTime: false });
+    expect(p).toEqual({ status: "ready", minDelta: 12, distDeltaM: 800, totalMin: 52, totalDistM: 3100, endClock: "17:52", overTime: false });
   });
   it("flags a plan longer than the time left, and a negative delta for a shorter one", () => {
     expect(previewFromPlan({ planMinutes: 70, planDistM: 4000, baselineMin: 40, baselineDistM: 2300, nowMs: at(9, 5), allowedRemainingMin: 60 }).overTime).toBe(true);
@@ -59,14 +59,29 @@ describe("basisCheck", () => {
 
 describe("proposalLines with numbers", () => {
   const p = { adds: [{ name: "Erez", coordinates: { lat: 0, lng: 0 }, afterName: "המוזיאון" }], dropNames: ["חאן"], headBack: false };
-  it("Hebrew: signs, units, finish clock, and 'over time' only when over", () => {
-    const l = proposalLines(p, { status: "ready", minDelta: 12, distDeltaM: 800, endClock: "17:40" }, "he");
+  const ready = { status: "ready" as const, minDelta: -50, distDeltaM: -2400, totalMin: 28, totalDistM: 1900, endClock: "12:36" };
+
+  it("Hebrew: the new walk's totals from now, never signed differences", () => {
+    const l = proposalLines(p, ready, "he");
     expect(l.line1).toBe("+ Erez (אחרי המוזיאון) · − חאן");
-    expect(l.line2).toBe("+12 דק׳ · +0.8 ק״מ · סיום 17:40");
-    expect(proposalLines(p, { status: "ready", minDelta: 12, distDeltaM: 800, endClock: "17:40", overTime: true }, "he").line2).toBe("+12 דק׳ · +0.8 ק״מ · סיום 17:40 · מעבר לזמן");
+    expect(l.line2).toBe("28 דק׳ מעכשיו · 1.9 ק״מ · סיום 12:36");
+    expect(proposalLines(p, { ...ready, askedMin: 30 }, "he").line2).toBe("28 דק׳ מעכשיו · 1.9 ק״מ · סיום 12:36 · ביקשת 30");
+    expect(proposalLines(p, { ...ready, overTime: true }, "he").line2).toBe("28 דק׳ מעכשיו · 1.9 ק״מ · סיום 12:36 · מעבר לזמן");
   });
-  it("estimates carry a ~ and a shorter route a minus", () => {
-    expect(proposalLines(p, { status: "estimate", minDelta: -25, distDeltaM: -1900, endClock: "16:55" }, "he").line2).toBe("~−25 דק׳ · ~−1.9 ק״מ · סיום 16:55");
+  it("English reads the same way", () => {
+    expect(proposalLines(p, { ...ready, askedMin: 30 }, "en").line2).toBe("28 min from now · 1.9 km · ends 12:36 · you asked for 30");
+  });
+  it("estimates carry a ~, and say no distance they do not know", () => {
+    expect(proposalLines(p, { status: "estimate", minDelta: -25, distDeltaM: -1900, totalMin: 15, endClock: "16:55" }, "he").line2).toBe("~15 דק׳ מעכשיו · סיום 16:55");
+  });
+  it("short of the time asked for, it says this is the closest there is", () => {
+    expect(proposalLines(p, { ...ready, totalMin: 21, askedMin: 30, closest: true }, "he").line2).toBe(
+      "הכי קרוב: 21 דק׳ (ביקשת 30), אין עוד מקום מתאים קרוב · 1.9 ק״מ · סיום 12:36",
+    );
+  });
+  it("a loop with none of the walk's stops left names what it goes through", () => {
+    const loop = { adds: [{ name: "Erez", coordinates: { lat: 0, lng: 0 } }], dropNames: ["חאן"], headBack: false, route: { names: ["חאן"], loop: true } };
+    expect(proposalLines(loop, undefined, "he").line1).toBe("מסלול מעגלי דרך Erez · − חאן");
   });
   it("head back shows only its own line", () => {
     expect(proposalLines({ adds: [], dropNames: [], headBack: true }, undefined, "he").line1).toBe("חזרה להתחלה");
@@ -75,7 +90,7 @@ describe("proposalLines with numbers", () => {
 
 describe("proposalLines follows the dry run", () => {
   const two = { adds: [{ name: "Kiosk", coordinates: { lat: 1, lng: 1 } }, { name: "Cafe", coordinates: { lat: 1, lng: 2 } }], dropNames: [], headBack: false };
-  const ready = { status: "ready" as const, minDelta: 12, distDeltaM: 800, endClock: "17:40" };
+  const ready = { status: "ready" as const, minDelta: 12, distDeltaM: 800, totalMin: 40, endClock: "17:40" };
   it("lists only the placed adds and names the one that did not fit", () => {
     const l = proposalLines(two, { ...ready, placed: ["Kiosk"], unplaced: ["Cafe"], dropNames: [] }, "en");
     expect(l.line1).toBe("+ Kiosk");

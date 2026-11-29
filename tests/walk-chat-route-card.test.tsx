@@ -17,7 +17,7 @@ const base: ChatContext = {
   position: { lat: 32, lng: 34.8 },
   plan: { sameStops: [{ id: "a", name: "Museum", pinned: false }, { id: "b", name: "Cathedral", pinned: false }], wire },
 };
-const READY: ProposalPreview = { status: "ready", minDelta: 4, distDeltaM: 300, endClock: "17:40" };
+const READY: ProposalPreview = { status: "ready", minDelta: 4, distDeltaM: 300, totalMin: 34, totalDistM: 2300, endClock: "17:40" };
 
 function setup(answer: object, ctx: ChatContext = base, opts: { freeChat?: boolean; signedIn?: boolean } = {}) {
   const doFetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => answer }) as unknown as Response) as unknown as typeof fetch;

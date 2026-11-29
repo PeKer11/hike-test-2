@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { AttractionCategory, Coordinates } from "@/lib/types";
 import { isAffirm, isDecline } from "@/lib/walk/chat/affirm";
-import { keepSameFromText, loopFromText, noRetraceFromText } from "@/lib/walk/chat/constraints";
+import { durationOnlyFromText, keepSameFromText, loopFromText, noRetraceFromText } from "@/lib/walk/chat/constraints";
 import { estimatePreview, type ProposalPreview } from "@/lib/walk/chat/proposal";
 import { CHAT_COPY, noMatchText } from "@/lib/walk/chat/chat-copy";
 import { requestedAddCount } from "@/lib/walk/chat/count";
@@ -172,6 +172,8 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
         clearTimeout(timer);
         setPreview(messageId, value);
       };
+      // A card fitted to a time may need two routes.
+      const timeoutMs = PREVIEW_TIMEOUT_MS * (action.fitMinutes !== undefined ? 2 : 1);
       const timer = setTimeout(() => {
         // No route in time: a rough figure beats a card that never opens.
         const t = depsRef.current.getContext()?.timing;
@@ -186,7 +188,7 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
         const live = !settled && previewRef.current === mine;
         settle(rough ?? undefined);
         if (live) controller.abort();
-      }, PREVIEW_TIMEOUT_MS);
+      }, timeoutMs);
       setPreview(messageId, { status: "computing" });
       preview(action, controller.signal).then(
         (value) => settle(value),
@@ -339,6 +341,20 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
           }
         }
       }
+      // Only a time ("I need half an hour"): the walk's own stops, re-timed on the device. No model call.
+      const fitMinutes = durationOnlyFromText(text);
+      if (fitMinutes !== null && ctx.stops.length > 0 && depsRef.current.previewProposal) {
+        const loop = noRetraceFromText(text) ? true : loopFromText(text);
+        const same = keepSameFromText(text);
+        const stops = same && ctx.plan ? ctx.plan.sameStops : ctx.stops;
+        const card: ProposalAction = {
+          kind: "proposal", key: String(nextId.current), adds: [], dropStopIds: [], dropNames: [], headBack: false, label: "", fitMinutes,
+          route: { stopIds: stops.map((s) => s.id), names: stops.map((s) => s.name), loop: loop ?? ctx.plan?.wire.loop === true, same },
+        };
+        startPreview(push("app", "", [card]), card);
+        return;
+      }
+
       const legacy = (modelDown = false) => {
       const route = routeFor(text, ctx);
       if (route) {

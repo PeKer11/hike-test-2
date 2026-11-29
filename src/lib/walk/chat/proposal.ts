@@ -25,6 +25,15 @@ export type ProposalPreview =
       status: "ready" | "estimate";
       minDelta: number;
       distDeltaM: number;
+      /** The new walk from now: its minutes and (when a route was measured) its metres. */
+      totalMin: number;
+      totalDistM?: number;
+      /** The time the walker asked for, when they stated one. */
+      askedMin?: number;
+      /** Nothing came near the asked time: this is the closest there is. */
+      closest?: boolean;
+      /** Places filled in to use the asked time. */
+      filled?: string[];
       /** Wall-clock finish, "17:40". */
       endClock: string;
       /** True when the new total is more than the time the walker allowed. */
@@ -50,8 +59,12 @@ const T = {
     back: "Head back to the start",
     loopVia: (names: string) => `Loop: ${names} · back to the start`,
     sameVia: (names: string) => `Same stops: ${names}`,
+    loopThrough: (names: string) => `Loop through ${names}`,
+    fromNow: (m: string) => `${m} min from now`,
+    asked: (m: number) => `you asked for ${m}`,
+    closest: (m: string, asked: number) => `Closest: ${m} min (you asked for ${asked}), nothing else suitable nearby`,
+    homeOnly: (m: number) => `Just the walk back takes ${m} min.`,
     after: (x: string) => `after ${x}`,
-    min: "min",
     km: "km",
     end: "ends",
     over: "over your time",
@@ -75,8 +88,12 @@ const T = {
     back: "חזרה להתחלה",
     loopVia: (names: string) => `מסלול מעגלי: ${names} · חזרה להתחלה`,
     sameVia: (names: string) => `אותן עצירות: ${names}`,
+    loopThrough: (names: string) => `מסלול מעגלי דרך ${names}`,
+    fromNow: (m: string) => `${m} דק׳ מעכשיו`,
+    asked: (m: number) => `ביקשת ${m}`,
+    closest: (m: string, asked: number) => `הכי קרוב: ${m} דק׳ (ביקשת ${asked}), אין עוד מקום מתאים קרוב`,
+    homeOnly: (m: number) => `רק החזרה לוקחת ${m} דק׳.`,
     after: (x: string) => `אחרי ${x}`,
-    min: "דק׳",
     km: "ק״מ",
     end: "סיום",
     over: "מעבר לזמן",
@@ -102,6 +119,7 @@ const T = {
 export function violationText(violations: Violation[], lang: ChatLang, repairName?: string): string {
   const t = T[lang];
   const parts = violations.map((v) => {
+    if (v.kind === "budget" && v.homeOnly) return t.homeOnly(v.planMin);
     if (v.kind === "budget") return t.budget(v.planMin, v.limitMin) + (repairName ? ` ${t.dropAsk(repairName)}` : "");
     if (v.kind === "loop") return t.loop;
     if (v.kind === "retrace") return t.retrace(v.repeatedKm.toFixed(1));
@@ -121,12 +139,27 @@ export function violationButtons(preview: Extract<ProposalPreview, { status: "vi
   return { drop: preview.repair ? t.dropButton(preview.repair.name) : null, over: waivable ? (retrace ? t.anyway : t.overButton(preview.planMin)) : null };
 }
 
+/** Minutes over the asked time that still count as that time. */
+const FIT_OVER_MIN = 2;
+
+/** How far under the asked time a walk may be and still count as that time. */
+export const fitTolerance = (askedMin: number) => Math.max(5, Math.round(0.2 * askedMin));
+
+/**
+ * Of the walks that could be built for a stated time: the longest that is not over it. All over: the shortest (the
+ * gate then says it is over). `closest`: even the one picked is well short.
+ */
+export function pickFit<T extends { totalMinutes: number }>(candidates: T[], askedMin: number): { plan: T; closest: boolean } | null {
+  if (candidates.length === 0) return null;
+  const within = candidates.filter((c) => c.totalMinutes <= askedMin + FIT_OVER_MIN);
+  const plan = within.length > 0 ? within.reduce((a, b) => (b.totalMinutes > a.totalMinutes ? b : a)) : candidates.reduce((a, b) => (b.totalMinutes < a.totalMinutes ? b : a));
+  return { plan, closest: plan.totalMinutes < askedMin - fitTolerance(askedMin) };
+}
+
 /** What a built change says under "Updated". */
 export function appliedNote(planMinutes: number, nowMs: number, lang: ChatLang): string {
   return T[lang].applied(Math.round(planMinutes), endClock(nowMs, planMinutes));
 }
-
-const signed = (n: number, text: string) => `${n < 0 ? "−" : "+"}${text}`;
 
 /** Line 1: what changes. Line 2: the numbers, or the reason there is no card to approve. */
 export function proposalLines(
@@ -140,14 +173,21 @@ export function proposalLines(
   const adds = real?.placed ? p.adds.filter((a) => real.placed!.includes(a.name)) : p.adds;
   const dropNames = real?.dropNames ?? p.dropNames;
   const routeNames = p.route ? p.route.names.filter((n) => !dropNames.includes(n)).join(" · ") : "";
+  const added = [...adds.map((a) => a.name), ...(real?.filled ?? [])];
+  // A loop that keeps none of the walk's stops is named by what it goes through.
+  const through = p.route?.loop === true && routeNames === "" && added.length > 0;
   const parts = p.headBack
     ? [t.back]
     : p.route
-      ? [p.route.loop ? t.loopVia(routeNames) : t.sameVia(routeNames), ...adds.map((a) => `+ ${a.name}`), ...dropNames.filter((n) => p.route!.names.includes(n)).map((n) => `− ${n}`)]
+      ? [
+          through ? t.loopThrough(added.join(" · ")) : p.route.loop ? t.loopVia(routeNames) : t.sameVia(routeNames),
+          ...(through ? [] : added.map((n) => `+ ${n}`)),
+          ...dropNames.filter((n) => p.route!.names.includes(n)).map((n) => `− ${n}`),
+        ]
       : [
-        ...adds.map((a) => `+ ${a.name}${a.afterName ? ` (${t.after(a.afterName)})` : ""}`),
-        ...dropNames.map((n) => `− ${n}`),
-      ];
+          ...adds.map((a) => `+ ${a.name}${a.afterName ? ` (${t.after(a.afterName)})` : ""}`),
+          ...dropNames.map((n) => `− ${n}`),
+        ];
   const line1 = parts.join(" · ");
   // No preview at all (no way to compute one): the card still works, it just has no numbers.
   if (!preview) return { line1, line2: null, actionable: true };
@@ -157,12 +197,14 @@ export function proposalLines(
   if (preview.status === "present") return { line1: t.present(preview.name), line2: null, actionable: false };
   if (preview.status === "violates") return { line1, line2: violationText(preview.violations, lang, preview.repair?.name), actionable: false };
   const approx = preview.status === "estimate" ? "~" : "";
-  const min = Math.round(Math.abs(preview.minDelta));
-  const km = (Math.abs(preview.distDeltaM) / 1000).toFixed(1);
+  // The new walk's own totals, never differences: a signed number reads as the walk's length, and is not.
+  const total = `${approx}${Math.round(preview.totalMin)}`;
+  const closest = preview.closest === true && preview.askedMin !== undefined;
   const bits = [
-    `${approx}${signed(preview.minDelta, `${min} ${t.min}`)}`,
-    `${approx}${signed(preview.distDeltaM, `${km} ${t.km}`)}`,
+    closest ? t.closest(total, preview.askedMin!) : t.fromNow(total),
+    ...(preview.totalDistM !== undefined ? [`${approx}${(preview.totalDistM / 1000).toFixed(1)} ${t.km}`] : []),
     `${t.end} ${preview.endClock}`,
+    ...(preview.askedMin !== undefined && !closest ? [t.asked(preview.askedMin)] : []),
     ...(preview.overTime ? [t.over] : []),
   ];
   const line2 = [bits.join(" · "), ...(real?.unplaced ?? []).map((n) => t.nofit(n))].join(" · ");
@@ -192,6 +234,8 @@ export function previewFromPlan(a: {
     status: "ready",
     minDelta: Math.round(a.planMinutes - a.baselineMin),
     distDeltaM: Math.round(a.planDistM - a.baselineDistM),
+    totalMin: Math.round(a.planMinutes),
+    totalDistM: Math.round(a.planDistM),
     endClock: endClock(a.nowMs, a.planMinutes),
     overTime: a.allowedRemainingMin !== null && a.planMinutes > a.allowedRemainingMin,
   };
@@ -222,6 +266,7 @@ export function estimatePreview(a: {
     status: "estimate",
     minDelta,
     distDeltaM,
+    totalMin: Math.round(total),
     endClock: endClock(a.nowMs, total),
     overTime: a.allowedRemainingMin !== null && total > a.allowedRemainingMin,
   };

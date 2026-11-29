@@ -184,7 +184,7 @@ describe("WalkChatBox proposal card", () => {
     headBack: false,
     label: "",
   };
-  const ready = { status: "ready" as const, minDelta: 12, distDeltaM: 800, endClock: "17:40" };
+  const ready = { status: "ready" as const, minDelta: 12, distDeltaM: 800, totalMin: 40, totalDistM: 3100, endClock: "17:40" };
   const card = (extra: Partial<Msg> = {}): Msg => msg(2, "app", "", { actions: [proposal], preview: ready, ...extra });
   const open = (messages: Msg[], chat: Partial<WalkChat> = {}) => {
     const c = chatWith({ messages, ...chat });
@@ -196,7 +196,7 @@ describe("WalkChatBox proposal card", () => {
   it("shows two lines and only Approve / No, and wires them", () => {
     const c = open([card()]);
     expect(screen.getByText("+ Erez Lookout (after the museum) · − Old Khan")).toBeTruthy();
-    expect(screen.getByText("+12 min · +0.8 km · ends 17:40")).toBeTruthy();
+    expect([...document.querySelectorAll("p")].map((el) => el.textContent)).toContain("40 min from now · 3.1 km · ends 17:40");
     const names = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
     expect(names).toContain("Approve");
     expect(names).toContain("No");
@@ -233,5 +233,26 @@ describe("WalkChatBox proposal card", () => {
       expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
       expect(screen.queryByText(/Erez Lookout/)).toBeNull();
     }
+  });
+});
+
+describe("a card that grows when its numbers arrive", () => {
+  const action = { kind: "proposal" as const, key: "1", adds: [], dropStopIds: [], dropNames: [], headBack: false, label: "", route: { stopIds: ["a"], names: ["A"], loop: true, same: false } };
+  const message = (preview: object) => ({ id: 1, role: "app" as const, text: "", actions: [action], used: false, preview }) as unknown as WalkChat["messages"][number];
+
+  it("is scrolled to the bottom again, so Approve and No are in view", () => {
+    let height = 100;
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(() => height);
+    const view = render(<WalkChatBox chat={chatWith({ messages: [message({ status: "computing" })] })} lang="he" />);
+    fireEvent.click(screen.getByRole("button", { name: "שאלו" }));
+    const list = view.container.querySelector("ul") as HTMLUListElement;
+    expect(list.scrollTop).toBe(100);
+    height = 180;
+    view.rerender(<WalkChatBox chat={chatWith({ messages: [message({ status: "ready", minDelta: 0, distDeltaM: 0, totalMin: 28, totalDistM: 1900, endClock: "12:36", askedMin: 30 })] })} lang="he" />);
+    expect(list.scrollTop).toBe(180);
+    const line = [...view.container.querySelectorAll("p")].find((el) => el.textContent?.includes("מעכשיו"))!;
+    expect(line.getAttribute("dir")).toBe("rtl");
+    expect([...line.querySelectorAll("bdi")].map((el) => el.textContent)).toEqual(["28", "1.9", "12:36", "30"]);
+    vi.restoreAllMocks();
   });
 });

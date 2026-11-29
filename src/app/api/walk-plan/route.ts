@@ -373,8 +373,12 @@ function estimateMinutes(
   origin: Coordinates,
   attractions: Attraction[],
   walkingPaceMinPerKm: number,
+  /** On a loop: where it ends. The walk back there is part of the time. */
+  home?: Coordinates,
 ): number {
-  return attractions.reduce(
+  const last = attractions[attractions.length - 1];
+  const homeMinutes = home && last ? (haversineDistance(last.coordinates, home) / 1000) * walkingPaceMinPerKm : 0;
+  return homeMinutes + attractions.reduce(
     (sum, a) =>
       sum +
       (haversineDistance(origin, a.coordinates) / 1000) * walkingPaceMinPerKm +
@@ -549,6 +553,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           origin,
           explicitAttractions,
           walkingPaceMinPerKm,
+          returnToStart ? (returnTo ?? origin) : undefined,
         );
 
         // The named places barely dent the budget — fill the rest the same way an

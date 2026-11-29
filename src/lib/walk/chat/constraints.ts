@@ -41,6 +41,10 @@ const BUDGET_CUE = new RegExp(
   "u",
 );
 
+/** "I need / want / make it", which make a duration a limit only when the duration comes right after. */
+const WANT_CUE = /(?<![\p{L}])(?:צריך|צריכה|צריכים|רוצה|רוצים|בא לי|באלי|need|want|make it)(?: (?:a|an|just|רק))?$/u;
+const TIME_QUESTION = /(?<![\p{L}])(?:[בלהושמכ]?(?:איזו|איזה)|ו?מתי|what time|when)(?![\p{L}])/u;
+
 /** A stated time limit in minutes ("יש לי חצי שעה", "20 דק׳", "half an hour"), or null. */
 export function budgetFromText(text: string): number | null {
   const t = clean(text);
@@ -50,8 +54,10 @@ export function budgetFromText(text: string): number | null {
     const value = minutes(m);
     if (!Number.isFinite(value) || value <= 0 || value > 600) return null;
     // The duration alone ("חצי שעה") or with a limit word; "באיזו שעה נסגר" is a question about a time, not a limit.
-    const rest = t.replace(m[0], " ").replace(/[^\p{L}\d]+/gu, "");
-    return BUDGET_CUE.test(t) || rest.length === 0 ? Math.round(value) : null;
+    // A loop or "the same places" said with it are about the route, not another meaning of the duration.
+    const rest = [...LOOP_ON, ...KEEP_SAME].reduce((left, w) => left.replace(new RegExp(w, "gu"), " "), t.replace(m[0], " ")).replace(/[^\p{L}\d]+/gu, "");
+    const wanted = !TIME_QUESTION.test(t) && WANT_CUE.test(t.slice(0, m.index).trim());
+    return BUDGET_CUE.test(t) || wanted || rest.length === 0 ? Math.round(value) : null;
   }
   return null;
 }
@@ -96,6 +102,35 @@ const KEEP_SAME = [
 export function keepSameFromText(text: string): boolean {
   const t = clean(text);
   return KEEP_SAME.some((w) => new RegExp(w, "u").test(t));
+}
+
+/** Words that add nothing to a message about time: who, "now", "the walk should be". */
+const TIME_FILLER = new Set(
+  [
+    "אני אנחנו לי לנו עכשיו רק אבל גם את אז כבר היום זה יש עוד עד תוך בתוך במשך בערך מקסימום בסך הכל סהכ נשאר נשארה נשארו לא יותר מ",
+    "צריך צריכה צריכים רוצה רוצים בא באלי בבקשה אפשר תעשה תעשו תבנה שיהיה שתהיה יהיה תהיה של ללכת",
+    "מסלול המסלול שהמסלול טיול הטיול שהטיול הליכה ההליכה שההליכה",
+    "i we m im ve s it a an the to just now please make need want have got only for about within max no more than left",
+    "route walk trip be should can you my and in of as before",
+  ]
+    .join(" ")
+    .split(" "),
+);
+
+/**
+ * The minutes, when the time is all the message says (a loop or "the same places" may come with it): such a message
+ * needs no model, the walk's own stops are re-timed. Anything else in it ("add a kiosk", "no gardens") gives null.
+ */
+export function durationOnlyFromText(text: string): number | null {
+  const minutes = budgetFromText(text);
+  if (minutes === null || excludedCategoriesFromText(text).length > 0) return null;
+  let t = clean(text);
+  const duration = DURATIONS.map(([re]) => re.exec(t)).find((m) => m !== null);
+  if (duration) t = t.replace(duration[0], " ");
+  const routeWords = [...LOOP_ON, ...KEEP_SAME, ...(noRetraceFromText(text) ? [...RETRACE, RETRACE_NO.source] : [])];
+  for (const w of routeWords) t = t.replace(new RegExp(w, "gu"), " ");
+  const rest = t.split(/[^\p{L}\d]+/u).filter((w) => w && !TIME_FILLER.has(w) && !TIME_FILLER.has(w.replace(/^ו/u, "")) && w !== "ו");
+  return rest.length === 0 ? minutes : null;
 }
 
 const LEXICON: Record<string, AttractionCategory> = {
