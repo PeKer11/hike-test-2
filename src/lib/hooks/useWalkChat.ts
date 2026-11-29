@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { Coordinates } from "@/lib/types";
+import type { AttractionCategory, Coordinates } from "@/lib/types";
 import { isAffirm, isDecline } from "@/lib/walk/chat/affirm";
+import { keepSameFromText, loopFromText } from "@/lib/walk/chat/constraints";
 import { estimatePreview, type ProposalPreview } from "@/lib/walk/chat/proposal";
 import { CHAT_COPY, noMatchText } from "@/lib/walk/chat/chat-copy";
 import { requestedAddCount } from "@/lib/walk/chat/count";
@@ -16,6 +17,7 @@ import {
   type ChatAction,
   type ChatContext,
   type ChatLang,
+  type ProposalRoute,
 } from "@/lib/walk/chat/reply";
 
 export const MAX_CHAT_LLM_PER_WALK = 15;
@@ -55,6 +57,28 @@ function cardFor(actions: ChatAction[], stops: ChatContext["stops"], key: string
   if (only?.kind === "head-back") return { kind: "proposal", key, adds: [], dropStopIds: [], dropNames: [], headBack: true, label: "" };
   return null;
 }
+
+/**
+ * A loop or "the same places as before", in the walker's words (read on the device, so a model that misreads them
+ * cannot lose them) or in the model's card: the card re-walks the walk's own stops, never new ones.
+ */
+function routeFor(text: string, ctx: ChatContext, model?: { loop?: boolean; sameStops?: boolean }): ProposalRoute | null {
+  const said = loopFromText(text);
+  const loop = said === true || model?.loop === true;
+  const same = keepSameFromText(text) || model?.sameStops === true;
+  if (!loop && !same) return null;
+  const stops = same && ctx.plan ? ctx.plan.sameStops : ctx.stops;
+  return { stopIds: stops.map((s) => s.id), names: stops.map((s) => s.name), loop: said !== false && (loop || ctx.plan?.wire.loop === true), same };
+}
+
+/** The card for a route change; with no stops left and nothing to add, a loop is the way back to the start. */
+function routeCard(key: string, route: ProposalRoute, adds: ProposalAction["adds"], drops: ChatContext["stops"]): ProposalAction {
+  const left = route.stopIds.filter((id) => !drops.some((d) => d.id === id));
+  if (left.length === 0 && adds.length === 0) return { kind: "proposal", key, adds: [], dropStopIds: [], dropNames: [], headBack: true, label: "" };
+  return { kind: "proposal", key, adds, dropStopIds: drops.map((d) => d.id), dropNames: drops.map((d) => d.name), headBack: false, label: "", route };
+}
+
+const EXCLUDED_ACK = { he: "הבנתי, בלי מקומות כאלה.", en: "Got it, none of those." } as const;
 
 export interface WalkChatDeps {
   lang: ChatLang;
@@ -298,6 +322,13 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
         }
       }
       const legacy = (modelDown = false) => {
+      const route = routeFor(text, ctx);
+      if (route) {
+        const card = routeCard(String(nextId.current), route, [], []);
+        const id = push("app", "", [card]);
+        if (!card.headBack) startPreview(id, card);
+        return;
+      }
       const parsed = parseIntent(text, ctx.stops);
       if (parsed.intent !== "unknown") {
         const reply = resolveChat(parsed, ctx, lang);
@@ -413,7 +444,7 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
           const res = await (doFetch ?? fetch)("/api/walk-assistant", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ history, position: ctx.position, stops: ctx.stops.map((s) => s.name), timing: ctx.timing, ...(pendingCard ? { pending: pendingCard } : {}), ...(radiusM ? { radiusM } : {}), ...(maxAdds ? { maxAdds } : {}), ...(explore ? { explore: true } : {}) }),
+            body: JSON.stringify({ history, position: ctx.position, stops: ctx.stops.map((s) => s.name), timing: ctx.timing, ...(ctx.plan ? { plan: ctx.plan.wire } : {}), ...(pendingCard ? { pending: pendingCard } : {}), ...(radiusM ? { radiusM } : {}), ...(maxAdds ? { maxAdds } : {}), ...(explore ? { explore: true } : {}) }),
             signal: controller.signal,
           });
           if (stale()) return;
@@ -424,7 +455,7 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
           }
           const data = (await res.json().catch(() => ({}))) as {
             reply?: string;
-            proposal?: { adds?: Array<{ name: string; coordinates: Coordinates; distM?: number }>; skipStopIndexes?: number[]; headBack?: boolean };
+            proposal?: { adds?: Array<{ name: string; coordinates: Coordinates; distM?: number; category?: AttractionCategory }>; skipStopIndexes?: number[]; headBack?: boolean; loop?: boolean; sameStops?: boolean };
             noMatch?: "none_near" | "outside_radius" | "search_limit";
             code?: string;
           };
@@ -437,24 +468,38 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
             modelDown = data.code === "llm_unavailable";
             return;
           }
-          if (data.noMatch) {
+          const fresh = getContext() ?? ctx;
+          const p = data.proposal;
+          const route = routeFor(text, fresh, p);
+          if (data.noMatch && !route) {
             replace(thinkingId, noMatchText(lang, data.noMatch, radiusM ?? undefined));
             return;
           }
-          const fresh = getContext() ?? ctx;
-          const p = data.proposal;
-          if (p) {
-            const adds = (p.adds ?? []).filter((a) => a.name && a.coordinates);
+          // A kind of place the walker said no to never reaches a card, whatever the model proposed.
+          const excluded = new Set(fresh.plan?.wire.excludedCategories ?? []);
+          const offered = (p?.adds ?? []).filter((a) => a.name && a.coordinates);
+          if (p || route) {
+            const adds = offered.filter((a) => !a.category || !excluded.has(a.category));
             // The index points into the stops sent with the message; a stop reached meanwhile must not shift it.
-            const drops = (p.skipStopIndexes ?? []).flatMap((i) => {
+            const drops = (p?.skipStopIndexes ?? []).flatMap((i) => {
               const sent = ctx.stops[i];
               const st = sent && fresh.stops.find((x) => x.id === sent.id);
               return st ? [st] : [];
             });
-            if (p.headBack || adds.length + drops.length > 0) {
+            if (route && !p?.headBack) {
+              const card = routeCard(String(thinkingId), route, adds, drops);
+              replace(thinkingId, "", [card]);
+              if (!card.headBack) startPreview(thinkingId, card);
+              return;
+            }
+            if (p && (p.headBack || adds.length + drops.length > 0)) {
               const action: ProposalAction = { kind: "proposal", key: String(thinkingId), adds, dropStopIds: drops.map((d) => d.id), dropNames: drops.map((d) => d.name), headBack: p.headBack === true, label: "" };
               replace(thinkingId, "", [action]);
               if (!action.headBack) startPreview(thinkingId, action);
+              return;
+            }
+            if (offered.length > adds.length) {
+              replace(thinkingId, EXCLUDED_ACK[lang]);
               return;
             }
           }

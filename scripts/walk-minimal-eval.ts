@@ -7,7 +7,8 @@
  * `--mock` swaps the model for a scripted one that is deliberately greedy (it proposes one place too many first), so
  * the run proves the guards (maxAdds, keyword path, prompt rules), not the model. A spec runs the real model through
  * `runWalkTurn` with a mocked `find_places` (5 places). Rows 18-20 are Sol turns: with `--mock` only their prompt
- * rules are checked; a live Sol turn needs the app. Pass bar: 19/20.
+ * rules are checked; a live Sol turn needs the app. Rows 21-22 (loop, the same places): the mock first misreads the
+ * message as cut, so they prove the re-ask and the loop / same_places card. Pass bar: all but one.
  */
 import Module from "node:module";
 
@@ -49,7 +50,8 @@ type Row =
   | { n: number; text: string; kind: "card"; adds: number; skip?: number[]; orNothing?: boolean; timing?: typeof AHEAD }
   | { n: number; text: string; kind: "answer"; timing?: typeof AHEAD; names?: boolean }
   | { n: number; text: string; kind: "keyword"; check: () => boolean }
-  | { n: number; text: string; kind: "sol"; rule: RegExp };
+  | { n: number; text: string; kind: "sol"; rule: RegExp }
+  | { n: number; text: string; kind: "loop"; same: boolean };
 
 const ROWS: Row[] = [
   { n: 1, text: "תוסיף אטרקציה", kind: "card", adds: 1 },
@@ -75,16 +77,23 @@ const ROWS: Row[] = [
   { n: 18, text: "Sol: מסלול של שעה מכאן", kind: "sol", rule: /no exploration stop: at most 3 stops/ },
   { n: 19, text: "Sol: מסלול לחוף", kind: "sol", rule: /route to a place has no stops in between/ },
   { n: 20, text: "Sol: מסלול עם שתי אטרקציות, קפה ואז פארק", kind: "sol", rule: /deliver exactly that many stops/ },
+  { n: 21, text: "אפשר שהמסלול יהיה מעגלי אני", kind: "loop", same: false },
+  { n: 22, text: "אני רוצה את אותם מקומות כמו קודם רק מעגלי", kind: "loop", same: true },
 ];
+const PLAN = { baseline: STOPS, loop: true, excludedCategories: [], excludedPlaces: [], log: ["loop"] };
 
 const tc = (id: string, name: string, args: object) => ({ id, type: "function" as const, function: { name, arguments: JSON.stringify(args) } });
 
 /** A scripted model that is greedy on purpose: one place too many first, then what the error asks for. */
-function greedyModel(row: Row & { kind: "card" | "answer" }): typeof callOpenAiTools {
+function greedyModel(row: Row & { kind: "card" | "answer" | "loop" }): typeof callOpenAiTools {
   let step = 0;
   return (async (req: { messages: Array<{ role: string; content: string | null }> }) => {
     step += 1;
     const base = { inTok: 1, outTok: 1 };
+    if (row.kind === "loop") {
+      if (step === 1) return { ...base, content: "נראה שההודעה נקטעה, מה רצית לכתוב?", toolCalls: [] };
+      return { ...base, content: null, toolCalls: [tc("p", "propose_plan", { add: [], skip: [], loop: true, ...(row.same ? { same_places: true } : {}) })] };
+    }
     if (row.kind === "answer") {
       if (row.names && step === 1) return { ...base, content: null, toolCalls: [tc("f", "find_places", { query: "interesting" })] };
       return { ...base, content: row.names ? `יש ${PLACES[0].name} ו${PLACES[1].name} לא רחוק.` : "אני לא בטוח, אבל זה נראה כמו מבנה ישן.", toolCalls: [] };
@@ -98,7 +107,7 @@ function greedyModel(row: Row & { kind: "card" | "answer" }): typeof callOpenAiT
   }) as never;
 }
 
-async function runRow(row: Row, call: ((r: Row & { kind: "card" | "answer" }) => typeof callOpenAiTools) | null, choice: { provider: LlmProviderName; model: string }): Promise<string | null> {
+async function runRow(row: Row, call: ((r: Row & { kind: "card" | "answer" | "loop" }) => typeof callOpenAiTools) | null, choice: { provider: LlmProviderName; model: string }): Promise<string | null> {
   if (row.kind === "keyword") return row.check() ? null : "keyword path gave the wrong intent";
   if (row.kind === "sol") return ASSISTANT_SYSTEM.match(row.rule) ? null : `Sol prompt lacks ${row.rule}`;
   const text = row.text;
@@ -107,16 +116,22 @@ async function runRow(row: Row, call: ((r: Row & { kind: "card" | "answer" }) =>
       history: [{ role: "user", content: text }],
       position: POSITION,
       stops: STOPS,
-      timing: row.timing,
+      timing: row.kind === "loop" ? undefined : row.timing,
       choice,
       maxAdds: requestedAddCount(text) ?? undefined,
       explore: isExploreRequest(text) || undefined,
       radiusM: radiusFromText(text) ?? undefined,
+      ...(row.kind === "loop" ? { plan: PLAN } : {}),
     },
     call ? call(row) : toolCallFor(choice.provider),
     places,
   );
   if (turn.reply.includes("?")) return `the reply asks a question: ${turn.reply}`;
+  if (row.kind === "loop") {
+    if (!turn.proposal?.loop) return "no loop card";
+    if (turn.proposal.adds.length + turn.proposal.skipStopIndexes.length > 0 || turn.proposal.headBack) return "the loop card changed the stops";
+    return row.same === (turn.proposal.sameStops === true) ? null : "same places flag wrong";
+  }
   if (row.kind === "answer") {
     if (turn.proposal) return "a card on a plain question";
     if (!turn.reply.trim()) return "no answer text";
@@ -148,8 +163,8 @@ async function main() {
     if (!why) pass += 1;
     console.log(`${String(row.n).padStart(2)} ${why ? "FAIL" : "ok  "} ${row.text}${why ? `  <- ${why}` : ""}`);
   }
-  console.log(`\n${pass}/${ROWS.length} (bar 19/20)`);
-  process.exit(pass >= 19 ? 0 : 1);
+  console.log(`\n${pass}/${ROWS.length} (bar ${ROWS.length - 1}/${ROWS.length})`);
+  process.exit(pass >= ROWS.length - 1 ? 0 : 1);
 }
 
 main().catch((e) => {

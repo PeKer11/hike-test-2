@@ -127,6 +127,8 @@ export const WALK_TOOL_ARGS = {
       add: z.array(z.string().min(1).max(20)).max(10),
       skip: z.array(z.number().int().min(1).max(50)).max(12),
       head_back: z.boolean().optional(),
+      loop: z.boolean().optional(),
+      same_places: z.boolean().optional(),
     })
     .strict(),
   nothing_found: z.object({ reason: z.enum(["none_near", "outside_radius", "search_limit"]) }).strict(),

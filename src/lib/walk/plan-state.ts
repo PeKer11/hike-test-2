@@ -213,3 +213,45 @@ export function remainingBudgetMin(s: PlanState, now: number): number | undefine
   const b = s.hard.budget;
   return b ? Math.max(0, b.minutes - (now - b.fromMs) / 60_000) : undefined;
 }
+
+/** What the walk chat sends the server about the plan: names and words only (the server clamps it again). */
+export interface PlanWire {
+  baseline: string[];
+  loop: boolean;
+  budgetLeftMin?: number;
+  excludedCategories: AttractionCategory[];
+  excludedPlaces: string[];
+  log: string[];
+}
+
+/** The stops "the same places as before" brings back: the baseline minus visited and removed stops. */
+export function sameStops(s: PlanState, visitedIds: Iterable<string> = []): PlanStop[] {
+  const gone = new Set([...visitedIds, ...s.removedIds]);
+  return s.baseline.filter((x) => !gone.has(x.id));
+}
+
+const opWords = (o: PlanOp): string => {
+  switch (o.op) {
+    case "add": return `add ${o.place.name}`;
+    case "remove": return `remove stop ${o.stopNo}`;
+    case "replace": return `replace stop ${o.stopNo}`;
+    case "exclude_category": return `no ${o.category}`;
+    case "exclude_place": return `not ${o.place?.name ?? `stop ${o.stopNo}`}`;
+    case "set_budget": return `time limit ${o.minutes} min`;
+    case "set_loop": return o.on ? "loop" : "not a loop";
+    case "relax": return `relax ${o.what}`;
+    default: return o.op.replace(/_/g, " ");
+  }
+};
+
+export function planWire(s: PlanState, now: number): PlanWire {
+  const left = remainingBudgetMin(s, now);
+  return {
+    baseline: s.baseline.map((x) => x.name),
+    loop: s.hard.loop === true,
+    ...(left !== undefined ? { budgetLeftMin: Math.round(left) } : {}),
+    excludedCategories: s.hard.excludedCategories,
+    excludedPlaces: s.hard.excludedPlaces.map((x) => x.name),
+    log: s.log.slice(-5).map((l) => `${opWords(l.op)}${l.outcome === "rejected" ? " (refused)" : ""}`),
+  };
+}

@@ -2,6 +2,7 @@ import type { Coordinates } from "@/lib/types";
 import { haversineDistance } from "@/lib/utils/geo";
 import type { AmenityItem } from "@/lib/walk/companion/amenity-detour";
 import type { AmenityKind } from "@/lib/walk/companion/companion-types";
+import type { PlanWire } from "@/lib/walk/plan-state";
 
 import type { ProposalPlace } from "./proposal";
 import type { ChatStop, ParsedIntent } from "./intent";
@@ -16,13 +17,22 @@ export type ChatAction =
   | { kind: "add-place"; name: string; coordinates: Coordinates; label: string }
   | { kind: "apply-changes"; adds: Array<{ name: string; coordinates: Coordinates }>; dropStopIds: string[]; label: string }
   /** One card for the whole change: the walker approves or declines it as a unit. `label` is unused by the card. */
-  | { kind: "proposal"; /** Ties the card to the planner's preview of it. */ key: string; adds: ProposalPlace[]; dropStopIds: string[]; dropNames: string[]; headBack: boolean; label: string; /** The walker chose to go over their stated time (the card's "Approve 69 min"). */ relaxBudget?: boolean }
+  | { kind: "proposal"; /** Ties the card to the planner's preview of it. */ key: string; adds: ProposalPlace[]; dropStopIds: string[]; dropNames: string[]; headBack: boolean; label: string; /** The walker chose to go over their stated time (the card's "Approve 69 min"). */ relaxBudget?: boolean; /** The walk becomes exactly these stops (plus `adds`, minus drops): a loop, or the same places as before. */ route?: ProposalRoute }
   | { kind: "set-pace"; minPerKm: number; label: string }
   | { kind: "head-back"; label: string }
   /** "Back to my route": get onto the planned line again (the walk sheet's own Back to my route). */
   | { kind: "rejoin"; label: string }
   /** Hand the walker's own words to the planner chat (Details + chat, text prefilled; the walker taps Send). */
   | { kind: "ask-planner"; text: string; label: string };
+
+/** A card that re-walks a set of the walk's own stops: `loop` ends it back at the start. */
+export interface ProposalRoute {
+  stopIds: string[];
+  names: string[];
+  loop: boolean;
+  /** The stops the walk began with, brought back. */
+  same: boolean;
+}
 
 export interface ChatReply {
   text: string;
@@ -36,6 +46,8 @@ export interface ChatContext {
   amenities: AmenityItem[];
   /** Where the walker is now. Stays on the device. */
   position: Coordinates;
+  /** The walk's plan state: the stops "the same places" brings back, and what the walk chat sends the model. */
+  plan?: { sameStops: ChatStop[]; wire: PlanWire };
   /** Time picture of the walk, sent to the model so it can talk about shortening. */
   timing?: {
     elapsedMin: number;

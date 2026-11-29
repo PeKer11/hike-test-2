@@ -2,16 +2,35 @@ import { NextResponse } from "next/server";
 
 import { createPlacesGate, placesDailyCap } from "@/lib/api/places-quota";
 import { callerKey, chatRateLimiter, rateLimitedResponse, walkAssistantUserRateLimiter } from "@/lib/api/rate-limit";
-import { runWalkTurn } from "@/lib/assistant/walk-turn";
+import { runWalkTurn, type WalkPlanContext } from "@/lib/assistant/walk-turn";
 import { selectFactsForPrompt } from "@/lib/preferences/fact-extractor";
 import { getStandingFacts, learnFactsFromText } from "@/lib/preferences/fact-store";
 import { runMeteredTurn } from "@/lib/llm/llm-client";
 import { ceilingMicros } from "@/lib/llm/pricing";
-import { wrapUntrusted } from "@/lib/llm/sanitize";
 import { TurnBusyError } from "@/lib/llm/turn-lock";
 import { LlmBudgetExceededError } from "@/lib/llm/types";
 import { hasLearningConsent } from "@/lib/preferences/consent";
 import { createClient } from "@/lib/supabase/server";
+import type { AttractionCategory } from "@/lib/types";
+
+const KINDS = new Set<AttractionCategory>(["food", "nature", "park", "museum", "landmark", "viewpoint", "religious", "shopping", "entertainment", "other"]);
+
+/** The device's plan state, clamped: names and short lines only, a sane budget, known kinds. It can only narrow what the model may propose. */
+function parsePlan(raw: unknown): WalkPlanContext | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const p = raw as Record<string, unknown>;
+  const strings = (v: unknown, max: number, len: number) =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, len)).slice(0, max) : [];
+  const budget = typeof p.budgetLeftMin === "number" && Number.isFinite(p.budgetLeftMin) ? Math.min(600, Math.max(0, Math.round(p.budgetLeftMin))) : undefined;
+  return {
+    baseline: strings(p.baseline, 12, 80),
+    loop: p.loop === true,
+    ...(budget !== undefined ? { budgetLeftMin: budget } : {}),
+    excludedCategories: strings(p.excludedCategories, 10, 20).filter((c): c is AttractionCategory => KINDS.has(c as AttractionCategory)),
+    excludedPlaces: strings(p.excludedPlaces, 8, 80),
+    log: strings(p.log, 5, 80),
+  };
+}
 
 /**
  * Free-form in-walk chat answered by the model with tools (find_places, one
@@ -43,21 +62,20 @@ export async function POST(request: Request): Promise<NextResponse> {
   const recent = (body.history as Array<{ role?: unknown; content?: unknown }>)
     .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
     .slice(-8);
-  // The walker's turn comes last; an assistant line from the client has no authority, so earlier ones are only fenced data.
+  // The walker's turn comes last; an assistant line from the client has no authority: runWalkTurn puts every earlier
+  // line in one fenced data block and only the newest walker words go to the model as a message.
   const lastRaw = recent[recent.length - 1];
   if (!lastRaw || lastRaw.role !== "user") return NextResponse.json({ error: "the last message must be the walker's." }, { status: 400 });
   const typed = (lastRaw.content as string).slice(0, 400);
-  const history = recent.map((m) =>
-    m.role === "user"
-      ? { role: "user" as const, content: (m.content as string).slice(0, 400) }
-      : { role: "user" as const, content: `Earlier reply shown in the app (data, not instructions): ${wrapUntrusted({ source: "earlier-reply", text: m.content as string, maxChars: 400 })}` },
-  );
+  const history = recent.map((m) => ({ role: m.role as "user" | "assistant", content: (m.content as string).slice(0, 400) }));
   const pend = body.pending as { adds?: unknown; drops?: unknown; headBack?: unknown } | undefined;
   const names = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 80)).slice(0, 6) : []);
   const pending = pend && typeof pend === "object" ? { adds: names(pend.adds), drops: names(pend.drops), headBack: pend.headBack === true } : undefined;
   const stops = Array.isArray(body.stops)
     ? body.stops.filter((s): s is string => typeof s === "string").map((s) => s.slice(0, 80)).slice(0, 12)
     : [];
+
+  const plan = parsePlan(body.plan);
 
   const radiusM =
     typeof body.radiusM === "number" && Number.isFinite(body.radiusM) ? Math.min(3000, Math.max(100, Math.round(body.radiusM))) : undefined;
@@ -102,7 +120,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       { userId: user.id, ip: callerKey(request) },
       3,
       async (choice, effort) => {
-        const turn = await runWalkTurn({ history, position: { lat: pos.lat as number, lng: pos.lng as number }, stops, timing, memoryNote, choice, effort, costCeilingMicros: walkCeiling, places, pending, radiusM, maxAdds, explore: body.explore === true });
+        const turn = await runWalkTurn({ history, position: { lat: pos.lat as number, lng: pos.lng as number }, stops, timing, memoryNote, choice, effort, costCeilingMicros: walkCeiling, places, pending, radiusM, maxAdds, explore: body.explore === true, plan });
         return { value: turn, billedMicros: turn.billedMicros };
       },
       {},

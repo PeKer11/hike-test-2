@@ -3,8 +3,9 @@
  * The real WalkPlannerApp walks a real SimulatedWalkTracker; `fetch` is the only fake. /api/walk-plan echoes the
  * stops it is asked to keep, and says the walk closes the loop when it is asked to end at the start.
  *
- * Step 1 is the walk itself (two stops, A and B). Steps 2-4 need the typed-diff walk turn (P4) and category-aware discovery (P5): they are skipped until then.
- * Step 5 (a stated budget is a hard limit) is enforced on the device since P3.
+ * Step 1 is the walk itself (two stops, A and B). Steps 2-4 (loop, the same places, no garden) are on since P4: the
+ * device reads the walker's words, so a model that misreads them cannot lose them. Step 5 (a stated budget is a hard
+ * limit) is enforced on the device since P3.
  */
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -149,8 +150,8 @@ afterEach(() => {
 });
 
 describe("Ariel's sequence (Binyamina, 2026-11-29)", () => {
-  // P4: the walk turn emits set_loop; approving rebuilds the same two stops as a loop through the real start.
-  it.skip("2. 'make it circular' (with a stray last word) keeps A and B and closes the loop", async () => {
+  // P4: the loop is read on the device; approving rebuilds the same two stops as a loop through the real start.
+  it("2. 'make it circular' (with a stray last word) keeps A and B and closes the loop", async () => {
     await startSimulatedWalk();
     await advance(5_000);
     assistantAnswer = { reply: "נראה שההודעה נקטעה" }; // the model misreading the stray word must not matter
@@ -165,7 +166,7 @@ describe("Ariel's sequence (Binyamina, 2026-11-29)", () => {
   });
 
   // P4: keep_same_places restores the walk's own stops; no discovery call.
-  it.skip("3. 'the same places as before, just circular' rebuilds A and B, with no discovery", async () => {
+  it("3. 'the same places as before, just circular' rebuilds A and B, with no discovery", async () => {
     await startSimulatedWalk();
     await advance(5_000);
     await say("אני רוצה את אותם מקומות כמו קודם, רק מעגלי");
@@ -177,7 +178,7 @@ describe("Ariel's sequence (Binyamina, 2026-11-29)", () => {
   });
 
   // P4 + P5: the proposed place carries its category, and a park is refused once gardens are excluded.
-  it.skip("4. 'I don't want a garden' never offers an approvable garden", async () => {
+  it("4. 'I don't want a garden' never offers an approvable garden", async () => {
     await startSimulatedWalk();
     await advance(5_000);
     assistantAnswer = { reply: "", proposal: { adds: [{ name: "גן סמטת החרוב", coordinates: { lat: 32.1, lng: 34.7805 }, distM: 300, category: "park" }], skipStopIndexes: [], headBack: false } };

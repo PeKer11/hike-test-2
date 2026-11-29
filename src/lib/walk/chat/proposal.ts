@@ -1,4 +1,4 @@
-import type { Coordinates } from "@/lib/types";
+import type { AttractionCategory, Coordinates } from "@/lib/types";
 import { haversineDistance } from "@/lib/utils/geo";
 import type { Violation } from "@/lib/walk/plan-validator";
 import { detourMinutes } from "@/lib/walk/walk-stats";
@@ -12,6 +12,7 @@ export interface ProposalPlace {
   afterName?: string;
   /** Straight-line distance from the walker, metres. */
   distM?: number;
+  category?: AttractionCategory;
 }
 
 /**
@@ -47,6 +48,8 @@ export type ProposalPreview =
 const T = {
   en: {
     back: "Head back to the start",
+    loopVia: (names: string) => `Loop: ${names} · back to the start`,
+    sameVia: (names: string) => `Same stops: ${names}`,
     after: (x: string) => `after ${x}`,
     min: "min",
     km: "km",
@@ -67,6 +70,8 @@ const T = {
   },
   he: {
     back: "חזרה להתחלה",
+    loopVia: (names: string) => `מסלול מעגלי: ${names} · חזרה להתחלה`,
+    sameVia: (names: string) => `אותן עצירות: ${names}`,
     after: (x: string) => `אחרי ${x}`,
     min: "דק׳",
     km: "ק״מ",
@@ -111,7 +116,7 @@ const signed = (n: number, text: string) => `${n < 0 ? "−" : "+"}${text}`;
 
 /** Line 1: what changes. Line 2: the numbers, or the reason there is no card to approve. */
 export function proposalLines(
-  p: { adds: ProposalPlace[]; dropNames: string[]; headBack: boolean },
+  p: { adds: ProposalPlace[]; dropNames: string[]; headBack: boolean; route?: { names: string[]; loop: boolean } },
   preview: ProposalPreview | undefined,
   lang: ChatLang,
 ): { line1: string; line2: string | null; actionable: boolean } {
@@ -120,9 +125,12 @@ export function proposalLines(
   const real = preview && (preview.status === "ready" || preview.status === "estimate") ? preview : null;
   const adds = real?.placed ? p.adds.filter((a) => real.placed!.includes(a.name)) : p.adds;
   const dropNames = real?.dropNames ?? p.dropNames;
+  const routeNames = p.route ? p.route.names.filter((n) => !dropNames.includes(n)).join(" · ") : "";
   const parts = p.headBack
     ? [t.back]
-    : [
+    : p.route
+      ? [p.route.loop ? t.loopVia(routeNames) : t.sameVia(routeNames), ...adds.map((a) => `+ ${a.name}`), ...dropNames.filter((n) => p.route!.names.includes(n)).map((n) => `− ${n}`)]
+      : [
         ...adds.map((a) => `+ ${a.name}${a.afterName ? ` (${t.after(a.afterName)})` : ""}`),
         ...dropNames.map((n) => `− ${n}`),
       ];
