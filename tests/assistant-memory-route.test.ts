@@ -67,3 +67,18 @@ describe("POST /api/assistant: words that preset the route's shape (review M2)",
     expect(input.memoryNote).not.toContain("this turn: loop");
   });
 });
+
+describe("POST /api/assistant mid-walk (review M3)", () => {
+  const start = { lat: 32.519, lng: 34.946 };
+  const current = { source: "walking", start, stops: [{ name: "הפלאפל", coordinates: { lat: 32.519, lng: 34.9556 } }] };
+  it("hands the walk's start to the tools as where a loop closes", async () => {
+    await post("תוסיף בית קפה", { walking: true, origin: { lat: 32.519, lng: 34.9492 }, current });
+    const input = runAssistantTurn.mock.calls[0][0] as { state: { loopHome?: unknown } };
+    expect(input.state.loopHome).toEqual(start);
+  });
+  it("and not before the walk", async () => {
+    await post("תוסיף בית קפה", { origin: start, current: { ...current, source: "plan" } });
+    const input = runAssistantTurn.mock.calls[0][0] as { state: { loopHome?: unknown } };
+    expect(input.state.loopHome).toBeUndefined();
+  });
+});

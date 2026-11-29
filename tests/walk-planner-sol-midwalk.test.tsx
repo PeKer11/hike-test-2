@@ -34,7 +34,7 @@ vi.mock("next/link", () => ({
 
 type ChatProps = {
   onBuild: (build: Record<string, unknown>) => Promise<boolean>;
-  getCurrentWalk: () => { source: string; remainingMin?: number; pace?: { plannedMinPerKm: number } } | null;
+  getCurrentWalk: () => { source: string; start?: unknown; remainingMin?: number; pace?: { plannedMinPerKm: number } } | null;
 };
 let chat: ChatProps | null = null;
 vi.mock("@/components/assistant/AssistantChat", () => ({
@@ -167,6 +167,16 @@ describe("the planner chat changing a live walk", () => {
     expect(sol.returnTo).toEqual(ORIGIN);
     // The walker is some way up the route, so this really is a rebuild from where they are.
     expect(sol.lat as number).toBeGreaterThan(ORIGIN.lat);
+  });
+
+  it("after a mid-walk rebuild it still tells Sol where the walk began, so a loop can close there (review M3)", async () => {
+    await startSimulatedWalk();
+    await advance(20_000);
+    await act(async () => {
+      await chat!.onBuild(build({}));
+    });
+    await advance(2_000);
+    expect(chat!.getCurrentWalk()!.start).toEqual(ORIGIN);
   });
 
   it("does not apply an end limit that was only left in the chat's stored limits", async () => {

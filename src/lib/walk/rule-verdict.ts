@@ -107,6 +107,8 @@ export interface VerdictInput {
   /** Street names and road types the router reported for `geometry`. */
   detail?: RouteDetail;
   origin: Coordinates;
+  /** Where a loop must end, when that is not where the route begins (mid-walk). */
+  loopHome?: Coordinates;
   params: VerdictParams;
   /** Ways from the map-data service; `failed` when it did not answer. */
   forbidden: { ways: ForbiddenWay[]; failed: boolean };
@@ -133,7 +135,7 @@ export function evaluateRoute(input: VerdictInput): Verdict {
   const loop = params.endDistanceKm === 0;
   const walkKm = km(geometry);
   const walkMin = input.walkMin ?? walkKm * input.paceMinPerKm;
-  const quality = analyzeRoute(geometry, []);
+  const quality = analyzeRoute(geometry, [], input.loopHome ? { closeTo: input.loopHome } : {});
   const rules: RuleResult[] = [];
   const hasNames = (detail?.named.length ?? 0) > 0;
 

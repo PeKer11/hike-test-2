@@ -127,6 +127,8 @@ export interface AssistantState {
   checks?: Array<{ key: string; verdict: Verdict; orderIds: string[]; geometry?: Coordinates[] }>;
   /** The walk on the map this turn, sent by the client. Never stored (asState copies only whitelisted fields). */
   current?: { ids: string[]; source: "plan" | "saved" | "walking"; totalMin?: number; remainingMin?: number; pace?: { plannedMinPerKm: number; measuredKmh?: number; spareMin?: number }; constraints?: { budgetLeftMin?: number; loop?: boolean; excludedCategories: AttractionCategory[] } };
+  /** Mid-walk only: where the walk began, which is where a loop closes (`origin` is then the walker's position). Set every turn, never stored. */
+  loopHome?: Coordinates;
   /** no_repeat was turned on only because the walker asked for a loop: clearing the loop clears it too. Stored. */
   noRepeatFromLoop?: boolean;
   /** Set when a tool changed the time limit this turn; the client then honours it mid-walk. Never stored. */

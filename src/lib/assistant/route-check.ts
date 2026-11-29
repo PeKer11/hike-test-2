@@ -88,7 +88,7 @@ export async function loadEnv(origin: Candidate["coordinates"], params: WalkPara
 }
 
 /** Orders of `order` other than the given one, shortest straight-line tour first (a loop and its reverse count once). */
-function otherOrders(origin: Candidate["coordinates"], order: Candidate[], loop: boolean): Candidate[][] {
+function otherOrders(origin: Candidate["coordinates"], order: Candidate[], loop: boolean, home: Candidate["coordinates"] = origin): Candidate[][] {
   const out: Candidate[][] = [];
   const permute = (rest: Candidate[], acc: Candidate[]) => {
     if (!rest.length) {
@@ -100,7 +100,7 @@ function otherOrders(origin: Candidate["coordinates"], order: Candidate[], loop:
   permute(order, []);
   const key = (o: Candidate[]) => o.map((c) => c.id).join();
   const seen = new Set([key(order), ...(loop ? [key([...order].reverse())] : [])]);
-  const tour = (o: Candidate[]) => [origin, ...o.map((c) => c.coordinates), ...(loop ? [origin] : [])].reduce((a, p, i, all) => a + (i ? haversineDistance(all[i - 1], p) : 0), 0);
+  const tour = (o: Candidate[]) => [origin, ...o.map((c) => c.coordinates), ...(loop ? [home] : [])].reduce((a, p, i, all) => a + (i ? haversineDistance(all[i - 1], p) : 0), 0);
   return out
     .filter((o) => {
       const k = key(o);
@@ -121,7 +121,8 @@ export async function routeAndJudge(
   order: Candidate[],
   params: WalkParams,
   spares: Candidate[] = [],
-  opts: { alternatives?: boolean; orderSearch?: boolean; budget?: RoutingBudget; env?: CheckEnv } = {},
+  /** `loopHome`: where a loop closes, when that is not where this route begins (mid-walk). */
+  opts: { alternatives?: boolean; orderSearch?: boolean; budget?: RoutingBudget; env?: CheckEnv; loopHome?: Candidate["coordinates"] } = {},
 ): Promise<Judged> {
   const budget = opts.budget ?? makeBudget(TURN_ROUTING_CALLS);
   const profile = params.access ? ACCESS_PROFILES[params.access] : undefined;
@@ -132,7 +133,8 @@ export async function routeAndJudge(
   const streets = params.avoidStreets ?? [];
   const env = opts.env ?? (await loadEnv(origin, params));
 
-  const waypointsOf = (stops: Candidate[]) => [origin, ...stops.map((s) => s.coordinates), ...(loop ? [origin] : [])];
+  const home = opts.loopHome ?? origin;
+  const waypointsOf = (stops: Candidate[]) => [origin, ...stops.map((s) => s.coordinates), ...(loop ? [home] : [])];
 
   async function judge(stops: Candidate[], maxAttempts: number): Promise<{ verdict: Verdict; stops: Candidate[]; geometry: Coordinates[] }> {
     const waypoints = waypointsOf(stops);
@@ -147,7 +149,7 @@ export async function routeAndJudge(
     // whole route blocks the way out too). Stroller / wheelchair routes need the router's detail of one whole line.
     const clean =
       loop && params.noRepeat === true && !profile
-        ? await buildLoopRoute({ origin, stops: stops.map((s) => s.coordinates), returnTo: origin, route, forbiddenWays })
+        ? await buildLoopRoute({ origin, stops: stops.map((s) => s.coordinates), returnTo: home, route, forbiddenWays })
         : await buildCleanRoute({ waypoints, route, noRepeat: params.noRepeat === true, forbiddenWays, maxAttempts });
     const legKms = legKmsFromGeometry(clean.geometry, waypoints);
     const heights = routeDetail(clean.geometry)?.legs;
@@ -164,6 +166,7 @@ export async function routeAndJudge(
       geometry: clean.geometry,
       detail: routeDetail(clean.geometry),
       origin,
+      loopHome: opts.loopHome,
       params,
       forbidden: env.forbidden,
       viaWays: env.viaWays,
@@ -193,7 +196,7 @@ export async function routeAndJudge(
     if (opts.orderSearch !== false && params.noRepeat && order.length >= 3 && order.length <= 6) {
       // Fewer broken rules first, then fewer broken kilometres.
       const bad = (v: Verdict) => brokenRules(v).length * 1000 + brokenKm(v);
-      for (const o of otherOrders(origin, order, loop).filter((o) => satisfies(o.map((c) => ({ id: c.id, category: c.category })), params.order)).slice(0, ORDERS_TRIED)) {
+      for (const o of otherOrders(origin, order, loop, home).filter((o) => satisfies(o.map((c) => ({ id: c.id, category: c.category })), params.order)).slice(0, ORDERS_TRIED)) {
         if (bad(main) <= 0.05) break;
         const tried = await judge(o, 1);
         if (bad(tried.verdict) < bad(main)) {

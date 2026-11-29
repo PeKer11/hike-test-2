@@ -23,7 +23,7 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
  * Returns null when the message is anything else; the model handles it.
  */
 export async function runShapeTurn(
-  input: { state: AssistantState; message: string; budget?: RoutingBudget },
+  input: { state: AssistantState; message: string; budget?: RoutingBudget; /** A walk is in progress: without its start there is nowhere honest to close a loop. */ walking?: boolean },
   // Kept so a caller can pass the model call it would otherwise make; a shape turn never uses it.
   deps: { call?: unknown } = {},
 ): Promise<TurnResult | null> {
@@ -31,6 +31,7 @@ export async function runShapeTurn(
   const { message } = input;
   let state = input.state;
   if (!state.chosen.length || !state.origin || !state.limitsSettled) return null;
+  if (input.walking && !state.loopHome) return null;
   const text = message.trim();
   const accept = ACCEPT_HE.test(text) || ACCEPT_EN.test(text);
   const shape = routeShapeFromText(text);

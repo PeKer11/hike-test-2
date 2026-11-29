@@ -214,6 +214,8 @@ export async function POST(request: Request): Promise<NextResponse> {
   if (origin) state = { ...state, origin };
   // A saved walk opened on the map is extended from its own start (a live walk keeps the walker's position).
   if (currentWalk?.source === "saved" && body.walking !== true) state = { ...state, origin: currentWalk.start };
+  // Mid-walk `origin` is where the walker stands: a loop closes where the walk began.
+  state = { ...state, loopHome: body.walking === true && currentWalk?.source === "walking" ? currentWalk.start : undefined };
   // Answers from the tap-to-choose limits boxes: null / missing = no limit.
   if (typeof body.limits === "object" && body.limits !== null) {
     const l = body.limits as Record<string, unknown>;
@@ -238,7 +240,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   history = [...history, { role: "user", content: message, ...(images.length ? { images } : {}) }];
 
   // "Make it circular" alone, on stops already chosen, is re-routed by the server: no model call, nothing billed.
-  const shapeTurn = images.length === 0 ? await runShapeTurn({ state, message: typed }).catch((err) => {
+  const shapeTurn = images.length === 0 ? await runShapeTurn({ state, message: typed, walking: body.walking === true }).catch((err) => {
     console.error("[assistant] shape turn failed:", redactForLog(err));
     return null;
   }) : null;

@@ -5239,7 +5239,8 @@ export function WalkPlannerApp({
                       const elapsed = legElapsedMin();
                       return {
                         source: "walking",
-                        start: input.origin,
+                        // Where the walk began: after a rebuild `input.origin` is only where it was rebuilt.
+                        start: walkStartPointRef.current ?? input.endAnchor ?? input.origin,
                         stops: plan.orderedAttractions.filter((a) => !visitedAttractionIds.includes(a.id)).map(toStop),
                         totalMin: Math.round(plan.totalMinutes),
                         remainingMin: Math.max(0, Math.round(Math.min(input.availableMinutes, plan.totalMinutes) - elapsed)),

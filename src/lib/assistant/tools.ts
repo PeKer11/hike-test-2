@@ -1118,7 +1118,7 @@ export async function runTool(
       let noRoute = 0;
       for (const { idx } of scored.slice(0, SEARCH_ROUTE_BUDGET)) {
         const stops = idx.map((i) => all[i - 1]);
-        const r = await routeAndJudge(origin, stops, state.params, [], { alternatives: false, orderSearch: false, budget, env });
+        const r = await routeAndJudge(origin, stops, state.params, [], { alternatives: false, orderSearch: false, budget, env, loopHome: state.loopHome });
         if (r.verdict.unavailable) {
           if (r.verdict.noRoute) {
             noRoute += 1;
@@ -1135,7 +1135,7 @@ export async function runTool(
       }
       if (!best) return { output: JSON.stringify({ error: noRoute > 0 && routed === 0 ? "the router found no route for any set of these places; try other places or a different area" : scored.length ? "routes could not be built just now; try again in a minute" : "no set of places fits the time and distance limits; find more places or relax a limit", tried: scored.length }), state };
       // The chosen set gets the full check: best visiting order and, if it still breaks a rule, the alternatives.
-      let judged = await routeAndJudge(origin, best.stops, state.params, pool, { env, budget });
+      let judged = await routeAndJudge(origin, best.stops, state.params, pool, { env, budget, loopHome: state.loopHome });
       if (state.params.transit?.back && !judged.verdict.unavailable) {
         const last = [...best.stops, ...pool].find((c) => c.id === judged.orderIds[judged.orderIds.length - 1]);
         if (last) judged = { ...judged, verdict: await withTransitBack(judged.verdict, last.coordinates, origin, state.params) };
@@ -1269,12 +1269,12 @@ export async function runTool(
       if (cached) {
         judged = { verdict: cached.verdict, orderIds: cached.orderIds, geometry: cached.geometry };
       } else if (needsRouteCheck(state.params)) {
-        judged = await routeAndJudge(state.origin, est.order, state.params, state.candidates, { orderSearch: !ordered, budget });
+        judged = await routeAndJudge(state.origin, est.order, state.params, state.candidates, { orderSearch: !ordered, budget, loopHome: state.loopHome });
       } else {
         // No route rule needs routing, but one route still gives the real distance and the climbing.
         let routed: Judged | null = null;
         try {
-          routed = await routeAndJudge(state.origin, est.order, state.params, [], { alternatives: false, orderSearch: false, budget });
+          routed = await routeAndJudge(state.origin, est.order, state.params, [], { alternatives: false, orderSearch: false, budget, loopHome: state.loopHome });
         } catch {
           routed = null;
         }
@@ -1322,7 +1322,7 @@ export async function runTool(
       // The map must show the route that was checked, not a second one the planner computes.
       if (needsRouteCheck(state.params)) {
         if (!judged.geometry) {
-          const again = await routeAndJudge(state.origin, judged.orderIds.map((id) => state.candidates.find((c) => c.id === id)).filter((c): c is Candidate => Boolean(c)), state.params, [], { alternatives: false, orderSearch: false, budget });
+          const again = await routeAndJudge(state.origin, judged.orderIds.map((id) => state.candidates.find((c) => c.id === id)).filter((c): c is Candidate => Boolean(c)), state.params, [], { alternatives: false, orderSearch: false, budget, loopHome: state.loopHome });
           if (again.verdict.broken) return { output: JSON.stringify({ error: "route breaks the walker's rules", verdict: again.verdict }), state };
           if (!again.verdict.unavailable) {
             judged.geometry = again.geometry;

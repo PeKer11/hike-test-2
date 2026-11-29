@@ -18,6 +18,7 @@ vi.mock("@/lib/api/ors-client", () => ({
 import { EMPTY_STATE, type AssistantState } from "@/lib/assistant/state";
 import { runShapeTurn } from "@/lib/assistant/shape-turn";
 import { analyzeRoute } from "@/lib/walk/route-quality";
+import { haversineDistance } from "@/lib/utils/geo";
 
 const state = (params: AssistantState["params"] = {}): AssistantState => ({
   ...EMPTY_STATE,
@@ -89,5 +90,20 @@ describe("'no street twice' alone (review M2)", () => {
   it("on a walk that is already a loop it re-routes the loop without repeats", async () => {
     const r = await runShapeTurn({ state: state({ endDistanceKm: 0, noRepeat: false }), message: "בלי לחזור על אותו רחוב פעמיים" });
     expect(r!.action?.params).toMatchObject({ endDistanceKm: 0, noRepeat: true });
+  });
+});
+
+describe("mid-walk, a loop closes at the walk's start, not where the walker stands (review M3)", () => {
+  const walkingState = (): AssistantState => ({ ...state(), origin: GAN_MEIR, loopHome: START, chosen: ["c2"] });
+
+  it("the built line ends within 50 m of the walk start", async () => {
+    const r = await runShapeTurn({ state: walkingState(), message: "עכשיו אני רוצה שיהיה מעגלי", walking: true });
+    const line = r!.action!.geometry!;
+    expect(haversineDistance(line[line.length - 1], START)).toBeLessThanOrEqual(50);
+    expect(haversineDistance(line[0], GAN_MEIR)).toBeLessThanOrEqual(50);
+  });
+
+  it("mid-walk with no known walk start, the server builds nothing itself", async () => {
+    expect(await runShapeTurn({ state: { ...walkingState(), loopHome: undefined }, message: "עכשיו אני רוצה שיהיה מעגלי", walking: true })).toBeNull();
   });
 });
