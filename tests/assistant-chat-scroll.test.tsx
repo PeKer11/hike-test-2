@@ -113,3 +113,19 @@ describe("planner chat scrolling (R6-3)", () => {
     expect(store.get("traike-assistant-chat")).toBe("c9");
   });
 });
+
+describe("the input stays reachable on a short phone (review M5)", () => {
+  it("the box is pinned to the bottom of the screen's scroller and the list is capped at 40% of the screen", async () => {
+    store.set("traike-assistant-chat", "c1");
+    rows = Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `הודעה ${i}` }));
+    const { container } = render(<AssistantChat {...props} />);
+    await screen.findByText("הודעה 29");
+    expect(screen.getByTestId("assistant-messages").className).toContain("max-h-[min(40dvh,520px)]");
+    const form = screen.getByPlaceholderText(/הבימה/).closest("form")!;
+    expect(form.className).toContain("sticky");
+    expect(form.className).toContain("bottom-0");
+    // overflow-hidden would make the chat its own scroll box and the pin would do nothing.
+    expect((container.firstChild as HTMLElement).className).toContain("overflow-clip");
+    expect((container.firstChild as HTMLElement).className).not.toContain("overflow-hidden");
+  });
+});

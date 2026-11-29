@@ -28,6 +28,9 @@ export function LogoutButton({
     clearActiveWalk();
     try {
       localStorage.removeItem(LAST_FIX_KEY);
+      localStorage.removeItem("traike-assistant-chat");
+      const walkChats = Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.key(i)).filter((k): k is string => k?.startsWith("traike-walk-chat:") === true);
+      walkChats.forEach((k) => sessionStorage.removeItem(k));
     } catch {
       // Storage blocked: nothing was stored.
     }

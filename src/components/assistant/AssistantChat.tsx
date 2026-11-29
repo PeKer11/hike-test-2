@@ -572,7 +572,8 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     } catch {
       id = null;
     }
-    if (id) void openChat(id, true);
+    // Offline or refused: the chat stays under "Chats"; nothing is shown that did not load.
+    if (id) void openChat(id, true).catch(() => undefined);
     // openChat is rebuilt every render; this runs once on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -741,7 +742,7 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
   };
 
   return (
-    <div className={`@container relative overflow-hidden bg-cream font-app-sans ${walking ? "rounded-[14px] shadow-tk-soft" : "-mx-4 border-b border-tk-hair"}`}>
+    <div className={`@container relative overflow-clip bg-cream font-app-sans ${walking ? "rounded-[14px] shadow-tk-soft" : "-mx-4 border-b border-tk-hair"}`}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-y border-tk-hair bg-tk-bar px-4 py-2">
         <span className="whitespace-nowrap text-[15px] font-semibold text-tk-ink">
           {t.title}
@@ -826,7 +827,7 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
             atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
             if (atBottomRef.current) setShowNewest(false);
           }}
-          className={`mx-[17px] mt-[10px] touch-pan-y overscroll-contain empty:hidden ${messages.length > 0 ? "max-h-[min(60dvh,520px)] space-y-2 overflow-y-auto" : "space-y-2"}`}
+          className={`mx-[17px] mt-[10px] touch-pan-y overscroll-contain empty:hidden ${messages.length > 0 ? "max-h-[min(40dvh,520px)] space-y-2 overflow-y-auto" : "space-y-2"}`}
         >
           {messages.map((m, i) => (
             <div
@@ -955,7 +956,8 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
 
         {(error || mic.error) && <p className="mx-[17px] mt-2 text-[13px] text-red-700">{error ?? mic.error}</p>}
 
-        <form onSubmit={(e) => void send(e)} className="relative z-0 mt-[12px] space-y-[11px] px-[17px]">
+        {/* Pinned to the bottom of the screen's scroller: after a long chat on a short phone the box is still there. */}
+        <form onSubmit={(e) => void send(e)} className="sticky bottom-0 z-20 mt-[12px] space-y-[11px] bg-cream px-[17px] pb-[6px] pt-[6px]">
           <textarea
             ref={inputRef}
             dir="auto"
