@@ -33,6 +33,7 @@ import type { WalkAlert } from "@/components/walk/WalkAlertCard";
 import type { WalkStatsData } from "@/components/walk/WalkStatsBar";
 import { WalkFinishCard, type WalkFinishData } from "@/components/walk/WalkFinishCard";
 import { WalkFeedbackCard } from "@/components/walk/WalkFeedbackCard";
+import { googlePlaceId } from "@/lib/preferences/memory-proposal";
 import { AssistantChat, type AssistantBuild } from "@/components/assistant/AssistantChat";
 import type { WalkCompanionInput } from "@/lib/types/walk-companion";
 import { walkPlanRequestBody } from "@/lib/walk/plan-request";
@@ -411,6 +412,7 @@ export function WalkPlannerApp({
     Attraction[] | null
   >(null);
   // Every stop that was on the current walk, whatever later changes of route took off it: what the feedback card lists.
+  const [feedbackVisitedIds, setFeedbackVisitedIds] = useState<string[]>([]);
   const walkStopsRef = useRef(new Map<string, Attraction>());
   const noteWalkStops = (stops: Attraction[]) => stops.forEach((a) => walkStopsRef.current.set(a.id, a));
   const [showWalkedPath, setShowWalkedPath] = useState(true);
@@ -1314,6 +1316,8 @@ export function WalkPlannerApp({
       if (current) stops.push(current);
       if (stops.length > 0) {
         setFeedbackAttractions(stops);
+        // Rated: also the stop they were heading to. Remembered as walked: only the ones reached.
+        setFeedbackVisitedIds([...seen]);
       }
     }
     walkStopsRef.current = new Map();
@@ -2335,7 +2339,7 @@ export function WalkPlannerApp({
   // card's dry-run and the real build, so the preview is exactly the question the build asks.
   const prepareChangeRebuild = (
     state: NonNullable<ReturnType<typeof midWalkRebuildState>>,
-    adds: Array<{ name: string; coordinates: { lat: number; lng: number }; category?: AttractionCategory }>,
+    adds: Array<{ name: string; coordinates: { lat: number; lng: number }; category?: AttractionCategory; placeId?: string }>,
     dropStopIds: string[],
     route?: ProposalRoute,
     fitMinutes?: number,
@@ -2346,20 +2350,21 @@ export function WalkPlannerApp({
     const routeStops = route?.stopIds.flatMap((id): Attraction[] => {
       const own = (state.currentAttractions ?? []).find((a) => a.id === id);
       if (own) return [own];
-      const was = ps?.baseline.find((x) => x.id === id);
+      // The stop as it was on the walk keeps its tags (its Google id); the plan state's baseline has none.
+      const was = walkStopsRef.current.get(id) ?? ps?.baseline.find((x) => x.id === id);
       return was ? [{ ...was, avgVisitMinutes: 20, tags: { name: was.name } }] : [];
     });
     const base = routeStops ?? state.currentAttractions ?? [];
     const onWalk = new Set(base.map((a) => a.id));
     // Never add the same proposed place twice (ids are position based).
     const fresh = adds
-      .map(({ name, coordinates, category }) => ({
+      .map(({ name, coordinates, category, placeId }) => ({
         id: chatPlaceId(coordinates),
         name,
         coordinates,
         category: category ?? ("other" as const),
         avgVisitMinutes: 20,
-        tags: { name },
+        tags: { name, ...(placeId ? { placeId } : {}) } as Record<string, string>,
       }))
       .filter((a, i, all) => !onWalk.has(a.id) && all.findIndex((b) => b.id === a.id) === i);
     const kept = base.filter((a) => !drop.has(a.id));
@@ -5227,10 +5232,13 @@ export function WalkPlannerApp({
                     ).then((p) => p !== null);
                   }}
                   getCurrentWalk={() => {
-                    const toStop = (a: Attraction) => ({ name: a.name, coordinates: a.coordinates, category: a.category });
+                    const toStop = (a: Attraction) => {
+                      const placeId = googlePlaceId(a);
+                      return { name: a.name, coordinates: a.coordinates, category: a.category, ...(placeId ? { placeId } : {}) };
+                    };
                     const saved = walkPreview?.walk;
                     if (saved) {
-                      return { source: "saved", start: saved.start, stops: saved.stops.map((st) => ({ name: st.name, coordinates: { lat: st.lat, lng: st.lng }, category: st.category })), totalMin: saved.totalMin ?? undefined };
+                      return { source: "saved", start: saved.start, stops: saved.stops.map((st) => ({ name: st.name, coordinates: { lat: st.lat, lng: st.lng }, category: st.category, ...(st.placeId ? { placeId: st.placeId } : {}) })), totalMin: saved.totalMin ?? undefined };
                     }
                     const plan = walkPlanRef.current;
                     const input = walkInputRef.current;
@@ -6060,7 +6068,8 @@ export function WalkPlannerApp({
               if (exploreOpen === "walk") {
                 // Mid-walk a place is a change to the walk: one card in the chat, approved or not there.
                 setExploreOpen(false);
-                walkChat.propose(place);
+                const placeId = googlePlaceId(place);
+                walkChat.propose({ name: place.name, coordinates: place.coordinates, category: place.category, ...(placeId ? { placeId } : {}) });
               } else addMapPlaceToWalk(place);
             }}
           />
@@ -6157,6 +6166,7 @@ export function WalkPlannerApp({
           {feedbackAttractions && (
             <WalkFeedbackCard
               attractions={feedbackAttractions}
+              visitedIds={feedbackVisitedIds}
               learnPreferences={walkSettings.preferenceLearningEnabled}
               lang={uiLang === "he" ? "he" : "en"}
               onEnableLearning={() => setWalkSettings({ learningConsent: "granted", preferenceLearningEnabled: true })}

@@ -1,4 +1,5 @@
 import { cleanUntrustedText } from "@/lib/llm/sanitize";
+import { GOOGLE_PLACE_ID } from "@/lib/preferences/memory-proposal";
 import { haversineDistance } from "@/lib/utils/geo";
 import type { AttractionCategory, Coordinates } from "@/lib/types";
 import type { AssistantState, Candidate } from "./state";
@@ -8,7 +9,7 @@ import { cleanExclude, parseOrigin } from "./stored-state";
 export interface CurrentWalk {
   source: "plan" | "saved" | "walking";
   start: Coordinates;
-  stops: { name: string; coordinates: Coordinates; category?: string }[];
+  stops: { name: string; coordinates: Coordinates; category?: string; /** The Google id of a Google stop. */ placeId?: string }[];
   totalMin?: number;
   remainingMin?: number;
   pace?: PaceInfo;
@@ -71,7 +72,8 @@ export function parseCurrentWalk(value: unknown): CurrentWalk | null {
     const coordinates = parseOrigin(r.coordinates);
     const name = typeof r.name === "string" ? cleanUntrustedText(r.name, 120) : "";
     if (!coordinates || !name) continue;
-    stops.push({ name, coordinates, ...(typeof r.category === "string" ? { category: r.category } : {}) });
+    const placeId = typeof r.placeId === "string" && GOOGLE_PLACE_ID.test(r.placeId) ? r.placeId : undefined;
+    stops.push({ name, coordinates, ...(typeof r.category === "string" ? { category: r.category } : {}), ...(placeId ? { placeId } : {}) });
   }
   if (stops.length === 0) return null;
   const constraints = v.source === "walking" ? parseConstraints(v.constraints) : undefined;
@@ -95,7 +97,7 @@ export function seedCurrentWalk(state: AssistantState, walk: CurrentWalk): Assis
       name: stop.name,
       coordinates: stop.coordinates,
       category: (stop.category && KINDS.has(stop.category) ? stop.category : "other") as Candidate["category"],
-      placeId: `walk:${stop.coordinates.lat.toFixed(5)},${stop.coordinates.lng.toFixed(5)}`,
+      placeId: stop.placeId ?? `walk:${stop.coordinates.lat.toFixed(5)},${stop.coordinates.lng.toFixed(5)}`,
     };
     candidates.push(c);
     ids.push(c.id);

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button, Card } from "@/components/ui";
 import { CheckIcon, CloseIcon, StarIcon, ThumbDownIcon, ThumbUpIcon } from "@/components/ui/icons";
 import { CATEGORY_EMOJI } from "@/lib/constants/categories";
+import { googlePlaceId } from "@/lib/preferences/memory-proposal";
 import { socialEnabled } from "@/lib/social/flag";
 import type { Attraction } from "@/lib/types";
 import { stopFeedbackOffConfirm } from "@/lib/types/walk-settings";
@@ -71,6 +72,8 @@ const COPY = {
 interface WalkFeedbackCardProps {
   /** The stops the finished walk was made of — one rating row per stop. */
   attractions: Attraction[];
+  /** The stops the walker got to; only those are offered to memory. Absent: all of them were. */
+  visitedIds?: string[];
   /** Mirrors the "Remember my preferences" setting; the server re-checks it. */
   learnPreferences: boolean;
   onDismiss: () => void;
@@ -93,6 +96,7 @@ interface WalkFeedbackCardProps {
  */
 export function WalkFeedbackCard({
   attractions,
+  visitedIds,
   learnPreferences,
   onDismiss,
   lang = "en",
@@ -111,27 +115,21 @@ export function WalkFeedbackCard({
   const [isDone, setIsDone] = useState(false);
   // "Remember I was at these places?" (R6-4): one tap per walk, never automatic.
   const [placesMemory, setPlacesMemory] = useState<"ask" | "saving" | "saved" | "failed" | "declined" | "consent">("ask");
+  const walked = visitedIds ? attractions.filter((a) => visitedIds.includes(a.id)) : attractions;
   const rememberPlaces = async () => {
     setPlacesMemory("saving");
-    let consent = false;
-    let ok = 0;
-    for (const a of attractions) {
-      const google = a.id.startsWith("google-") ? a.id.slice("google-".length) : null;
-      const body = google
-        ? { kind: "walked", source: "google", placeRef: google, origin: "walk_end" }
-        : { kind: "walked", source: "osm", placeRef: `${a.coordinates.lat.toFixed(4)},${a.coordinates.lng.toFixed(4)}`, label: a.name, origin: "walk_end" };
-      try {
-        const res = await fetch("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-        if (res.status === 403) {
-          consent = true;
-          break;
-        }
-        if (res.ok) ok += 1;
-      } catch {
-        // counted as not saved
-      }
+    const places = walked.map((a) => {
+      const google = googlePlaceId(a);
+      return google
+        ? { source: "google", placeRef: google }
+        : { source: "osm", placeRef: `${a.coordinates.lat.toFixed(4)},${a.coordinates.lng.toFixed(4)}`, label: a.name };
+    });
+    try {
+      const res = await fetch("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "walked_batch", origin: "walk_end", places }) });
+      setPlacesMemory(res.status === 403 ? "consent" : res.ok ? "saved" : "failed");
+    } catch {
+      setPlacesMemory("failed");
     }
-    setPlacesMemory(consent ? "consent" : ok === attractions.length && ok > 0 ? "saved" : "failed");
   };
 
   const send = async (body: Record<string, unknown>, learn = learnPreferences) => {
@@ -331,7 +329,7 @@ export function WalkFeedbackCard({
         </Button>
       </div>
 
-      {attractions.length > 0 && placesMemory !== "declined" && (
+      {walked.length > 0 && placesMemory !== "declined" && (
         <div data-testid="remember-places" className="space-y-2 rounded-lg bg-forest/5 px-3 py-2">
           {placesMemory === "ask" || placesMemory === "saving" ? (
             <>

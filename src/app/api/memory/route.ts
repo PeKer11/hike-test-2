@@ -5,8 +5,11 @@ import { cleanUntrustedText } from "@/lib/llm/sanitize";
 import { hasLearningConsent } from "@/lib/preferences/consent";
 import { saveConfirmedFact } from "@/lib/preferences/fact-store";
 import { isUnsafeMemoryText } from "@/lib/preferences/memory-proposal";
-import { addWalkedPlace, cleanWalkedInput, deleteWalkedPlace, listWalkedPlaces, type WalkedOrigin } from "@/lib/preferences/walked-places";
+import { addWalkedPlaces, cleanWalkedInput, deleteWalkedPlace, listWalkedPlaces, type WalkedInput, type WalkedOrigin } from "@/lib/preferences/walked-places";
 import { createClient } from "@/lib/supabase/server";
+
+/** More places than one walk can hold. */
+const MAX_BATCH = 50;
 
 const ORIGINS: WalkedOrigin[] = ["chat", "walk_end", "settings"];
 
@@ -37,12 +40,19 @@ export async function POST(request: Request): Promise<NextResponse> {
     return id ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Could not save." }, { status: 500 });
   }
 
-  if (body.kind === "walked") {
-    const place = cleanWalkedInput(body);
-    if (!place.ok) return NextResponse.json({ error: place.error }, { status: 400 });
+  // A walk's end remembers all its places in one request ("walked_batch"), so the rate limit cannot cut it in half.
+  if (body.kind === "walked" || body.kind === "walked_batch") {
+    const raw: unknown[] = body.kind === "walked" ? [body] : Array.isArray(body.places) ? body.places : [];
+    if (raw.length === 0 || raw.length > MAX_BATCH) return NextResponse.json({ error: "places must be 1-50." }, { status: 400 });
+    const places: WalkedInput[] = [];
+    for (const item of raw) {
+      const place = cleanWalkedInput(typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {});
+      if (!place.ok) return NextResponse.json({ error: place.error }, { status: 400 });
+      places.push(place.value);
+    }
     if (!(await hasLearningConsent(supabase, user.id))) return NextResponse.json({ code: "consent" }, { status: 403 });
     const origin = ORIGINS.includes(body.origin as WalkedOrigin) ? (body.origin as WalkedOrigin) : "chat";
-    const result = await addWalkedPlace(supabase, user.id, place.value, origin);
+    const result = await addWalkedPlaces(supabase, user.id, places, origin);
     if (result === "missing") return NextResponse.json({ code: "unavailable" }, { status: 503 });
     return result === "ok" ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Could not save." }, { status: 500 });
   }

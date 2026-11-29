@@ -150,7 +150,7 @@ export interface WalkChat {
   /** Clear the conversation and the per-walk question count (call when a walk ends). */
   reset: () => void;
   /** One add-stop card for a place picked outside the chat (What's around): Approve / No, nothing changes before. */
-  propose: (place: { name: string; coordinates: Coordinates; category?: AttractionCategory }) => void;
+  propose: (place: { name: string; coordinates: Coordinates; category?: AttractionCategory; placeId?: string }) => void;
 }
 
 /**
@@ -565,7 +565,7 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
           }
           const data = (await res.json().catch(() => ({}))) as {
             reply?: string;
-            proposal?: { adds?: Array<{ name: string; coordinates: Coordinates; distM?: number; category?: AttractionCategory }>; skipStopIndexes?: number[]; headBack?: boolean; loop?: boolean; sameStops?: boolean };
+            proposal?: { adds?: Array<{ name: string; coordinates: Coordinates; distM?: number; category?: AttractionCategory; placeId?: string }>; skipStopIndexes?: number[]; headBack?: boolean; loop?: boolean; sameStops?: boolean };
             noMatch?: "none_near" | "outside_radius" | "search_limit";
             proposedMemory?: ProposedMemory[];
             code?: string;
@@ -647,11 +647,11 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
 
   // A place picked outside the chat ("What's around" during a walk): the same one card, approved or not in the chat.
   const propose = useCallback(
-    (place: { name: string; coordinates: Coordinates; category?: AttractionCategory }) => {
+    (place: { name: string; coordinates: Coordinates; category?: AttractionCategory; placeId?: string }) => {
       const ctx = depsRef.current.getContext();
       const distM = ctx ? Math.round(Math.hypot((place.coordinates.lat - ctx.position.lat) * 111_320, (place.coordinates.lng - ctx.position.lng) * 111_320 * Math.cos((ctx.position.lat * Math.PI) / 180))) : undefined;
       const id = nextId.current;
-      const action: ProposalAction = { kind: "proposal", key: `explore-${id}`, adds: [{ name: place.name, coordinates: place.coordinates, ...(distM !== undefined ? { distM } : {}), ...(place.category ? { category: place.category } : {}) }], dropStopIds: [], dropNames: [], headBack: false, label: "" };
+      const action: ProposalAction = { kind: "proposal", key: `explore-${id}`, adds: [{ name: place.name, coordinates: place.coordinates, ...(distM !== undefined ? { distM } : {}), ...(place.category ? { category: place.category } : {}), ...(place.placeId ? { placeId: place.placeId } : {}) }], dropStopIds: [], dropNames: [], headBack: false, label: "" };
       push("app", "", [action]);
       setOpenTick((n) => n + 1);
       startPreview(id, action);

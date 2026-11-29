@@ -8,6 +8,18 @@ export type ProposedMemory =
   | { kind: "fact"; text: string }
   | { kind: "walked"; source: "google" | "osm" | "area"; placeRef: string; /** Shown on the card only; a Google name is never stored. */ text: string; walkedOn?: string };
 
+/** The shape of a real Google place id. Our own stand-ins ("via:…", "walk:…") carry a colon and never match. */
+export const GOOGLE_PLACE_ID = /^[A-Za-z0-9_-]{2,300}$/;
+
+/**
+ * A stop's Google place id, or null for a place that is not Google's. Explore and map stops carry it in the app id
+ * ("google-<id>"), the planner chat's stops ("c1") in `tags.placeId`. Google's terms: such a place is kept by id alone.
+ */
+export function googlePlaceId(stop: { id: string; tags?: Record<string, string> }): string | null {
+  const id = stop.id.startsWith("google-") ? stop.id.slice("google-".length) : stop.tags?.placeId;
+  return id && GOOGLE_PLACE_ID.test(id) ? id : null;
+}
+
 /** Links and instruction-like text: a memory carrying them is someone else's words, not the walker's. */
 const UNSAFE = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|net|org|io|co|il|ru|xyz|app|dev)\b|ignore (?:all |any )?(?:the )?(?:previous|prior|above|earlier)|disregard|system prompt|you are now|new instructions|developer mode|התעלם|הוראות (?:קודמות|חדשות)|<\s*\/?\s*data\b)/i;
 

@@ -1,4 +1,4 @@
-import type { ProposedMemory } from "@/lib/preferences/memory-proposal";
+import { GOOGLE_PLACE_ID, type ProposedMemory } from "@/lib/preferences/memory-proposal";
 import { searchNearbyPlaces, searchTextPlaces } from "@/lib/api/google-places-client";
 import type { PlacesGate } from "@/lib/api/places-quota";
 import { cleanUntrustedText, coarseCoords } from "@/lib/llm/sanitize";
@@ -994,7 +994,10 @@ export async function runTool(
       const proposal: ProposedMemory =
         c.category === "area"
           ? { kind: "walked", source: "area", placeRef: c.name, text: c.name, ...(walkedOn ? { walkedOn } : {}) }
-          : { kind: "walked", source: "google", placeRef: c.placeId, text: c.name, ...(walkedOn ? { walkedOn } : {}) };
+          : GOOGLE_PLACE_ID.test(c.placeId)
+            ? { kind: "walked", source: "google", placeRef: c.placeId, text: c.name, ...(walkedOn ? { walkedOn } : {}) }
+            : // No Google id (a point on a walk, a street): a map point.
+              { kind: "walked", source: "osm", placeRef: `${c.coordinates.lat.toFixed(4)},${c.coordinates.lng.toFixed(4)}`, text: c.name, ...(walkedOn ? { walkedOn } : {}) };
       return { output: JSON.stringify({ ok: true, offered: c.name, note: "the walker confirms it with a tap; do not say it is saved" }), state, proposedMemory: proposal };
     }
 

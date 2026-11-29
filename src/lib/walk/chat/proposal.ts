@@ -13,6 +13,8 @@ export interface ProposalPlace {
   /** Straight-line distance from the walker, metres. */
   distM?: number;
   category?: AttractionCategory;
+  /** The Google id of a Google place: what a walk's end remembers it by. */
+  placeId?: string;
 }
 
 /**

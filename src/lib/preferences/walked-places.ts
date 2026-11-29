@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { cleanUntrustedText } from "@/lib/llm/sanitize";
 
-import { isUnsafeMemoryText } from "./memory-proposal";
+import { GOOGLE_PLACE_ID, isUnsafeMemoryText } from "./memory-proposal";
 
 /**
  * Places the walker said they already walked (R6-4, table `walked_places`). A Google row keeps only the place id
@@ -24,7 +24,6 @@ export interface WalkedPlace {
 const COLUMNS = "id, source, place_ref, label, walked_on, created_at";
 const DAY_MS = 86_400_000;
 const OSM_REF = /^-?\d{1,2}\.\d{4},-?\d{1,3}\.\d{4}$/;
-const GOOGLE_REF = /^[A-Za-z0-9_-]{3,300}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function toPlace(row: Record<string, unknown>): WalkedPlace | null {
@@ -76,7 +75,7 @@ export function cleanWalkedInput(raw: Record<string, unknown>): { ok: true; valu
   const rawLabel = typeof raw.label === "string" ? cleanUntrustedText(raw.label, 120) : "";
   if (isUnsafeMemoryText(rawRef) || isUnsafeMemoryText(rawLabel)) return { ok: false, error: "not a place" };
   let placeRef = rawRef;
-  if (source === "google" && !GOOGLE_REF.test(rawRef)) return { ok: false, error: "bad place id" };
+  if (source === "google" && !GOOGLE_PLACE_ID.test(rawRef)) return { ok: false, error: "bad place id" };
   if (source === "osm") {
     const m = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(rawRef);
     if (!m || Math.abs(Number(m[1])) > 90 || Math.abs(Number(m[2])) > 180) return { ok: false, error: "bad coordinates" };
@@ -93,11 +92,10 @@ export function cleanWalkedInput(raw: Record<string, unknown>): { ok: true; valu
   return { ok: true, value: { source, placeRef, label: label || null, walkedOn } };
 }
 
-/** Writes one place for the walker (their session, RLS). "missing" when the table is not there yet. */
-export async function addWalkedPlace(client: SupabaseClient, userId: string, place: WalkedInput, origin: WalkedOrigin): Promise<"ok" | "missing" | "failed"> {
-  const { error } = await client
-    .from("walked_places")
-    .upsert({ user_id: userId, source: place.source, place_ref: place.placeRef, label: place.label, walked_on: place.walkedOn, origin }, { onConflict: "user_id,source,place_ref", ignoreDuplicates: true });
+/** Writes places for the walker in one statement (their session, RLS). "missing" when the table is not there yet. */
+export async function addWalkedPlaces(client: SupabaseClient, userId: string, places: WalkedInput[], origin: WalkedOrigin): Promise<"ok" | "missing" | "failed"> {
+  const rows = places.map((place) => ({ user_id: userId, source: place.source, place_ref: place.placeRef, label: place.label, walked_on: place.walkedOn, origin }));
+  const { error } = await client.from("walked_places").upsert(rows.length === 1 ? rows[0] : rows, { onConflict: "user_id,source,place_ref", ignoreDuplicates: true });
   if (!error) return "ok";
   return error.code === "42P01" || error.code === "PGRST205" ? "missing" : "failed";
 }

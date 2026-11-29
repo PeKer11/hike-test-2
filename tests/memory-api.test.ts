@@ -72,3 +72,23 @@ describe("POST /api/memory", () => {
     expect(del.eq).toEqual(expect.arrayContaining([["id", "w1"], ["user_id", "u1"]]));
   });
 });
+
+describe("POST /api/memory walked_batch (review S3)", () => {
+  const places = Array.from({ length: 12 }, (_, i) => ({ source: "google", placeRef: `ChIJ${i}00`, label: "Google name" }));
+  it("one request writes every place, with no Google names", async () => {
+    const res = await post({ kind: "walked_batch", origin: "walk_end", places });
+    expect(res.status).toBe(200);
+    expect(inserted()).toHaveLength(1);
+    const rows = inserted()[0].arg as Array<Record<string, unknown>>;
+    expect(rows).toHaveLength(12);
+    expect(rows.every((r) => r.label === null && r.user_id === "u1" && r.origin === "walk_end")).toBe(true);
+  });
+  it("needs consent, and one bad place refuses the lot", async () => {
+    consent.mockResolvedValue(false);
+    expect((await post({ kind: "walked_batch", places })).status).toBe(403);
+    consent.mockResolvedValue(true);
+    expect((await post({ kind: "walked_batch", places: [...places, { source: "area", label: "www.evil.com" }] })).status).toBe(400);
+    expect((await post({ kind: "walked_batch", places: [] })).status).toBe(400);
+    expect(inserted()).toHaveLength(0);
+  });
+});

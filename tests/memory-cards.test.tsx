@@ -102,6 +102,41 @@ describe("walk end: remember the places", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "כן" }));
     await screen.findByText(/^נשמר:/);
-    expect(calls.find((c) => c.url === "/api/memory")?.body).toEqual({ kind: "walked", source: "google", placeRef: "ChIJabc", origin: "walk_end" });
+    expect(calls.find((c) => c.url === "/api/memory")?.body).toEqual({ kind: "walked_batch", origin: "walk_end", places: [{ source: "google", placeRef: "ChIJabc" }] });
+  });
+});
+
+describe("walk end: what is stored (review M4, S2, S3)", () => {
+  const stop = (id: string, name: string, tags: Record<string, string> = {}) => ({ id, name, coordinates: { lat: 32.5, lng: 34.9 }, category: "viewpoint" as const, avgVisitMinutes: 10, tags });
+  const yes = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "כן" }));
+    await screen.findByText(/^נשמר:/);
+  };
+  const sent = () => calls.filter((c) => c.url === "/api/memory").map((c) => c.body);
+
+  it("a planner stop with a Google place id is saved by that id alone: no Google name, no coordinates", async () => {
+    render(<WalkFeedbackCard lang="he" learnPreferences onDismiss={vi.fn()} attractions={[stop("c1", "מצפה ארז", { source: "assistant", placeId: "ChIJxyz" })]} />);
+    await yes();
+    expect(sent()).toEqual([{ kind: "walked_batch", origin: "walk_end", places: [{ source: "google", placeRef: "ChIJxyz" }] }]);
+    expect(JSON.stringify(sent())).not.toContain("מצפה ארז");
+    expect(JSON.stringify(sent())).not.toContain("32.5");
+  });
+
+  it("a street point ('via:') is not a Google place: saved as a map point", async () => {
+    render(<WalkFeedbackCard lang="he" learnPreferences onDismiss={vi.fn()} attractions={[stop("c2", "רחוב הנדיב", { source: "assistant", placeId: "via:הנדיב" })]} />);
+    await yes();
+    expect(sent()[0]).toMatchObject({ places: [{ source: "osm", placeRef: "32.5000,34.9000", label: "רחוב הנדיב" }] });
+  });
+
+  it("only the stops actually visited are remembered, all in one request", async () => {
+    render(<WalkFeedbackCard lang="he" learnPreferences onDismiss={vi.fn()} attractions={[stop("a", "א"), stop("b", "ב"), stop("c", "בדרך")]} visitedIds={["a", "b"]} />);
+    await yes();
+    expect(sent()).toHaveLength(1);
+    expect((sent()[0] as { places: Array<{ label: string }> }).places.map((p) => p.label)).toEqual(["א", "ב"]);
+  });
+
+  it("with no stop visited there is nothing to ask", () => {
+    render(<WalkFeedbackCard lang="he" learnPreferences onDismiss={vi.fn()} attractions={[stop("c", "בדרך")]} visitedIds={[]} />);
+    expect(screen.queryByTestId("remember-places")).toBeNull();
   });
 });
