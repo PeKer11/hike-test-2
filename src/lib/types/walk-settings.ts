@@ -189,7 +189,7 @@ export const DEFAULT_WALK_SETTINGS: WalkSettings = {
   // resumed tracking on its own.
   autoResumeAfterRebuild: true,
   paceCheckIntervalMs: 60_000,
-  deviationDistanceM: 20,
+  deviationDistanceM: 35,
   // Off until the walker answers the consent screen.
   preferenceLearningEnabled: false,
   learningConsent: "unset",

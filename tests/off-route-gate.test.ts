@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { OffRouteGate } from "@/lib/walk/deviation-detector";
 import { TrailFilter } from "@/lib/walk/trail-filter";
 import type { Coordinates } from "@/lib/types";
+import { DEFAULT_WALK_SETTINGS } from "@/lib/types/walk-settings";
 
 const M_PER_DEG = 111_320;
 const at = (northM: number, eastM = 0): Coordinates => ({ lat: 32 + northM / M_PER_DEG, lng: 34 + eastM / (M_PER_DEG * Math.cos((32 * Math.PI) / 180)) });
@@ -33,6 +34,18 @@ describe("OffRouteGate", () => {
     expect(g.next(false, 30, 18, 20, { trusted: true, stopped: true })).toBe(false);
     g.next(false, 45, 18, 20, { trusted: true, stopped: true });
     expect(g.next(false, 45, 18, 20, { trusted: true, stopped: true })).toBe(true);
+  });
+
+  it("while moving, 28 m off with a ±15 m fix is the sidewalk, not off route", () => {
+    const g = new OffRouteGate();
+    for (let i = 0; i < 4; i += 1) expect(g.next(false, 28, 15, 20, { trusted: true, stopped: false })).toBe(false);
+    // Clearly past the fix's own error is still off route.
+    g.next(false, 31, 15, 20, { trusted: true, stopped: false });
+    expect(g.next(false, 31, 15, 20, { trusted: true, stopped: false })).toBe(true);
+  });
+
+  it("a new walker's default distance is 35 m", () => {
+    expect(DEFAULT_WALK_SETTINGS.deviationDistanceM).toBe(35);
   });
 
   it("a walker really 25 m off the line gets the pill within 2 fixes", () => {

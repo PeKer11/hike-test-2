@@ -151,7 +151,7 @@ const OFF_ROUTE_CONFIRM_FIXES = 2;
 /**
  * Wraps `nextOffRouteState` so one bad fix cannot latch the pill on: only fixes the trail filter believed count, it
  * takes two such fixes in a row over the threshold to switch on, and a standing phone needs more than twice its own
- * accuracy. Switching off keeps the plain hysteresis.
+ * accuracy (a moving one, its accuracy plus 15 m). Switching off keeps the plain hysteresis.
  */
 export class OffRouteGate {
   private over = 0;
@@ -168,7 +168,8 @@ export class OffRouteGate {
     fix: { trusted: boolean; stopped: boolean },
   ): boolean {
     if (!fix.trusted || accuracyM > OFF_ROUTE_MAX_ACCURACY_M) return prev;
-    const threshold = fix.stopped ? Math.max(onM, 2 * accuracyM) : onM;
+    // Moving, the line must be cleared by the fix's own error plus a sidewalk's width.
+    const threshold = fix.stopped ? Math.max(onM, 2 * accuracyM) : Math.max(onM, accuracyM + 15);
     if (deviationM > threshold && deviationM > accuracyM) {
       if (prev) return true;
       this.over += 1;
