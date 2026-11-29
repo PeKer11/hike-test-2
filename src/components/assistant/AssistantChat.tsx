@@ -26,6 +26,7 @@ import type { Attraction, AttractionCategory, Coordinates } from "@/lib/types";
 import { ACCESS_PROFILES } from "@/lib/walk/access";
 import { BTN_ALT, BTN_ALT_SM, chipCell } from "@/components/ui/panel-style";
 import { isExploreRequest } from "@/lib/walk/chat/explore";
+import { asksWhatRemembered, MEMORY_COPY, type ProposedMemory } from "@/lib/preferences/memory-proposal";
 
 interface Message {
   role: "user" | "assistant";
@@ -44,6 +45,8 @@ interface AssistantReply {
   action: BuildAction | null;
   askLimits?: boolean;
   choices?: string[] | null;
+  /** What Sol offers to remember; nothing is saved until the walker taps yes (R6-4). */
+  proposedMemory?: ProposedMemory[] | null;
   paceKnown?: boolean;
   error?: string;
 }
@@ -100,6 +103,8 @@ interface AssistantChatProps {
   resetTick?: number;
   /** "Clear" was tapped: the planner drops its route and pins too. */
   onClear?: () => void;
+  /** The walker turned learning on from a memory card: an explicit yes. */
+  onEnableLearning?: () => void;
   /** The words of the chat's own chrome (the planner's language). The assistant answers in the language it is written to. */
   lang?: AssistantLang;
 }
@@ -417,7 +422,7 @@ function toAttraction(c: Candidate, params?: WalkParams): Attraction {
   };
 }
 
-export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, onClear, lang = "en" }: AssistantChatProps) {
+export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, onClear, onEnableLearning, lang = "en" }: AssistantChatProps) {
   const t = COPY[lang];
   const getCurrentWalkRef = useRef(getCurrentWalk);
   getCurrentWalkRef.current = getCurrentWalk;
@@ -463,6 +468,28 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
   const [limitsOpen, setLimitsOpen] = useState(false);
   const [askPace, setAskPace] = useState(false);
   const [choices, setChoices] = useState<string[]>([]);
+  const [memoryCards, setMemoryCards] = useState<Array<{ memory: ProposedMemory; status: "open" | "saving" | "saved" | "failed" | "declined" | "consent" }>>([]);
+  const mc = MEMORY_COPY[lang === "he" ? "he" : "en"];
+  const saveMemory = async (index: number, enable = false) => {
+    const card = memoryCards[index];
+    if (!card) return;
+    const set = (status: (typeof memoryCards)[number]["status"]) => setMemoryCards((cur) => cur.map((c, i) => (i === index ? { ...c, status } : c)));
+    set("saving");
+    try {
+      if (enable) {
+        const ok = await fetch("/api/consent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ consent: "granted" }) });
+        if (!ok.ok) return set("failed");
+        onEnableLearning?.();
+      }
+      const m = card.memory;
+      const body = m.kind === "fact" ? { kind: "fact", text: m.text } : { kind: "walked", source: m.source, placeRef: m.placeRef, ...(m.source === "google" ? {} : { label: m.text }), ...(m.walkedOn ? { walkedOn: m.walkedOn } : {}), origin: "chat" };
+      const res = await fetch("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (res.status === 403) return set("consent");
+      set(res.ok ? "saved" : "failed");
+    } catch {
+      set("failed");
+    }
+  };
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { defaults, setDefaults } = useAssistantDefaults();
   const [pending, setPending] = useState(false);
@@ -552,6 +579,7 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
 
   const newChat = () => {
     rememberChat(null);
+    setMemoryCards([]);
     setChatId(null);
     setMessages([]);
     setPlaces([]);
@@ -609,10 +637,17 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     const sentImages = override ? [] : images;
     const message = typed || (sentImages.length ? "🖼" : "");
     if (!message || pending || isBuilding) return;
+    // "What do you remember about me?" is answered here, from the app, never by a model.
+    if (!sentImages.length && asksWhatRemembered(typed)) {
+      if (!override) setText("");
+      setMessages((m) => [...m, { role: "user", content: typed }, { role: "assistant", content: mc.whatRemembered }]);
+      return;
+    }
     const ctl = new AbortController();
     inflight.current = { ctl, restore: { text, themes, images, choices, limitsOpen, count: messages.length, typedOverride: !!override } };
     setLimitsOpen(false);
     setChoices([]);
+    setMemoryCards([]);
     if (!override) {
       setText("");
       setThemes([]);
@@ -659,6 +694,7 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
       setLimitsOpen(data.askLimits === true);
       setAskPace(data.paceKnown === false && defaults.paceMinPerKm === undefined);
       setChoices(data.choices ?? []);
+      setMemoryCards((data.proposedMemory ?? []).slice(0, 2).map((memory) => ({ memory, status: "open" as const })));
       if (data.action) {
         const { params, stops } = data.action;
         const built = onBuild({
@@ -848,6 +884,34 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
               }}
             />
           )}
+          {!pending &&
+            memoryCards.map((card, i) => (
+              <div key={i} dir="auto" role="group" aria-label={mc.title} className="me-8 space-y-1.5 rounded-[13px] border-[1.5px] border-terra/40 bg-cream px-[14px] py-[10px] text-[15px] text-tk-body">
+                <p className="font-semibold text-tk-ink">{mc.title}</p>
+                <p>
+                  «<bdi>{card.memory.text}</bdi>»
+                </p>
+                {card.status === "open" || card.status === "saving" ? (
+                  <div className="flex gap-2 pt-1">
+                    <button type="button" disabled={card.status === "saving"} onClick={() => void saveMemory(i)} className="min-h-11 rounded-[10px] bg-tk-ink px-4 text-[14px] font-semibold text-tk-card disabled:opacity-60">
+                      {mc.yes}
+                    </button>
+                    <button type="button" onClick={() => setMemoryCards((cur) => cur.map((c, j) => (j === i ? { ...c, status: "declined" } : c)))} className="min-h-11 rounded-[10px] border-[1.5px] border-terra bg-cream px-4 text-[14px] font-semibold text-tk-check">
+                      {mc.no}
+                    </button>
+                  </div>
+                ) : card.status === "consent" ? (
+                  <div className="space-y-1.5">
+                    <p className="text-[13px] text-charcoal/70">{mc.needConsent}</p>
+                    <button type="button" onClick={() => void saveMemory(i, true)} className="min-h-11 rounded-[10px] bg-tk-ink px-4 text-[14px] font-semibold text-tk-card">
+                      {mc.enable}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-[13px] text-charcoal/60">{card.status === "saved" ? mc.saved : card.status === "declined" ? mc.declined : mc.notSaved}</p>
+                )}
+              </div>
+            ))}
           {choices.length > 0 && !pending && (
             <div className="flex flex-wrap gap-2">
               {choices.map((c) => (

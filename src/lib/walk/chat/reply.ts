@@ -1,3 +1,4 @@
+import type { ProposedMemory } from "@/lib/preferences/memory-proposal";
 import type { Coordinates } from "@/lib/types";
 import { haversineDistance } from "@/lib/utils/geo";
 import type { AmenityItem } from "@/lib/walk/companion/amenity-detour";
@@ -23,7 +24,9 @@ export type ChatAction =
   /** "Back to my route": get onto the planned line again (the walk sheet's own Back to my route). */
   | { kind: "rejoin"; label: string }
   /** Hand the walker's own words to the planner chat (Details + chat, text prefilled; the walker taps Send). */
-  | { kind: "ask-planner"; text: string; label: string };
+  | { kind: "ask-planner"; text: string; label: string }
+  /** "Remember this for next time?": saved only on the walker's tap (R6-4), handled by the chat itself. */
+  | { kind: "memory"; memory: ProposedMemory; label: string };
 
 /** A card that re-walks a set of the walk's own stops: `loop` ends it back at the start. */
 export interface ProposalRoute {

@@ -1,3 +1,4 @@
+import { gateProposals, type ProposedMemory } from "@/lib/preferences/memory-proposal";
 import { categoryOfGooglePlace, searchNearbyPlaces, searchTextPlaces, type GooglePlace } from "@/lib/api/google-places-client";
 import type { PlacesGate } from "@/lib/api/places-quota";
 import type { ProviderChoice } from "@/lib/llm/config";
@@ -24,7 +25,8 @@ export const WALK_SYSTEM = `You are Traike's companion for a walker who is walki
 - If they ask you to add or pick a stop, choose the best fit yourself (find_places, then propose_plan with exactly the number of places they asked for: a range or a vague amount means the smallest number, \"bigger\" or \"longer\" with no count means one, and one if they did not say; never add a place they did not ask for). If they asked you to ask first, do not search yet: ask one short question about the kind of place they want.
 - If nothing fits (no place found, or none inside the distance they asked for), call nothing_found and write no text.
 - An open proposal (below) is replaced by your new propose_plan: include whatever the walker still wants from it (find the places again if you need their ids). A plain question about it gets a short answer and no propose_plan.
-- Use what you know about the walker (below) to choose; never ask again for what you already know. When they tell you something lasting about themselves (diet, mobility, kids or a dog, strong likes or dislikes), call remember once. Never remember one-off requests.
+- Use what you know about the walker (below) to choose; never ask again for what you already know. When they tell you something lasting about themselves (diet, mobility, kids or a dog, strong likes or dislikes), call remember once in their own words; the app asks them to confirm, so never say it was saved. Never remember one-off requests.
+- Priority: the walker's newest message, then what they said earlier in this chat and the plan state, then remembered facts. A remembered fact is only a default: if this chat says otherwise, follow this chat; never argue from memory.
 - Use Pace and Time only when the walker asks about time or asks for a change: a plain question gets an answer and never a card (pace offers have their own card in the app). When they ask for a change on a late walk (see Pace: behind means one stop to cut or more time; ahead means one stop to add), call propose_plan with a first proposal, never decide for them. If the time is over (see Time) and they ask, propose which ONE stop to cut. If a remaining stop is far or they say they dislike it but really want another, propose dropping the others instead. If the order of the stops may no longer suit them (hunger, closing time), ask before suggesting a new order.
 - Never tell the walker to make a change themselves, and never say the app cannot do it, when propose_plan can. If propose_plan returns an error, fix the call as the error says and try once more; if it still fails, say in one short sentence what you could not set up.
 - Never mention opening hours, prices, crowds or accessibility unless the walker asked about them.
@@ -170,6 +172,8 @@ export interface WalkTurnInput {
   explore?: boolean;
   /** The walk's constraints and the stops it began with. */
   plan?: WalkPlanContext;
+  /** Google places the walker already walked (memory): not offered unless the walker names them. */
+  avoidPlaceIds?: string[];
 }
 
 /** A model that misreads a short or odd message says it was cut; the walker's words were complete. */
@@ -212,14 +216,15 @@ export async function runWalkTurn(
   input: WalkTurnInput,
   call: typeof callOpenAiTools = toolCallFor(input.choice.provider),
   search: WalkTurnPlaces = { text: searchTextPlaces, nearby: searchNearbyPlaces },
-): Promise<{ reply: string; proposal?: WalkProposal; noMatch?: NoMatchReason; remembered: string[]; billedMicros: number }> {
+): Promise<{ reply: string; proposal?: WalkProposal; noMatch?: NoMatchReason; proposedMemory?: ProposedMemory[]; billedMicros: number }> {
   const found = new Map<string, { name: string; coordinates: Coordinates; category: AttractionCategory }>();
   // What the walker said no to: such a place is never even listed to the model.
   const excludedKinds = new Set(input.plan?.excludedCategories ?? []);
   const excludedNames = new Set((input.plan?.excludedPlaces ?? []).map(normName));
   let proposal: WalkProposal | undefined;
   let noMatch: NoMatchReason | undefined;
-  const remembered: string[] = [];
+  const offered: ProposedMemory[] = [];
+  const avoided = new Set(input.avoidPlaceIds ?? []);
   let billedMicros = 0;
   const ceiling = input.costCeilingMicros ?? ceilingMicros("WALK_TURN_CEILING_USD", 0.08);
   // Numbers only in the system prompt; stop names and saved memory are outside text and go in as fenced data.
@@ -256,6 +261,13 @@ export async function runWalkTurn(
     ...(newest ? [{ role: "user", content: newest.content } as ChatMessage] : []),
   ];
   const newestWords = (newest?.content ?? "").trim().split(/\s+/).filter(Boolean).length;
+  const newestText = newest?.role === "user" ? newest.content : "";
+  // A place walked before is offered again only when the walker's own words name it ("שוב לגן מאיר").
+  const named = (name: string) => normName(newestText).includes(normName(name));
+  const mem = () => {
+    const kept = gateProposals(offered, { text: newestText, imageTurn: false });
+    return kept.length ? { proposedMemory: kept } : {};
+  };
   let reasked = false;
   const signal = AbortSignal.timeout(TURN_TIMEOUT_MS);
 
@@ -284,7 +296,7 @@ export async function runWalkTurn(
         messages.push({ role: "assistant", content: text }, { role: "user", content: COMPLETE_NUDGE });
         continue;
       }
-      return { reply: proposal || noMatch ? "" : text, proposal, noMatch, remembered, billedMicros };
+      return { reply: proposal || noMatch ? "" : text, proposal, noMatch, ...mem(), billedMicros };
     }
 
     messages.push({ role: "assistant", content: response.content, tool_calls: response.toolCalls });
@@ -340,6 +352,7 @@ export async function runWalkTurn(
             }))
             .filter(({ d }) => !query || asked === null || d <= radius)
             .filter(({ p, kind }) => !excludedKinds.has(kind) && !excludedNames.has(normName(p.name)))
+            .filter(({ p }) => !p.placeId || !avoided.has(p.placeId) || named(p.name))
             .filter(({ p }) => !anchor || haversineDistance(anchor, p.coordinates) > SAME_PLACE_M)
             .sort((a, b) => (anchor ? a.detourM - b.detourM : a.d - b.d))
             .slice(0, 5)
@@ -354,8 +367,8 @@ export async function runWalkTurn(
           const fact = typeof args.fact === "string" ? args.fact.trim().slice(0, 120) : "";
           if (fact.length < 3) output = { error: "fact too short" };
           else {
-            remembered.push(fact);
-            output = { ok: true, saved: fact };
+            offered.push({ kind: "fact", text: cleanUntrustedText(fact, 120) });
+            output = { ok: true, offered: fact, note: "the walker confirms it with a tap; do not say it is saved" };
           }
         } else if (name === "propose_plan") {
           const ids = [...new Set((args.add as string[]).map(String))];
@@ -396,7 +409,7 @@ export async function runWalkTurn(
       messages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(output) });
     }
     // The card carries the whole answer: no need to pay for a closing sentence the app would drop.
-    if (proposal || noMatch) return { reply: "", proposal, noMatch, remembered, billedMicros };
+    if (proposal || noMatch) return { reply: "", proposal, noMatch, ...mem(), billedMicros };
   }
-  return { reply: "", proposal, noMatch, remembered, billedMicros };
+  return { reply: "", proposal, noMatch, ...mem(), billedMicros };
 }

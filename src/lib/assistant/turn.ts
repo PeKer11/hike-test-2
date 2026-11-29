@@ -13,6 +13,7 @@ import { coarseCoords, UNTRUSTED_SYSTEM_RULE, wrapUntrusted } from "@/lib/llm/sa
 import { BilledFailureError } from "@/lib/llm/types";
 import { confirmLabel, isHebrew, keepLabel, relaxations, warningLine } from "./safety-diff";
 import { ASSISTANT_SYSTEM } from "./prompt";
+import { gateProposals, type ProposedMemory } from "@/lib/preferences/memory-proposal";
 import type { AssistantState, BuildAction } from "./state";
 import { makeBudget } from "@/lib/walk/routing-budget";
 import { TURN_ROUTING_CALLS } from "./route-check";
@@ -55,8 +56,8 @@ export interface TurnResult {
   action?: BuildAction;
   askLimits?: boolean;
   choices?: string[];
-  /** Lasting facts Sol decided to save this turn. */
-  remembered?: string[];
+  /** What Sol offers to remember, after the gates; only the walker's tap saves it (R6-4). */
+  proposedMemory?: ProposedMemory[];
   billedMicros: number;
 }
 
@@ -107,12 +108,17 @@ export async function runAssistantTurn(
   let choices: string[] | undefined;
   let honestChoice: string[] | undefined;
   let defaultAreaStart: { name: string; coordinates: NonNullable<AssistantState["origin"]> } | undefined;
-  const remembered: string[] = [];
+  const offered: ProposedMemory[] = [];
   let billedMicros = 0;
   const before = input.state;
   const last = input.history[input.history.length - 1];
   const hebrew = isHebrew(last?.content ?? "");
   const imageTurn = (last?.images?.length ?? 0) > 0;
+  // Only what the walker typed in this message can be offered for memory: never from an image or a tool result alone.
+  const proposed = () => {
+    const kept = gateProposals(offered, { text: last?.role === "user" ? last.content : "", imageTurn });
+    return kept.length ? { proposedMemory: kept } : {};
+  };
   // A refused safety clear is allowed only when the walker's next message is exactly the confirm button the server offered.
   if (state.safetyClear) {
     const { safetyClear, ...rest } = state;
@@ -192,7 +198,7 @@ export async function runAssistantTurn(
     if (cancelled()) throw new TurnCancelledError(billedMicros);
 
     if (response.toolCalls.length === 0) {
-      return { reply: finish((response.content ?? "").trim()), state, action, choices: choices ?? honestChoice, remembered, billedMicros };
+      return { reply: finish((response.content ?? "").trim()), state, action, choices: choices ?? honestChoice, ...proposed(), billedMicros };
     }
     messages.push({ role: "assistant", content: response.content, tool_calls: response.toolCalls });
     for (const tc of response.toolCalls) {
@@ -223,7 +229,7 @@ export async function runAssistantTurn(
       if (run.action) action = run.action;
       if (run.askLimits) askLimits = true;
       if (run.choices) choices = run.choices;
-      if (run.remember) remembered.push(run.remember);
+      if (run.proposedMemory) offered.push(run.proposedMemory);
       messages.push({ role: "tool", tool_call_id: tc.id, content: run.output });
       if (tc.function.name === "build_walk" && run.action) {
         try {
@@ -254,7 +260,7 @@ export async function runAssistantTurn(
       if (cancelled()) throw new TurnCancelledError(billedMicros);
       // Said by the server, so a rule that was not fully checked is never left out of the reply.
       const reply = finish(`${(final?.content ?? "").trim()}${unchecked.length ? `\n\n${hebrew ? "⚠ לא הצלחתי לאמת עד הסוף" : "⚠ Could not fully verify"}: ${unchecked.join(", ")}` : ""}`.trim());
-      return { reply, state, action, askLimits, choices: choices ?? honestChoice, remembered, billedMicros };
+      return { reply, state, action, askLimits, choices: choices ?? honestChoice, ...proposed(), billedMicros };
     }
   }
   if (cancelled()) throw new TurnCancelledError(billedMicros);
@@ -279,7 +285,7 @@ export async function runAssistantTurn(
     state,
     action,
     choices: choices ?? honestChoice,
-    remembered,
+    ...proposed(),
     billedMicros,
   };
 }

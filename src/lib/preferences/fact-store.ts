@@ -318,6 +318,30 @@ export async function learnFactsFromText(
 }
 
 /**
+ * A fact the walker confirmed with a tap on "remember this?" (R6-4): stored as they saw it, no model in between.
+ * A repeat counts as one more occurrence. Returns the row id, or null when it could not be written.
+ */
+export async function saveConfirmedFact(
+  supabase: ServerClient,
+  userId: string,
+  text: string,
+  now: Date = new Date(),
+): Promise<string | null> {
+  try {
+    const existing = await getStandingFacts(supabase, userId);
+    const key = normalizeFactKey(text);
+    const known = existing.find((fact) => fact.key === key);
+    const id = await upsertFact(supabase, userId, { text, importance: 2, replaces: null }, known, now);
+    if (id && !known) {
+      await evictToCap(supabase, userId, [...existing, { id, text, key, importance: 2, occurrenceCount: 1, lastSeenAt: now.getTime() }], now);
+    }
+    return id;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Forget one fact, by the walker's own hand from the "Things I remember about
  * you" list. A memory that silently changes results and cannot be deleted is
  * the single worst outcome of this feature.

@@ -295,3 +295,24 @@ describe("category-aware discovery (P5)", () => {
     expect(search).not.toHaveBeenCalled();
   });
 });
+
+describe("memory in the walk chat (R6-4)", () => {
+  it("remember is a proposal for the walker to confirm, not a save", async () => {
+    const m = model([() => ({ content: null, toolCalls: [tc("r", "remember", { fact: "צמחוני" })] }), () => ({ content: "רשמתי", toolCalls: [] })]);
+    const r = await runWalkTurn({ history: [{ role: "user", content: "אני צמחוני" }], position: { lat: 32, lng: 34 }, stops: [], choice }, m.call as never);
+    expect(r.proposedMemory).toEqual([{ kind: "fact", text: "צמחוני" }]);
+  });
+
+  it("a place already walked is not offered for 'another garden', but is when the walker names it", async () => {
+    const gan = { ...place("גן מאיר", 1), placeId: "ChIJgan" };
+    search.mockResolvedValue([gan, { ...place("גן העצמאות", 2), placeId: "ChIJother" }]);
+    const offered = async (text: string) => {
+      const m = model([() => ({ content: null, toolCalls: [tc("f", "find_places", { query: "גן" })] }), () => ({ content: "ok", toolCalls: [] })]);
+      await runWalkTurn({ history: [{ role: "user", content: text }], position: { lat: 32, lng: 34 }, stops: [], choice, avoidPlaceIds: ["ChIJgan"] }, m.call as never);
+      const tool = m.reqs[1].messages.find((x) => x.role === "tool");
+      return String(tool?.content ?? "");
+    };
+    expect(await offered("תציע עוד גן")).not.toContain("גן מאיר");
+    expect(await offered("שוב לגן מאיר")).toContain("גן מאיר");
+  });
+});

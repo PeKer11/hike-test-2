@@ -19,14 +19,12 @@ import { getPreferredCategoryWeights, getProfileDefaults } from "@/lib/preferenc
 import { runAssistantTurn, TurnCancelledError, type TurnMessage } from "@/lib/assistant/turn";
 import { runShapeTurn } from "@/lib/assistant/shape-turn";
 import { noRetraceFromText, routeShapeFromText } from "@/lib/walk/chat/constraints";
-import { selectFactsForPrompt } from "@/lib/preferences/fact-extractor";
-import { getStandingFacts, learnFactsFromText } from "@/lib/preferences/fact-store";
+import { buildMemoryNote } from "@/lib/preferences/memory-note";
 import { runMeteredTurn } from "@/lib/llm/llm-client";
 import { ceilingMicros } from "@/lib/llm/pricing";
 import { coarseCoords } from "@/lib/llm/sanitize";
 import { defaultTurnLock, TurnBusyError } from "@/lib/llm/turn-lock";
 import { LlmBudgetExceededError } from "@/lib/llm/types";
-import { hasLearningConsent } from "@/lib/preferences/consent";
 import { redactForLog } from "@/lib/utils/redact";
 import { placesNote } from "@/lib/assistant/places-note";
 import { listPlaces } from "@/lib/places/saved-places";
@@ -188,14 +186,13 @@ export async function POST(request: Request): Promise<NextResponse> {
     state = { ...state, params: { ...state.params, paceMinPerKm: profile.walkingPaceMinPerKm } };
   }
   const taste = tasteNote(defaults, learned);
-  const facts = selectFactsForPrompt(await getStandingFacts(supabase, user.id), new Date());
+  // Facts and places already walked, from earlier chats: a default this chat overrides (R6-4).
+  const memory = await buildMemoryNote(supabase, user.id, new Date());
   const savedPlaces = await listPlaces(supabase, user.id).catch(() => []);
   const currentWalk = parseCurrentWalk(body.current);
   if (currentWalk) state = seedWalkingParams(seedCurrentWalk(state, currentWalk), currentWalk);
   const memoryNote =
-    (facts.length
-      ? `\nWhat you already remember about this walker (use it, do not ask again): ${facts.map((f) => f.text).join("; ")}.`
-      : "") +
+    memory.note +
     placesNote(savedPlaces) +
     queuedNote(body.queued) +
     currentWalkNote(state) +
@@ -206,8 +203,8 @@ export async function POST(request: Request): Promise<NextResponse> {
   state = {
     ...state,
     avoid: {
-      placeIds: visitedSaved.filter((p) => p.source === "google").map((p) => p.placeRef),
-      spots: visitedSaved.flatMap((p) => (p.coordinates ? [p.coordinates] : [])),
+      placeIds: [...new Set([...visitedSaved.filter((p) => p.source === "google").map((p) => p.placeRef), ...memory.avoidPlaceIds])],
+      spots: [...visitedSaved.flatMap((p) => (p.coordinates ? [p.coordinates] : [])), ...memory.avoidSpots],
     },
   };
   if (typeof body.timeZone === "string" && tzOffsetMin(body.timeZone, Date.now()) !== null) state = { ...state, params: { ...state.params, timeZone: body.timeZone } };
@@ -307,10 +304,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     // The walker undid the send: nothing is saved.
     if (request.signal.aborted) return NextResponse.json({ error: "cancelled" }, { status: 499 });
 
-    // Sol only signals that something is worth keeping; what is stored is learned from the walker's own typed message, never from the model's wording (which can echo text from a place name or an image).
-    if ((result.turn.remembered ?? []).length > 0 && images.length === 0 && (await hasLearningConsent(supabase, user.id))) {
-      await learnFactsFromText(supabase, user.id, message, { userId: user.id, ip: callerKey(request) }).catch(() => null);
-    }
+    // Nothing is remembered here: a proposal goes back as a card, and only the walker's tap saves it (POST /api/memory).
 
     // A new chat is created only once the turn succeeded, so a failed or undone first message leaves no orphan chat and prunes nothing.
     if (!chatId) {
@@ -359,6 +353,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       action: result.turn.action ?? null,
       askLimits: result.turn.askLimits ?? false,
       choices: result.turn.choices ?? null,
+      ...(result.turn.proposedMemory?.length && images.length === 0 ? { proposedMemory: result.turn.proposedMemory } : {}),
       paceKnown: Boolean(result.turn.state.params.paceMinPerKm),
     });
   } catch (error) {

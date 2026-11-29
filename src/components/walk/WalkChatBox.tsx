@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { ChatIcon, ChevronDownIcon } from "@/components/ui/icons";
 import type { WalkChat } from "@/lib/hooks/useWalkChat";
 import { CHAT_COPY } from "@/lib/walk/chat/chat-copy";
+import { MEMORY_COPY } from "@/lib/preferences/memory-proposal";
 import { proposalLines, violationButtons } from "@/lib/walk/chat/proposal";
 import type { ChatLang } from "@/lib/walk/chat/reply";
 
@@ -111,6 +112,35 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = f
           aria-live="polite"
         >
           {chat.messages.map((m) => {
+            const memory = m.actions.find((a) => a.kind === "memory");
+            if (memory?.kind === "memory") {
+              const mc = MEMORY_COPY[lang];
+              const closed = m.used || m.superseded;
+              return (
+                <li key={m.id} dir="auto" className="text-start">
+                  <Card className="space-y-1 p-3 text-[15px] text-charcoal">
+                    <p className="font-semibold">{mc.title}</p>
+                    <p>
+                      «<bdi>{memory.memory.text}</bdi>»
+                    </p>
+                    {closed ? (
+                      <p className="text-[13px] text-charcoal/60">
+                        {m.declined || (!m.used && m.superseded) ? mc.declined : m.outcome === "applied" ? mc.saved : m.outcome === "failed" ? [mc.notSaved, m.note].filter(Boolean).join(": ") : "…"}
+                      </p>
+                    ) : (
+                      <div className="flex gap-2 pt-1">
+                        <Button type="button" onClick={() => chat.runAction(m.id, m.actions.indexOf(memory))} className="min-h-9 px-4 text-[13px]">
+                          {mc.yes}
+                        </Button>
+                        <Button type="button" variant="secondary" onClick={() => chat.decline(m.id)} className="min-h-9 px-4 text-[13px]">
+                          {mc.no}
+                        </Button>
+                      </div>
+                    )}
+                  </Card>
+                </li>
+              );
+            }
             const proposal = m.actions.find((a) => a.kind === "proposal");
             if (proposal?.kind === "proposal") {
               const closed = m.used || m.superseded;

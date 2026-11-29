@@ -32,6 +32,11 @@ const COPY = {
     needLearning: "For your ratings to improve your routes, turn on 'Remember my preferences'.",
     enable: "Turn on",
     stopAsking: "Don't ask again",
+    rememberPlaces: "Remember that you were at these places?",
+    yes: "Yes",
+    no: "No",
+    placesSaved: "✓ Saved: later walks will not suggest them unless you ask.",
+    placesNotSaved: "Not saved.",
   },
   he: {
     title: "איך היו העצירות?",
@@ -55,6 +60,11 @@ const COPY = {
     needLearning: "כדי שהדירוג ישפר את המסלולים, צריך להפעיל 'לזכור את ההעדפות שלי'",
     enable: "להפעיל",
     stopAsking: "לא לשאול שוב",
+    rememberPlaces: "לזכור שהייתי במקומות האלה?",
+    yes: "כן",
+    no: "לא",
+    placesSaved: "✓ נשמר: לא אציע אותם שוב אלא אם תבקשו.",
+    placesNotSaved: "לא נשמר.",
   },
 } as const;
 
@@ -99,6 +109,30 @@ export function WalkFeedbackCard({
   const [comment, setComment] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isDone, setIsDone] = useState(false);
+  // "Remember I was at these places?" (R6-4): one tap per walk, never automatic.
+  const [placesMemory, setPlacesMemory] = useState<"ask" | "saving" | "saved" | "failed" | "declined" | "consent">("ask");
+  const rememberPlaces = async () => {
+    setPlacesMemory("saving");
+    let consent = false;
+    let ok = 0;
+    for (const a of attractions) {
+      const google = a.id.startsWith("google-") ? a.id.slice("google-".length) : null;
+      const body = google
+        ? { kind: "walked", source: "google", placeRef: google, origin: "walk_end" }
+        : { kind: "walked", source: "osm", placeRef: `${a.coordinates.lat.toFixed(4)},${a.coordinates.lng.toFixed(4)}`, label: a.name, origin: "walk_end" };
+      try {
+        const res = await fetch("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        if (res.status === 403) {
+          consent = true;
+          break;
+        }
+        if (res.ok) ok += 1;
+      } catch {
+        // counted as not saved
+      }
+    }
+    setPlacesMemory(consent ? "consent" : ok === attractions.length && ok > 0 ? "saved" : "failed");
+  };
 
   const send = async (body: Record<string, unknown>, learn = learnPreferences) => {
     try {
@@ -296,6 +330,28 @@ export function WalkFeedbackCard({
           {isSaving ? t.saving : t.send}
         </Button>
       </div>
+
+      {attractions.length > 0 && placesMemory !== "declined" && (
+        <div data-testid="remember-places" className="space-y-2 rounded-lg bg-forest/5 px-3 py-2">
+          {placesMemory === "ask" || placesMemory === "saving" ? (
+            <>
+              <p className="text-[14px] font-semibold text-charcoal">{t.rememberPlaces}</p>
+              <div className="flex gap-2">
+                <Button disabled={placesMemory === "saving"} onClick={() => void rememberPlaces()} className="min-h-11 px-5">
+                  {t.yes}
+                </Button>
+                <Button variant="secondary" onClick={() => setPlacesMemory("declined")} className="min-h-11 px-5">
+                  {t.no}
+                </Button>
+              </div>
+            </>
+          ) : placesMemory === "consent" ? (
+            <p className="text-[13px] text-charcoal/70">{t.needLearning}</p>
+          ) : (
+            <p className="text-[13px] text-charcoal/70">{placesMemory === "saved" ? t.placesSaved : t.placesNotSaved}</p>
+          )}
+        </div>
+      )}
 
       <button
         type="button"

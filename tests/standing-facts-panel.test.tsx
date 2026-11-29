@@ -251,3 +251,25 @@ describe("StandingFactsPanel", () => {
     });
   });
 });
+
+describe("places already walked (R6-4)", () => {
+  it("in Hebrew lists the places walked, each with a delete that removes that row on the account", async () => {
+    const calls: Call[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, method: init?.method ?? "GET" });
+        if (url === "/api/memory") return { ok: true, json: async () => ({ walked: [{ id: "w1", label: "גן מאיר", source: "area", walkedOn: "2026-11-28", createdAt: new Date().toISOString() }] }) };
+        if (init?.method === "DELETE") return { ok: true, status: 204, json: async () => ({}) };
+        return { ok: true, json: async () => [] };
+      }),
+    );
+    render(<StandingFactsPanel isSignedIn learnPreferences lang="he" />);
+    fireEvent.click(await screen.findByRole("button", { name: /מה שאני זוכר עליכם/ }));
+    const places = within(screen.getByRole("list", { name: "מקומות שכבר הלכת בהם" }));
+    expect(places.getByText("גן מאיר")).toBeTruthy();
+    fireEvent.click(places.getByRole("button", { name: "מחיקה: גן מאיר" }));
+    await waitFor(() => expect(calls).toContainEqual({ url: "/api/memory?kind=walked&id=w1", method: "DELETE" }));
+    expect(screen.queryByText("גן מאיר")).toBeNull();
+  });
+});

@@ -5121,6 +5121,7 @@ export function WalkPlannerApp({
                   lang={uiLang === "he" ? "he" : "en"}
                   prefill={chatPrefill}
                   resetTick={chatResetTick}
+                  onEnableLearning={() => setWalkSettings({ learningConsent: "granted", preferenceLearningEnabled: true })}
                   onClear={handleClearAll}
                   origin={currentPosition ?? mapClickedCoords ?? null}
                   isBuilding={isWalkPlanLoading}

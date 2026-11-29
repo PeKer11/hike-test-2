@@ -1,0 +1,58 @@
+/** R6-4: the planner route never saves a fact on its own; it returns the proposal, and walked places steer find_nearby. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/api/ors-client", () => ({ getMatrix: vi.fn(), getDirections: vi.fn() }));
+vi.mock("@/lib/api/google-places-client", () => ({ googlePlacesAvailable: () => false, searchTextPlaces: vi.fn(async () => []), searchNearbyPlaces: vi.fn(async () => []) }));
+
+const { learnFactsFromText, runAssistantTurn } = vi.hoisted(() => ({
+  learnFactsFromText: vi.fn(async () => ({ facts: [], contradictions: [] })),
+  runAssistantTurn: vi.fn(async (input: { state: unknown }) => ({ reply: "בסדר", state: input.state, remembered: ["vegetarian"], proposedMemory: [{ kind: "fact", text: "vegetarian" }], billedMicros: 1 })),
+}));
+vi.mock("@/lib/preferences/fact-store", () => ({ getStandingFacts: async () => [], learnFactsFromText }));
+vi.mock("@/lib/preferences/consent", () => ({ hasLearningConsent: async () => true }));
+vi.mock("@/lib/llm/llm-client", () => ({ runMeteredTurn: async (_c: unknown, _t: unknown, fn: (c: unknown, e: unknown) => Promise<{ value: unknown }>) => (await fn({ provider: "openai", model: "m" }, undefined)).value }));
+vi.mock("@/lib/assistant/turn", async (orig) => ({ ...(await orig<typeof import("@/lib/assistant/turn")>()), runAssistantTurn }));
+
+const rowsFor: Record<string, unknown> = {};
+function chain(table: string) {
+  const c: Record<string, unknown> = {};
+  for (const m of ["select", "eq", "is", "order", "limit", "range", "update", "delete", "in", "gte", "insert", "upsert"]) c[m] = () => c;
+  const result = () => (table === "assistant_chats" ? { data: { id: "chat1" }, error: null } : { data: rowsFor[table] ?? [], error: null });
+  c.single = async () => result();
+  c.maybeSingle = async () => result();
+  c.then = (resolve: (v: unknown) => void) => resolve(result());
+  return c;
+}
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: "u1" } } }) }, from: (t: string) => chain(t) }) }));
+
+import { POST } from "@/app/api/assistant/route";
+
+const post = (message: string) =>
+  POST(new Request("http://localhost/api/assistant", { method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.7" }, body: JSON.stringify({ message }) }));
+
+beforeEach(() => {
+  learnFactsFromText.mockClear();
+  runAssistantTurn.mockClear();
+  rowsFor.walked_places = [
+    { id: "w1", source: "google", place_ref: "gp-1", label: null, walked_on: null, created_at: new Date().toISOString() },
+    { id: "w2", source: "area", place_ref: "גן מאיר", label: "גן מאיר", walked_on: null, created_at: new Date().toISOString() },
+  ];
+});
+
+describe("POST /api/assistant memory (R6-4)", () => {
+  it("does not save a fact on its own and hands the proposal to the walker", async () => {
+    const res = await post("אני צמחוני");
+    const body = await res.json();
+    expect(learnFactsFromText).not.toHaveBeenCalled();
+    expect(body.proposedMemory).toEqual([{ kind: "fact", text: "vegetarian" }]);
+  });
+
+  it("walked places go into avoid and the memory note, never into the walk's params", async () => {
+    await post("תציע עוד גן");
+    const input = runAssistantTurn.mock.calls[0][0] as { state: { avoid: { placeIds: string[] }; params: Record<string, unknown> }; memoryNote: string };
+    expect(input.state.avoid.placeIds).toContain("gp-1");
+    expect(input.memoryNote).toContain("גן מאיר");
+    expect(JSON.stringify(input.state.params)).not.toContain("גן מאיר");
+  });
+});

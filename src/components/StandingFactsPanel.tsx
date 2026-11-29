@@ -16,6 +16,14 @@ import type { StoredFact } from "@/lib/preferences/fact-extractor";
  * the injection, not after it.
  */
 
+interface WalkedRow {
+  id: string;
+  label: string | null;
+  source: string;
+  walkedOn: string | null;
+  createdAt: string;
+}
+
 interface StandingFactsPanelProps {
   /** Whether there is an account to read facts from. */
   isSignedIn?: boolean;
@@ -59,6 +67,26 @@ export function StandingFactsPanel({
   // Read once, when the facts land, rather than on every render: "heard 3 days
   // ago" must not change under the walker because something else re-rendered.
   const [loadedAt, setLoadedAt] = useState(0);
+
+  // Places the walker said they already walked (R6-4): read beside the facts, deleted one by one.
+  const [walked, setWalked] = useState<WalkedRow[]>([]);
+  useEffect(() => {
+    if (!isSignedIn) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/memory");
+        if (!res.ok) return;
+        const data = (await res.json()) as { walked?: unknown };
+        if (!cancelled && Array.isArray(data?.walked)) setWalked(data.walked as WalkedRow[]);
+      } catch {
+        // nothing stored, or the table is not there yet
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isSignedIn]);
 
   useEffect(() => {
     if (!isSignedIn) {
@@ -139,7 +167,44 @@ export function StandingFactsPanel({
     })();
   };
 
-  if (!isSignedIn || facts.length === 0) {
+  const placeName = (p: WalkedRow) => p.label ?? (he ? "מקום ממפות Google" : "A Google Maps place");
+  const forgetPlace = (place: WalkedRow) => {
+    setWalked((current) => current.filter((p) => p.id !== place.id));
+    setForgetError(null);
+    void (async () => {
+      try {
+        const res = await fetch(`/api/memory?kind=walked&id=${encodeURIComponent(place.id)}`, { method: "DELETE" });
+        if (res.ok) return;
+      } catch {
+        // still on the account
+      }
+      setWalked((current) => [place, ...current]);
+      setForgetError(he ? `לא הצלחנו למחוק את "${placeName(place)}". נסו שוב.` : `Couldn't delete "${placeName(place)}". Try again.`);
+    })();
+  };
+  const [confirmAll, setConfirmAll] = useState(false);
+  const forgetAll = () => {
+    if (!confirmAll) {
+      setConfirmAll(true);
+      return;
+    }
+    setConfirmAll(false);
+    void (async () => {
+      try {
+        const res = await fetch("/api/memory?all=1", { method: "DELETE" });
+        if (res.ok) {
+          setFacts([]);
+          setWalked([]);
+          return;
+        }
+      } catch {
+        // nothing was deleted
+      }
+      setForgetError(he ? "לא הצלחנו למחוק הכול. נסו שוב." : "Couldn't delete everything. Try again.");
+    })();
+  };
+
+  if (!isSignedIn || (facts.length === 0 && walked.length === 0)) {
     return null;
   }
 
@@ -151,7 +216,7 @@ export function StandingFactsPanel({
         onClick={() => setIsOpen((open) => !open)}
         className="tk-bar w-full cursor-pointer"
       >
-        <span>{he ? "מה שאני זוכר עליכם" : "Things I remember about you"} ({facts.length})</span>
+        <span>{he ? "מה שאני זוכר עליכם" : "Things I remember about you"} (<bdi>{facts.length + walked.length}</bdi>)</span>
         <span aria-hidden="true">{isOpen ? "−" : "+"}</span>
       </button>
 
@@ -180,6 +245,36 @@ export function StandingFactsPanel({
               </li>
             ))}
           </ul>
+          {walked.length > 0 && (
+            <>
+              <p className="pt-1 text-[13px] font-semibold text-charcoal/70">{he ? "מקומות שכבר הלכת בהם" : "Places you already walked"}</p>
+              <ul aria-label={he ? "מקומות שכבר הלכת בהם" : "Places you already walked"} className="space-y-1">
+                {walked.map((place) => (
+                  <li key={place.id} dir="auto" className="flex items-center justify-between gap-2 rounded-md bg-paper/70 px-2 py-1.5 text-[13px]">
+                    <span className="text-charcoal/80">
+                      <bdi>{placeName(place)}</bdi>
+                      {(place.walkedOn ?? place.createdAt) && (
+                        <span className="ms-2 text-charcoal/40">
+                          <bdi dir="ltr">{new Date(place.walkedOn ?? place.createdAt).toLocaleDateString(he ? "he-IL" : "en-GB")}</bdi>
+                        </span>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => forgetPlace(place)}
+                      aria-label={`${he ? "מחיקה" : "Delete"}: ${placeName(place)}`}
+                      className="min-h-9 shrink-0 cursor-pointer rounded-full px-2 text-[13px] font-semibold text-terra hover:bg-terra/10"
+                    >
+                      {he ? "מחיקה" : "Delete"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <button type="button" onClick={forgetAll} className="min-h-9 cursor-pointer rounded-full px-2 text-[13px] font-semibold text-terra hover:bg-terra/10">
+            {confirmAll ? (he ? "למחוק את כל מה שזכרתי?" : "Delete everything I remember?") : he ? "מחיקת הכול" : "Delete all"}
+          </button>
           {forgetError && (
             <p
               role="alert"

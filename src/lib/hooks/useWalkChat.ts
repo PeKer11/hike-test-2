@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { AttractionCategory, Coordinates } from "@/lib/types";
 import { isAffirm, isDecline } from "@/lib/walk/chat/affirm";
+import { asksWhatRemembered, MEMORY_COPY, type ProposedMemory } from "@/lib/preferences/memory-proposal";
 import { durationOnlyFromText, keepSameFromText, loopFromText, noRetraceFromText } from "@/lib/walk/chat/constraints";
 import { estimatePreview, proposalLines, type ProposalPreview } from "@/lib/walk/chat/proposal";
 import { CHAT_COPY, noMatchText } from "@/lib/walk/chat/chat-copy";
@@ -264,6 +265,19 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
       const message = messagesRef.current.find((m) => m.id === messageId);
       const action = message?.actions[actionIndex];
       if (!message || message.used || !action || usedIds.current.has(messageId)) return "noop";
+      // A memory card is the chat's own: the tap is the walker's consent to this one write, and the line says what happened.
+      if (action.kind === "memory") {
+        usedIds.current.add(messageId);
+        setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, used: true, outcome: "pending" } : m)));
+        const mcopy = MEMORY_COPY[depsRef.current.lang];
+        const m = action.memory;
+        const body = m.kind === "fact" ? { kind: "fact", text: m.text } : { kind: "walked", source: m.source, placeRef: m.placeRef, ...(m.source === "google" ? {} : { label: m.text }), ...(m.walkedOn ? { walkedOn: m.walkedOn } : {}), origin: "chat" };
+        void (depsRef.current.doFetch ?? fetch)("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+          .then((res) => (res.ok ? { outcome: "applied" as const } : { outcome: "failed" as const, note: res.status === 403 ? mcopy.needConsent : undefined }))
+          .catch(() => ({ outcome: "failed" as const, note: undefined }))
+          .then((r) => setMessages((prev) => prev.map((x) => (x.id === messageId ? { ...x, outcome: r.outcome, note: r.note } : x))));
+        return "started";
+      }
       // A card that breaks what the walker asked for has no Approve: only its own two ways out (repair, approveOver).
       if (action.kind === "proposal" && message.preview?.status === "violates") return "noop";
       if (action.kind === "proposal" && action.fitMinutes !== undefined && message.preview?.status !== "ready") return "noop";
@@ -346,6 +360,11 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
       const { lang, isSignedIn, getContext, doFetch, freeChat } = depsRef.current;
       const copy = CHAT_COPY[lang];
       push("user", text);
+      // "What do you remember about me?" is answered on the device, never by a model.
+      if (asksWhatRemembered(text)) {
+        push("app", MEMORY_COPY[lang].whatRemembered);
+        return;
+      }
       depsRef.current.onWalkerText?.(text);
 
       const ctx = getContext();
@@ -546,6 +565,7 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
             reply?: string;
             proposal?: { adds?: Array<{ name: string; coordinates: Coordinates; distM?: number; category?: AttractionCategory }>; skipStopIndexes?: number[]; headBack?: boolean; loop?: boolean; sameStops?: boolean };
             noMatch?: "none_near" | "outside_radius" | "search_limit";
+            proposedMemory?: ProposedMemory[];
             code?: string;
           };
           if (res.status === 429) {
@@ -593,6 +613,9 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
             }
           }
           replace(thinkingId, data.reply || (lang === "he" ? "לא הצלחתי לענות, נסו שוב." : "I couldn't answer, try again."));
+          // One card at a time: a memory offer comes only with a plain reply, as its own card under it.
+          const memory = (data.proposedMemory ?? [])[0];
+          if (memory && data.reply) push("app", "", [{ kind: "memory", memory, label: MEMORY_COPY[lang].yes }]);
         } catch {
           if (controller.signal.aborted) replace(thinkingId, copy.timeout);
           else fellBack = true;

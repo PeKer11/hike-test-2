@@ -1,3 +1,4 @@
+import type { ProposedMemory } from "@/lib/preferences/memory-proposal";
 import { searchNearbyPlaces, searchTextPlaces } from "@/lib/api/google-places-client";
 import type { PlacesGate } from "@/lib/api/places-quota";
 import { cleanUntrustedText, coarseCoords } from "@/lib/llm/sanitize";
@@ -275,11 +276,25 @@ export const ASSISTANT_TOOLS: ToolDef[] = [
     function: {
       name: "remember",
       description:
-        "Save ONE lasting fact about the walker for all future chats: a diet, a mobility limit, who they walk with, a strong like or dislike, a habit. Short phrase in the walker's language, e.g. 'does not eat meat', 'walks with a stroller'. Only things that stay true beyond this walk; never a one-off request, a place, or a limit for this walk.",
+        "Offer to save ONE lasting fact about the walker for future chats: a diet, a mobility limit, who they walk with, a strong like or dislike, a habit. Short phrase in the walker's language using their own words, e.g. 'does not eat meat', 'walks with a stroller'. The app asks the walker to confirm with a tap: never say it is saved. Only things that stay true beyond this walk; never a one-off request, a place, or a limit for this walk.",
       parameters: {
         type: "object",
         properties: { fact: { type: "string" } },
         required: ["fact"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "remember_walked_place",
+      description:
+        "The walker says they already walked to / visited a place (\"I was at X yesterday\"): after search_place finds it, offer to remember it so later walks do not suggest it again. The app asks the walker to confirm with a tap: never say it is saved. walked_on = YYYY-MM-DD when they said when.",
+      parameters: {
+        type: "object",
+        properties: { candidate_id: { type: "string" }, walked_on: { type: "string" } },
+        required: ["candidate_id"],
         additionalProperties: false,
       },
     },
@@ -425,8 +440,8 @@ export interface ToolRun {
   action?: BuildAction;
   askLimits?: boolean;
   choices?: string[];
-  /** A lasting fact Sol asked to save; the route stores it. */
-  remember?: string;
+  /** Something Sol offers to remember; only the walker's tap saves it (R6-4). */
+  proposedMemory?: ProposedMemory;
   /** A default town start to announce without pausing the planning turn. */
   defaultAreaStart?: { name: string; coordinates: Coordinates };
 }
@@ -967,9 +982,20 @@ export async function runTool(
     }
 
     if (name === "remember") {
-      const fact = typeof args.fact === "string" ? args.fact.trim().slice(0, 120) : "";
+      const fact = typeof args.fact === "string" ? cleanUntrustedText(args.fact, 120) : "";
       if (fact.length < 3) return { output: JSON.stringify({ error: "fact too short" }), state };
-      return { output: JSON.stringify({ ok: true, saved: fact }), state, remember: fact };
+      return { output: JSON.stringify({ ok: true, offered: fact, note: "the walker confirms it with a tap; do not say it is saved" }), state, proposedMemory: { kind: "fact", text: fact } };
+    }
+
+    if (name === "remember_walked_place") {
+      const c = state.candidates.find((x) => x.id === args.candidate_id);
+      if (!c) return { output: JSON.stringify({ error: "unknown candidate_id: call search_place first" }), state };
+      const walkedOn = typeof args.walked_on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(args.walked_on) ? args.walked_on : undefined;
+      const proposal: ProposedMemory =
+        c.category === "area"
+          ? { kind: "walked", source: "area", placeRef: c.name, text: c.name, ...(walkedOn ? { walkedOn } : {}) }
+          : { kind: "walked", source: "google", placeRef: c.placeId, text: c.name, ...(walkedOn ? { walkedOn } : {}) };
+      return { output: JSON.stringify({ ok: true, offered: c.name, note: "the walker confirms it with a tap; do not say it is saved" }), state, proposedMemory: proposal };
     }
 
     if (name === "find_clean_walk") {

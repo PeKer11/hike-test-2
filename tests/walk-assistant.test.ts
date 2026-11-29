@@ -8,8 +8,15 @@ const { getUser, runWalkTurn, learnFactsFromText, hasLearningConsent } = vi.hois
   learnFactsFromText: vi.fn(async (..._a: unknown[]) => undefined),
   hasLearningConsent: vi.fn(async () => true),
 }));
-vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getUser } }) }));
-vi.mock("@/lib/assistant/walk-turn", () => ({ runWalkTurn }));
+const walkedRows: unknown[] = [];
+const fromTable = (_t: string) => {
+  const c: Record<string, unknown> = {};
+  for (const m of ["select", "eq", "order", "limit", "gte", "is"]) c[m] = () => c;
+  c.then = (resolve: (v: unknown) => void) => resolve({ data: walkedRows, error: null });
+  return c;
+};
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getUser }, from: fromTable }) }));
+vi.mock("@/lib/assistant/walk-turn", async (orig) => ({ WALK_SYSTEM: (await orig<typeof import("@/lib/assistant/walk-turn")>()).WALK_SYSTEM, runWalkTurn }));
 vi.mock("@/lib/llm/llm-client", () => ({ runMeteredTurn: async (_c: unknown, _t: unknown, fn: (c: unknown, e: unknown) => Promise<{ value: unknown }>) => (await fn({ model: "m" }, undefined)).value }));
 vi.mock("@/lib/preferences/fact-extractor", () => ({ selectFactsForPrompt: () => [] }));
 vi.mock("@/lib/preferences/fact-store", () => ({ getStandingFacts: async () => [], learnFactsFromText }));
@@ -17,6 +24,7 @@ vi.mock("@/lib/preferences/consent", () => ({ hasLearningConsent }));
 vi.mock("@/lib/api/places-quota", () => ({ createPlacesGate: () => ({ take: async () => true }), placesDailyCap: () => 2000 }));
 
 import { POST } from "@/app/api/walk-assistant/route";
+import { WALK_SYSTEM } from "@/lib/assistant/walk-turn";
 
 const post = (body: unknown, headers: Record<string, string> = {}) =>
   POST(new Request("http://x/api/walk-assistant", { method: "POST", body: JSON.stringify(body), headers }));
@@ -50,14 +58,25 @@ describe("POST /api/walk-assistant", () => {
     expect(input.plan).toEqual({ baseline: ["A", "y".repeat(80)], loop: true, budgetLeftMin: 600, excludedCategories: ["park"], excludedPlaces: ["Khan"], log: ["set_loop on"] });
   });
 
-  it("learns only from what the walker typed, and only with consent", async () => {
-    await post(base);
-    expect(learnFactsFromText).toHaveBeenCalledTimes(1);
-    expect((learnFactsFromText.mock.calls[0] as unknown[])[2]).toBe("is there a bench?");
-    learnFactsFromText.mockClear();
-    hasLearningConsent.mockResolvedValue(false);
-    await post(base);
+  it("never saves a fact on its own: the proposal goes back to the walker to confirm (R6-4)", async () => {
+    runWalkTurn.mockResolvedValueOnce({ reply: "ok", proposedMemory: [{ kind: "fact", text: "צמחוני" }], remembered: ["צמחוני"], billedMicros: 1 } as never);
+    const res = await post(base);
     expect(learnFactsFromText).not.toHaveBeenCalled();
+    expect((await res.json()).proposedMemory).toEqual([{ kind: "fact", text: "צמחוני" }]);
+  });
+
+  it("the memory note carries the places already walked, Google ones are avoided by id, and the prompt ranks this chat above memory (R6-4)", async () => {
+    walkedRows.length = 0;
+    walkedRows.push(
+      { id: "w1", source: "area", place_ref: "גן מאיר", label: "גן מאיר", walked_on: null, created_at: new Date().toISOString() },
+      { id: "w2", source: "google", place_ref: "ChIJ1", label: null, walked_on: null, created_at: new Date().toISOString() },
+    );
+    await post(base);
+    const input = runWalkTurn.mock.calls[0][0] as { memoryNote?: string; avoidPlaceIds?: string[] };
+    expect(input.memoryNote).toContain("גן מאיר");
+    expect(input.avoidPlaceIds).toEqual(["ChIJ1"]);
+    expect(WALK_SYSTEM).toMatch(/Priority: the walker's newest message, then what they said earlier in this chat/);
+    walkedRows.length = 0;
   });
 
   it("no longer takes an autoApply flag, and returns the proposal and noMatch instead of actions", async () => {

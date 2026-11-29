@@ -28,10 +28,12 @@ export const MEMORY_TABLES = [
   // presence (walk_presence) and walk requests. abuse_reports is kept on purpose (safety); counsel item.
   "social_profiles",
   "taste_summaries",
+  // Places the walker said they already walked (R6-4; the table may not exist yet).
+  "walked_places",
 ] as const;
 
 /** Tables that may not exist yet (their migration is not applied): a missing table is not a failure. */
-const OPTIONAL_TABLES: readonly string[] = ["social_profiles", "taste_summaries", "user_blocks"];
+const OPTIONAL_TABLES: readonly string[] = ["social_profiles", "taste_summaries", "user_blocks", "walked_places"];
 const isMissingTable = (e: { code?: string } | null) => e?.code === "42P01" || e?.code === "PGRST205";
 
 /**
