@@ -69,7 +69,8 @@ const LOOP_ON = [
   ...["loop", "circular", "round trip", "roundtrip", "back where i started", "end where i started", "end at the start", "back to the start at the end", "back to where i started", "back to where we started", "end where we started", "finish where i started", "finish where we started"].map(en),
   // The route is the subject, the verb is future or infinitive, the place is the start: "שהמסלול יחזור לאותו מקום שהתחלתי".
   // "תחזיר אותי / קח אותי להתחלה" (head back now) has none of these verbs.
-  `(?<![\\p{L}\\d])(?:ש?י?חזור|שתחזור|ש?(?:י|ת)סתיים|ש?(?:יי|תי|י|ת)גמר|להסתיים) (?:ל|ב|אל )?(?:${START_PLACES}|התחלה)(?![\\p{L}\\d])`,
+  // The prefix is required: a bare "חזור להתחלה" is "head back now".
+  `(?<![\\p{L}\\d])(?:ש?יחזור|שתחזור|ש?(?:י|ת)סתיים|ש?(?:יי|תי|י|ת)גמר|להסתיים) (?:ל|ב|אל )?(?:${START_PLACES}|התחלה)(?![\\p{L}\\d])`,
   // "לחזור להתחלה" alone may mean "head back now": the infinitive needs the start said in full.
   `(?<![\\p{L}\\d])(?:לחזור|לסיים) (?:ל|ב|אל )?(?:${START_PLACES})(?![\\p{L}\\d])`,
 ];
@@ -152,14 +153,14 @@ export function durationOnlyFromText(text: string): number | null {
 const SHAPE_FILLER = new Set(["פעמיים", "twice", "הוא", "היא", "שזה", "שיהיה", "יהיה", "שהוא", "יותר", "בבקשה", "it", "is", "be", "like", "that"]);
 
 /**
- * The route's shape in the walker's words: a loop, and no street twice (a loop implies it). `only` when the message
- * says nothing else ("עכשיו אני רוצה שיהיה מעגלי"): such a message needs no model, the chosen stops are re-routed.
+ * The route's shape in the walker's words: a loop (only when loop words are said), and no street twice (a loop implies
+ * it; said alone it asks for nothing about the end). `only` when the message says nothing else ("עכשיו אני רוצה שיהיה מעגלי"): such a message needs no model, the chosen stops are re-routed.
  */
 export function routeShapeFromText(text: string): { loop: boolean | null; noRepeat: boolean; only: boolean } {
   const noRetrace = noRetraceFromText(text);
-  const loop = noRetrace ? true : loopFromText(text);
+  const loop = loopFromText(text);
   const noRepeat = noRetrace || loop === true;
-  if (loop !== true || budgetFromText(text) !== null || excludedCategoriesFromText(text).length > 0) return { loop, noRepeat, only: false };
+  if (!noRepeat || budgetFromText(text) !== null || excludedCategoriesFromText(text).length > 0) return { loop, noRepeat, only: false };
   let t = clean(text);
   for (const w of [...(noRetrace ? [REFUSED_RETRACE, ...RETRACE] : []), ...LOOP_ON]) t = t.replace(new RegExp(w, "gu"), " ");
   const rest = t.split(/[^\p{L}\d]+/u).filter((w) => w && !TIME_FILLER.has(w) && !SHAPE_FILLER.has(w) && !TIME_FILLER.has(w.replace(/^ו/u, "")) && w !== "ו");

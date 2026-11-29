@@ -34,7 +34,9 @@ export async function runShapeTurn(
   const text = message.trim();
   const accept = ACCEPT_HE.test(text) || ACCEPT_EN.test(text);
   const shape = routeShapeFromText(text);
-  if (!accept && !shape.only) return null;
+  // "No street twice" alone changes a loop here; on a one-way walk the model handles it (no loop is invented).
+  const isLoop = shape.loop === true || (shape.loop === null && state.params.endDistanceKm === 0);
+  if (!accept && !(shape.only && isLoop)) return null;
   const hebrew = isHebrew(text);
   // A pending safety confirm is answered only by its own button: this message is not it.
   if (state.safetyClear) state = { ...state, safetyClear: undefined };

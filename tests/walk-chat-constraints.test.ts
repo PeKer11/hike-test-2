@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { budgetFromText, durationOnlyFromText, excludedCategoriesFromText, keepSameFromText, loopFromText, noRetraceFromText, opsFromText, routeShapeFromText } from "@/lib/walk/chat/constraints";
+import { parseIntent } from "@/lib/walk/chat/intent";
 
 describe("budgetFromText", () => {
   it.each([
@@ -162,4 +163,19 @@ describe("loop phrases where the route is the subject (R6-2)", () => {
     (text) => expect(loopFromText(text)).toBe(true),
   );
   it.each(["תחזיר אותי להתחלה", "קח אותי להתחלה"])("heading back, not a loop: %s", (text) => expect(loopFromText(text)).toBeNull());
+});
+
+describe("'חזור להתחלה' is heading back now, not a loop (review M1)", () => {
+  it.each(["חזור להתחלה", "חזור לנקודת ההתחלה"])("%s", (text) => {
+    expect(loopFromText(text)).toBeNull();
+    expect(parseIntent(text, []).intent).toBe("head-back");
+  });
+  it.each(["תעשה שהמסלול יחזור לאותו מקום שהתחלתי וגם שלא נחזור על אותו רחוב פעמיים", "עכשיו אני רוצה שיהיה מעגלי", "שהמסלול שיחזור להתחלה"])("still a loop: %s", (text) =>
+    expect(loopFromText(text)).toBe(true),
+  );
+});
+
+describe("in the planner, 'no street twice' alone is not a loop (review M2)", () => {
+  it("says no_repeat and nothing about a loop", () =>
+    expect(routeShapeFromText("בלי לחזור על אותו רחוב פעמיים")).toMatchObject({ loop: null, noRepeat: true }));
 });

@@ -81,3 +81,13 @@ describe("shape turn: 'make it circular' without the model", () => {
     expect(r!.choices?.some((c) => c.startsWith("בלי"))).toBe(true);
   });
 });
+
+describe("'no street twice' alone (review M2)", () => {
+  it("does not turn a one-way walk into a loop", async () => {
+    expect(await runShapeTurn({ state: state(), message: "בלי לחזור על אותו רחוב פעמיים" })).toBeNull();
+  });
+  it("on a walk that is already a loop it re-routes the loop without repeats", async () => {
+    const r = await runShapeTurn({ state: state({ endDistanceKm: 0, noRepeat: false }), message: "בלי לחזור על אותו רחוב פעמיים" });
+    expect(r!.action?.params).toMatchObject({ endDistanceKm: 0, noRepeat: true });
+  });
+});

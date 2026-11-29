@@ -251,10 +251,14 @@ export async function POST(request: Request): Promise<NextResponse> {
     state = {
       ...state,
       endSetThisTurn: true,
-      ...(implied && !said ? { noRepeatFromLoop: true } : {}),
+      ...(said ? { noRepeatFromLoop: undefined } : implied ? { noRepeatFromLoop: true } : {}),
       params: { ...state.params, endDistanceKm: 0, ...(implied || said ? { noRepeat: true } : {}) },
     };
     shapeNote = `\nSet from the walker's words this turn: loop${state.params.noRepeat ? ", no street twice" : ""}. Do not clear them.`;
+  } else if (!shapeTurn && images.length === 0 && shape.loop !== true && shape.noRepeat) {
+    // "No street twice" alone says nothing about where the walk ends.
+    state = { ...state, noRepeatFromLoop: undefined, params: { ...state.params, noRepeat: true } };
+    shapeNote = "\nSet from the walker's words this turn: no street twice. Do not clear it.";
   }
 
   const turnCeiling = ceilingMicros("ASSISTANT_TURN_CEILING_USD", 0.25);

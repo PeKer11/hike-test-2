@@ -28,8 +28,8 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { g
 
 import { POST } from "@/app/api/assistant/route";
 
-const post = (message: string) =>
-  POST(new Request("http://localhost/api/assistant", { method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.7" }, body: JSON.stringify({ message }) }));
+const post = (message: string, extra: Record<string, unknown> = {}) =>
+  POST(new Request("http://localhost/api/assistant", { method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.7" }, body: JSON.stringify({ message, ...extra }) }));
 
 beforeEach(() => {
   learnFactsFromText.mockClear();
@@ -54,5 +54,16 @@ describe("POST /api/assistant memory (R6-4)", () => {
     expect(input.state.avoid.placeIds).toContain("gp-1");
     expect(input.memoryNote).toContain("גן מאיר");
     expect(JSON.stringify(input.state.params)).not.toContain("גן מאיר");
+  });
+});
+
+describe("POST /api/assistant: words that preset the route's shape (review M2)", () => {
+  it("'no street twice' alone on a one-way walk sets no_repeat and no loop", async () => {
+    await post("בלי לחזור על אותו רחוב פעמיים");
+    const input = runAssistantTurn.mock.calls[0][0] as { state: { params: Record<string, unknown> }; memoryNote: string };
+    expect(input.state.params.endDistanceKm).toBeUndefined();
+    expect(input.state.params.noRepeat).toBe(true);
+    expect(input.memoryNote).toContain("Set from the walker's words this turn: no street twice");
+    expect(input.memoryNote).not.toContain("this turn: loop");
   });
 });
