@@ -22,7 +22,7 @@ import type { AssistantDefaults } from "@/lib/assistant/defaults";
 import type { CurrentWalk } from "@/lib/assistant/current-walk";
 import { AssistantSettings, PACE_PRESETS, paceLabel, useAssistantDefaults, type AssistantLang } from "./AssistantSettings";
 import { StartLocationPicker } from "./StartLocationPicker";
-import type { Attraction, Coordinates } from "@/lib/types";
+import type { Attraction, AttractionCategory, Coordinates } from "@/lib/types";
 import { ACCESS_PROFILES } from "@/lib/walk/access";
 import { BTN_ALT, BTN_ALT_SM, chipCell } from "@/components/ui/panel-style";
 import { isExploreRequest } from "@/lib/walk/chat/explore";
@@ -67,6 +67,8 @@ export interface AssistantBuild {
   timeExplicit?: boolean;
   /** An end limit was stated in this turn (0 is "back where I started"): mid-walk it applies to the rebuild. */
   endExplicit?: boolean;
+  /** Kinds of place the walker said no to in the chat: the walk keeps them as its own constraint. */
+  excludedCategories?: AttractionCategory[];
 }
 
 interface AssistantChatProps {
@@ -613,6 +615,7 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
           availableMinutes: params.timeMinutes ?? NO_LIMIT_MINUTES,
           paceExplicit: data.action.paceStated === true,
           endExplicit: data.action.endStated === true,
+          ...(data.action.excludedCategories?.length ? { excludedCategories: data.action.excludedCategories } : {}),
           walkingPaceMinPerKm: (params.paceMinPerKm ?? DEFAULT_PACE) * (params.access ? ACCESS_PROFILES[params.access].paceFactor : 1),
           radiusMeters: (params.radiusKm ?? NO_LIMIT_RADIUS_KM) * 1000,
           maxEndDistanceFromOriginMeters:

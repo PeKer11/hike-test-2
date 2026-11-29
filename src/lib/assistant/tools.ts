@@ -238,8 +238,10 @@ export const ASSISTANT_TOOLS: ToolDef[] = [
           stay_in_area: { type: "string", description: "town the whole walk must stay inside, with country, e.g. 'Caesarea, Israel'; the server checks the real route against its boundary" },
           access: { type: "string", enum: ["stroller", "wheelchair", "none"], description: "how the walker moves: a stroller or a wheelchair gets routes without steps and steep slopes, and a slower pace; the server checks steps, slope and surface on the real route" },
           max_grade_pct: { type: "number", description: "steepest slope the walker accepts, in percent (default 8 stroller, 6 wheelchair)" },
-          clear: { type: "array", items: { type: "string", enum: ["no_repeat", "stay_in_area", "avoid_streets", "avoid_dangerous", "via_streets", "time", "max_walk", "loop", "end_distance", "access", "max_grade"] }, description: "rules the walker gives up: they are removed" },
+          clear: { type: "array", items: { type: "string", enum: ["no_repeat", "stay_in_area", "avoid_streets", "avoid_dangerous", "via_streets", "time", "max_walk", "loop", "end_distance", "access", "max_grade", "exclusions"] }, description: "rules the walker gives up: they are removed" },
           avoid_dangerous: { type: "boolean", description: "true when the walker wants to avoid dangerous roads; the server finds them from OpenStreetMap (fast roads, no sidewalk)" },
+          exclude_categories: { type: "array", items: { type: "string", enum: CATEGORIES }, description: "kinds of place the walker said they do not want ('no gardens' = park): never searched for or built again; clear with clear [exclusions]" },
+          exclude_places: { type: "array", items: { type: "string" }, description: "candidate ids of places the walker said no to" },
         },
         additionalProperties: false,
       },
@@ -637,6 +639,9 @@ export async function runTool(
     if (name === "find_nearby") {
       const category = CATEGORIES.find((c) => c === args.category);
       if (!category) return { output: JSON.stringify({ error: "unknown category" }), state };
+      if (state.exclude?.categories.includes(category)) {
+        return { output: JSON.stringify({ error: `the walker said no to ${category} places: do not offer one (search another kind)` }), state };
+      }
       const anchor =
         (typeof args.around === "string" ? state.candidates.find((c) => c.id === args.around)?.coordinates : undefined) ??
         state.origin;
@@ -651,7 +656,7 @@ export async function runTool(
       const avoid = state.avoid;
       if (placesGate && !(await placesGate.take())) return { output: JSON.stringify({ error: "place search limit reached for today: tell the walker" }), state };
       const places = (await searchNearbyPlaces(category, anchor, radius, 20, true)).filter(
-        (p) => !avoid?.placeIds.includes(p.placeId) && !avoid?.spots.some((s) => haversineDistance(s, p.coordinates) <= 40),
+        (p) => !avoid?.placeIds.includes(p.placeId) && !avoid?.spots.some((s) => haversineDistance(s, p.coordinates) <= 40) && !state.exclude?.placeIds.includes(p.placeId),
       );
       const boundary = state.params.stayInArea ? await fetchTownBoundary(state.params.stayInArea) : null;
       const inTown = boundary ? places.filter((p) => insideBoundary(p.coordinates, boundary)) : places;
@@ -901,6 +906,14 @@ export async function runTool(
         const streets = args.avoid_streets.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => cleanUntrustedText(x, 60)).filter(Boolean);
         state.params.avoidStreets = [...new Set([...(state.params.avoidStreets ?? []), ...streets])].slice(0, 10);
       }
+      const kinds = Array.isArray(args.exclude_categories) ? args.exclude_categories.filter((c): c is AttractionCategory => CATEGORIES.includes(c as AttractionCategory)) : [];
+      const places = (Array.isArray(args.exclude_places) ? args.exclude_places : []).flatMap((id) => state.candidates.find((c) => c.id === id)?.placeId ?? []);
+      if (kinds.length || places.length) {
+        state.exclude = {
+          categories: [...new Set([...(state.exclude?.categories ?? []), ...kinds])].slice(0, 10),
+          placeIds: [...new Set([...(state.exclude?.placeIds ?? []), ...places])].slice(0, 40),
+        };
+      }
       const cleared: string[] = [];
       const ignored: string[] = [];
       for (const rule of Array.isArray(args.clear) ? args.clear : []) {
@@ -914,13 +927,14 @@ export async function runTool(
         else if (rule === "loop" || rule === "end_distance") delete state.params.endDistanceKm;
         else if (rule === "access") delete state.params.access;
         else if (rule === "max_grade") delete state.params.maxGradePct;
+        else if (rule === "exclusions") delete state.exclude;
         else {
           ignored.push(String(rule));
           continue;
         }
         cleared.push(String(rule));
       }
-      return { output: JSON.stringify({ ok: true, params: state.params, cleared, ...(ignored.length ? { ignored } : {}) }), state };
+      return { output: JSON.stringify({ ok: true, params: state.params, cleared, ...(state.exclude ? { excluded: state.exclude.categories } : {}), ...(ignored.length ? { ignored } : {}) }), state };
     }
 
     if (name === "ask_limits") {
@@ -1245,6 +1259,12 @@ export async function runTool(
       if (!state.limitsSettled) {
         return { output: JSON.stringify({ error: "limits not asked yet: call ask_limits first" }), state };
       }
+      // A place the walker said no to is never built (a stop already on their walk stays: it is theirs to drop).
+      const onWalk = new Set(state.current?.ids ?? []);
+      const refused = picked.filter((c) => !onWalk.has(c.id) && (state.exclude?.categories.includes(c.category as AttractionCategory) || state.exclude?.placeIds.includes(c.placeId)));
+      if (refused.length) {
+        return { output: JSON.stringify({ error: `the walker said no to ${refused.map((c) => `${c.id} (${c.category})`).join(", ")}: leave it out or ask them` }), state };
+      }
       // A walk this long is a wrong start point or a wrong place, not a request: say so instead of building it.
       const plausibleKm = Math.max(MAX_PLAUSIBLE_WALK_KM, state.params.maxWalkKm ?? 0, state.params.timeMinutes ? (state.params.timeMinutes / (state.params.paceMinPerKm ?? DEFAULT_PACE_MIN_PER_KM)) : 0);
       if (judged.verdict.walkKm > plausibleKm) {
@@ -1285,7 +1305,7 @@ export async function runTool(
       return {
         output: JSON.stringify({ built: true, building: stops.map((s) => s.name), ...(builtVerdict ? { verdict: builtVerdict } : {}), ...(notChecked.length ? { not_checked: notChecked } : {}) }),
         state,
-        action: { type: "build", origin, params: state.params, stops, ...(args.ordered === true ? { ordered: true } : {}), ...(builtGeometry ? { geometry: builtGeometry } : {}), ...(builtVerdict?.restMin ? { restMin: builtVerdict.restMin } : {}), ...(state.timeSetThisTurn ? { timeStated: true } : {}), ...(state.paceSetThisTurn ? { paceStated: true } : {}), ...(state.endSetThisTurn ? { endStated: true } : {}) },
+        action: { type: "build", origin, params: state.params, stops, ...(args.ordered === true ? { ordered: true } : {}), ...(builtGeometry ? { geometry: builtGeometry } : {}), ...(builtVerdict?.restMin ? { restMin: builtVerdict.restMin } : {}), ...(state.timeSetThisTurn ? { timeStated: true } : {}), ...(state.paceSetThisTurn ? { paceStated: true } : {}), ...(state.endSetThisTurn ? { endStated: true } : {}), ...(state.exclude?.categories.length ? { excludedCategories: state.exclude.categories } : {}) },
       };
     }
   } catch (err) {

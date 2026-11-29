@@ -190,6 +190,48 @@ describe("the planner chat changing a live walk", () => {
   });
 });
 
+// P6 (docs/MEMORY-RECSYS-REDESIGN-PLAN-2026-11-29.md): the planner chat and the walk share what the walker asked for.
+describe("P6: the planner chat and the walk keep the same constraints", () => {
+  type Constraints = { budgetLeftMin?: number; loop?: boolean; excludedCategories: string[] };
+  const constraints = () => (chat!.getCurrentWalk() as { constraints?: Constraints } | null)?.constraints;
+
+  it("a time stated to Sol becomes the walk's limit, and the next turn is told it (not the walk's own clock)", async () => {
+    await startSimulatedWalk();
+    await advance(20_000);
+    expect(constraints()?.budgetLeftMin).toBeUndefined();
+    await act(async () => {
+      await chat!.onBuild(build({ timeExplicit: true, availableMinutes: 30 }));
+    });
+    expect(walkPlanCalls[walkPlanCalls.length - 1].availableMinutes as number).toBeLessThanOrEqual(30);
+    const left = constraints()?.budgetLeftMin;
+    expect(left).toBeLessThanOrEqual(30);
+    expect(left).toBeGreaterThan(25);
+  });
+
+  it("kinds Sol heard 'no' to are the walk's: discovery leaves them out and the next turn is told", async () => {
+    await startSimulatedWalk();
+    await advance(20_000);
+    await act(async () => {
+      await chat!.onBuild(build({ excludedCategories: ["park"] }));
+    });
+    expect(walkPlanCalls[walkPlanCalls.length - 1].excludeCategories).toEqual(["park"]);
+    expect(constraints()?.excludedCategories).toEqual(["park"]);
+  });
+
+  it("a loop the walker asked for stays a loop on a later Sol rebuild that says nothing about the end", async () => {
+    await startSimulatedWalk();
+    await advance(20_000);
+    await act(async () => {
+      await chat!.onBuild(build({ endExplicit: true, maxEndDistanceFromOriginMeters: 0 }));
+    });
+    await act(async () => {
+      await chat!.onBuild(build({ stops: [STOPS[1]] }));
+    });
+    expect(walkPlanCalls[walkPlanCalls.length - 1].maxEndDistanceFromOriginMeters).toBe(0);
+    expect(constraints()?.loop).toBe(true);
+  });
+});
+
 describe("P21: a place added from the walk chat stays pinned", () => {
   async function say(text: string) {
     const ask = screen.queryByRole("button", { name: "Ask" });

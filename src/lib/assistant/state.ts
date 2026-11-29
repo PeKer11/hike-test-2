@@ -117,6 +117,8 @@ export interface AssistantState {
   chosen: string[];
   /** The walker has answered (or waived) time / radius / distance limits. */
   limitsSettled?: boolean;
+  /** Kinds of place and places the walker said no to in this chat: never searched for, never built. Stored. */
+  exclude?: { categories: AttractionCategory[]; placeIds: string[] };
   /** Places the walker already visited (saved and marked): find_nearby never offers them again. Rebuilt every turn. */
   avoid?: { placeIds: string[]; spots: Coordinates[] };
   /** Safety rules a tool call tried to drop: refused until the walker's next message is exactly the confirm button `label` ("armed"). */
@@ -124,7 +126,7 @@ export interface AssistantState {
   /** Recent route checks (verdict + visiting order), so build_walk reuses what estimate_walk found. In-memory only. Only the newest check keeps its route geometry. */
   checks?: Array<{ key: string; verdict: Verdict; orderIds: string[]; geometry?: Coordinates[] }>;
   /** The walk on the map this turn, sent by the client. Never stored (asState copies only whitelisted fields). */
-  current?: { ids: string[]; source: "plan" | "saved" | "walking"; totalMin?: number; remainingMin?: number; pace?: { plannedMinPerKm: number; measuredKmh?: number; spareMin?: number } };
+  current?: { ids: string[]; source: "plan" | "saved" | "walking"; totalMin?: number; remainingMin?: number; pace?: { plannedMinPerKm: number; measuredKmh?: number; spareMin?: number }; constraints?: { budgetLeftMin?: number; loop?: boolean; excludedCategories: AttractionCategory[] } };
   /** Set when a tool changed the time limit this turn; the client then honours it mid-walk. Never stored. */
   timeSetThisTurn?: boolean;
   /** Set when the walker stated a pace/speed this turn; only then does a mid-walk build override the walk's own pace. Never stored. */
@@ -157,6 +159,8 @@ export interface BuildAction {
   paceStated?: boolean;
   /** An end limit ("back where I started", "finish within 2 km") was set this turn: mid-walk it applies to the rebuild. */
   endStated?: boolean;
+  /** Kinds of place the walker said no to: the walk keeps them as its own constraint. */
+  excludedCategories?: AttractionCategory[];
 }
 
 /** The zone every clock rule reads: the place's own offset when Google gave one and it differs from the walker's browser zone. */

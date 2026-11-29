@@ -88,6 +88,8 @@ export const ASSISTANT_TOOL_ARGS = {
       access: z.enum(["stroller", "wheelchair", "none"]).optional(),
       max_grade_pct: z.number().min(0).max(100).optional(),
       avoid_dangerous: z.boolean().optional(),
+      exclude_categories: z.array(z.enum(KINDS)).max(10).optional(),
+      exclude_places: z.array(id).max(10).optional(),
       // Unknown rule names are answered as `ignored` by the tool, so they are not rejected here.
       clear: z.array(z.string().max(40)).max(13).optional(),
     })

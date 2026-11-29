@@ -1,7 +1,20 @@
 import { cleanUntrustedText } from "@/lib/llm/sanitize";
 import { isAccess } from "@/lib/walk/access";
 
+import type { AttractionCategory } from "@/lib/types";
+
 import { expireCandidates, type AssistantState, type Candidate } from "./state";
+
+const KINDS = new Set<string>(["food", "nature", "park", "museum", "landmark", "viewpoint", "religious", "shopping", "entertainment", "other"]);
+
+/** The walker's exclusions, trimmed: known kinds and short place ids only. */
+export function cleanExclude(raw: unknown): AssistantState["exclude"] | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const r = raw as Record<string, unknown>;
+  const categories = Array.isArray(r.categories) ? [...new Set(r.categories.filter((c): c is AttractionCategory => typeof c === "string" && KINDS.has(c)))].slice(0, 10) : [];
+  const placeIds = Array.isArray(r.placeIds) ? [...new Set(r.placeIds.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 200))].slice(0, 40) : [];
+  return categories.length || placeIds.length ? { categories, placeIds } : undefined;
+}
 
 export function parseOrigin(value: unknown): { lat: number; lng: number } | null {
   if (typeof value !== "object" || value === null) return null;
@@ -44,6 +57,7 @@ export function asState(raw: unknown): AssistantState {
     candidates: candidates.map((c) => ({ ...c, name: cleanText(c.name, MAX_STORED_NAME) })),
     chosen: Array.isArray(s.chosen) ? s.chosen.filter((x): x is string => typeof x === "string").slice(0, MAX_STORED_CANDIDATES) : [],
     limitsSettled: s.limitsSettled === true,
+    ...(cleanExclude(s.exclude) ? { exclude: cleanExclude(s.exclude) } : {}),
     ...(s.safetyClear && Array.isArray(s.safetyClear.rules) && s.safetyClear.rules.length
       ? { safetyClear: { rules: s.safetyClear.rules.filter((x): x is string => typeof x === "string").slice(0, 4), armed: s.safetyClear.armed === true, ...(typeof s.safetyClear.label === "string" ? { label: cleanText(s.safetyClear.label, 160) } : {}) } }
       : {}),

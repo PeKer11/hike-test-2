@@ -1,8 +1,8 @@
 import { cleanUntrustedText } from "@/lib/llm/sanitize";
 import { haversineDistance } from "@/lib/utils/geo";
-import type { Coordinates } from "@/lib/types";
+import type { AttractionCategory, Coordinates } from "@/lib/types";
 import type { AssistantState, Candidate } from "./state";
-import { parseOrigin } from "./stored-state";
+import { cleanExclude, parseOrigin } from "./stored-state";
 
 /** The walk the walker sees on the map, as the client describes it. Per turn only; never stored. */
 export interface CurrentWalk {
@@ -12,7 +12,26 @@ export interface CurrentWalk {
   totalMin?: number;
   remainingMin?: number;
   pace?: PaceInfo;
+  /** What the walker asked of the walk in progress (its plan state): a time limit left, a loop, kinds they said no to. */
+  constraints?: WalkConstraints;
 }
+
+export interface WalkConstraints {
+  budgetLeftMin?: number;
+  loop?: boolean;
+  excludedCategories: AttractionCategory[];
+}
+
+const parseConstraints = (v: unknown): WalkConstraints | undefined => {
+  if (typeof v !== "object" || v === null) return undefined;
+  const r = v as Record<string, unknown>;
+  const budget = minutes(r.budgetLeftMin);
+  return {
+    ...(budget !== undefined ? { budgetLeftMin: budget } : {}),
+    ...(r.loop === true ? { loop: true } : {}),
+    excludedCategories: cleanExclude({ categories: r.excludedCategories })?.categories ?? [],
+  };
+};
 
 /** Plan pace vs the walker's measured pace; spareMin is signed (positive = ahead of the time limit). */
 export interface PaceInfo {
@@ -55,7 +74,8 @@ export function parseCurrentWalk(value: unknown): CurrentWalk | null {
     stops.push({ name, coordinates, ...(typeof r.category === "string" ? { category: r.category } : {}) });
   }
   if (stops.length === 0) return null;
-  return { source: v.source as CurrentWalk["source"], start, stops, totalMin: minutes(v.totalMin), remainingMin: minutes(v.remainingMin), pace: parsePace(v.pace) };
+  const constraints = v.source === "walking" ? parseConstraints(v.constraints) : undefined;
+  return { source: v.source as CurrentWalk["source"], start, stops, totalMin: minutes(v.totalMin), remainingMin: minutes(v.remainingMin), pace: parsePace(v.pace), ...(constraints ? { constraints } : {}) };
 }
 
 /** Gives each stop on the map a candidate id (reusing one within 40 m) and makes them the chosen walk. */
@@ -80,11 +100,17 @@ export function seedCurrentWalk(state: AssistantState, walk: CurrentWalk): Assis
     candidates.push(c);
     ids.push(c.id);
   }
+  // The walk's exclusions are the chat's too (they only ever narrow what it offers).
+  const kinds = walk.constraints?.excludedCategories ?? [];
+  const exclude = kinds.length
+    ? { categories: [...new Set([...(state.exclude?.categories ?? []), ...kinds])].slice(0, 10), placeIds: state.exclude?.placeIds ?? [] }
+    : state.exclude;
   return {
     ...state,
     candidates,
     chosen: ids,
-    current: { ids, source: walk.source, totalMin: walk.totalMin, remainingMin: walk.remainingMin, pace: walk.pace },
+    ...(exclude ? { exclude } : {}),
+    current: { ids, source: walk.source, totalMin: walk.totalMin, remainingMin: walk.remainingMin, pace: walk.pace, ...(walk.constraints ? { constraints: walk.constraints } : {}) },
   };
 }
 
@@ -99,7 +125,10 @@ export function seedWalkingParams(state: AssistantState, walk: CurrentWalk): Ass
   if (walk.source !== "walking") return state;
   const params = { ...state.params };
   if (walk.pace) params.paceMinPerKm = walk.pace.plannedMinPerKm;
-  if (walk.remainingMin !== undefined) params.timeMinutes = walk.remainingMin;
+  // A time the walker stated is the limit, not the walk's own clock.
+  const time = walk.constraints?.budgetLeftMin ?? walk.remainingMin;
+  if (time !== undefined) params.timeMinutes = time;
+  if (walk.constraints?.loop && params.endDistanceKm === undefined) params.endDistanceKm = 0;
   return { ...state, params };
 }
 
@@ -108,6 +137,15 @@ export function currentWalkNote(state: AssistantState): string {
   const cur = state.current;
   if (!cur) return "";
   const named = cur.ids.map((id) => `${id} ${state.candidates.find((c) => c.id === id)?.name ?? ""}`.trim()).join("; ");
+  const c = cur.constraints;
+  const asked = c
+    ? [
+        c.budgetLeftMin !== undefined ? `a hard time limit, about ${c.budgetLeftMin} min left` : "",
+        c.loop ? "a loop back to the start" : "",
+        c.excludedCategories.length ? `no ${c.excludedCategories.join(", ")} places` : "",
+      ].filter(Boolean)
+    : [];
+  const askedNote = asked.length ? ` The walker asked for: ${asked.join("; ")}. Keep every change within it.` : "";
   const time = cur.totalMin !== undefined ? `, about ${cur.totalMin} min${cur.remainingMin !== undefined ? ` (${cur.remainingMin} min of it left)` : ""}` : "";
   const p = cur.pace;
   const paceNote = p
@@ -118,5 +156,5 @@ export function currentWalkNote(state: AssistantState): string {
           : ` Spare time: ${p.spareMin} min (behind plan): offer more time or skipping one stop, never adding a stop.`
         : "")
     : "";
-  return `\nThe walk on the map now (${cur.source}): stops in order: ${named}${time}. "Extend", "longer" or "I have another hour" mean THIS walk: keep these ids in this order, call set_walk_params with add_minutes, find_nearby around the last stop for the added time, then estimate_walk and build_walk with these ids first and the new ones after (ordered=true) in the same turn.${paceNote}`;
+  return `\nThe walk on the map now (${cur.source}): stops in order: ${named}${time}. "Extend", "longer" or "I have another hour" mean THIS walk: keep these ids in this order, call set_walk_params with add_minutes, find_nearby around the last stop for the added time, then estimate_walk and build_walk with these ids first and the new ones after (ordered=true) in the same turn.${askedNote}${paceNote}`;
 }

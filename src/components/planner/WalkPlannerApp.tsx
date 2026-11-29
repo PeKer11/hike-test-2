@@ -426,6 +426,7 @@ export function WalkPlannerApp({
   // across rebuilds and reloads, gone at End walk. `statedBudgetRef`: a time the planner chat heard before the walk.
   const planStateRef = useRef<PlanState | null>(null);
   const statedBudgetRef = useRef<number | undefined>(undefined);
+  const statedExcludedRef = useRef<AttractionCategory[]>([]);
   const applyPlanOps = (ops: PlanOp[]) => {
     if (!planStateRef.current || ops.length === 0) return;
     planStateRef.current = applyOps(planStateRef.current, ops, Date.now(), { visitedIds: visitTrackerRef.current?.visitedIds }).state;
@@ -1354,6 +1355,7 @@ export function WalkPlannerApp({
     clearWaypoints();
     planStateRef.current = null;
     statedBudgetRef.current = undefined;
+    statedExcludedRef.current = [];
   };
 
   // Full reset — the same teardown behind "Clear All" (advanced) and
@@ -3296,7 +3298,9 @@ export function WalkPlannerApp({
       walkBeganAtRef.current = Date.now();
       walkLegsBeforeRef.current = { minutes: 0, meters: 0 };
       legElapsedOffsetMinRef.current = 0;
-      planStateRef.current = seedPlanState(plan, walkInputRef.current ?? { origin: walkGeometryRef.current[0] }, Date.now(), { budgetMin: statedBudgetRef.current });
+      const seeded = seedPlanState(plan, walkInputRef.current ?? { origin: walkGeometryRef.current[0] }, Date.now(), { budgetMin: statedBudgetRef.current });
+      // Kinds the planner chat heard "no" to before the walk stay excluded on it.
+      planStateRef.current = applyOps(seeded, statedExcludedRef.current.map((category) => ({ op: "exclude_category" as const, category })), Date.now()).state;
     }
     walkPlanRef.current = plan;
     // Give the map the whole screen for the walk.
@@ -5016,7 +5020,6 @@ export function WalkPlannerApp({
                       const w = savedFor(s);
                       return w ? { ...s, id: w.id } : s; // keep the chat's coordinates: its checked route passes through them
                     });
-                    const extraWishlist = wishlistRef.current.filter((w) => !stops.some((s) => s.id === w.id));
                     // Mid-walk: rebuild from where the walker is, with the time that is left — not from the chat's first start.
                     const midWalk = walkPhaseRef.current === "walking" ? midWalkRebuildState() : null;
                     if (midWalk) {
@@ -5024,6 +5027,7 @@ export function WalkPlannerApp({
                       applyPlanOps([
                         ...(build.timeExplicit ? [{ op: "set_budget" as const, minutes: build.availableMinutes }] : []),
                         ...(build.endExplicit && build.maxEndDistanceFromOriginMeters !== undefined ? [{ op: "set_loop" as const, on: build.maxEndDistanceFromOriginMeters === 0 }] : []),
+                        ...(build.excludedCategories ?? []).map((category) => ({ op: "exclude_category" as const, category })),
                       ]);
                       // Sol already holds the walk's stops (the queued saved places it was shown are in `stops` when it kept them):
                       // adding the wishlist on top would bring back a place the walker just asked to drop.
@@ -5032,6 +5036,8 @@ export function WalkPlannerApp({
                       // applied too (a loop also sends the real start as returnTo, see the build body).
                       const sized: WalkCompanionInput = {
                         ...input,
+                        // A loop the walker asked for (here or in the walk chat) stays a loop.
+                        ...(planStateRef.current?.hard.loop ? { maxEndDistanceFromOriginMeters: 0 } : {}),
                         ...(build.paceExplicit ? { walkingPaceMinPerKm: build.walkingPaceMinPerKm } : {}),
                         ...(build.endExplicit && build.maxEndDistanceFromOriginMeters !== undefined ? { maxEndDistanceFromOriginMeters: build.maxEndDistanceFromOriginMeters } : {}),
                       };
@@ -5053,6 +5059,7 @@ export function WalkPlannerApp({
                     focusOn(build.origin, 14);
                     // A time the walker stated before the walk is its budget once it starts.
                     if (build.timeExplicit) statedBudgetRef.current = build.availableMinutes;
+                    statedExcludedRef.current = build.excludedCategories ?? [];
                     return handleBuildWalk(
                       {
                         origin: build.origin,
@@ -5061,7 +5068,9 @@ export function WalkPlannerApp({
                         radiusMeters: build.radiusMeters,
                         maxEndDistanceFromOriginMeters: build.maxEndDistanceFromOriginMeters,
                       },
-                      { keepAttractions: [...stops, ...extraWishlist], fixedOrder: build.fixedOrder, presetGeometry: extraWishlist.length > 0 ? undefined : build.geometry, aiDecided: extraWishlist.length === 0, fillRemainingTime: false, routeRules: build.routeRules, autoResume: walkPhaseRef.current === "walking" },
+                      // Only the stops Sol checked: the queued saved places were shown to it every turn, so one it left out
+                      // did not fit (or was refused); adding it back here would build a walk nobody checked.
+                      { keepAttractions: stops, fixedOrder: build.fixedOrder, presetGeometry: build.geometry, aiDecided: true, fillRemainingTime: false, routeRules: build.routeRules, autoResume: walkPhaseRef.current === "walking" },
                     ).then((p) => p !== null);
                   }}
                   getCurrentWalk={() => {
@@ -5086,6 +5095,14 @@ export function WalkPlannerApp({
                           ...(sustainedKmh() != null ? { measuredKmh: sustainedKmh() as number } : {}),
                           ...(walkStats?.timeToFinishMin != null && input.availableMinutes < 480 ? { spareMin: input.availableMinutes - (walkStats.elapsedMin + walkStats.timeToFinishMin) } : {}),
                         },
+                        // What the walker asked of this walk: Sol keeps its changes inside it.
+                        ...(planStateRef.current
+                          ? (() => {
+                              const ps = planStateRef.current;
+                              const left = remainingBudgetMin(ps, Date.now());
+                              return { constraints: { ...(left !== undefined ? { budgetLeftMin: Math.round(left) } : {}), ...(ps.hard.loop ? { loop: true } : {}), excludedCategories: ps.hard.excludedCategories } };
+                            })()
+                          : {}),
                       };
                     }
                     return { source: "plan", start: input.origin, stops: plan.orderedAttractions.map(toStop), totalMin: Math.round(plan.totalMinutes) };
