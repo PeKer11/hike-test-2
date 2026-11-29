@@ -10,6 +10,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { googlePlaceId } from "@/lib/preferences/memory-proposal";
 import type { Attraction, Coordinates, WalkPlan, WalkSegment } from "@/lib/types";
 
 /** A walk starts at peek (deck, numbers, credits); Ask and End walk wait in half. Tests that use them raise the sheet first. */
@@ -543,5 +544,44 @@ describe("F5: the dot does not jump back when a mid-walk rebuild lands", () => {
     await flush();
     const after = dot();
     expect(after.lng).toBeGreaterThanOrEqual(before.lng); // never back at the request's origin
+  });
+});
+
+describe("a skipped Google stop that comes back with 'the same places' is still Google's (re-review MUST 1)", () => {
+  const google = (a: Attraction, placeId: string): Attraction => ({ ...a, tags: { source: "assistant", placeId } });
+  const STOPS = [google(MUSEUM, "ChIJmuseum"), google(CATHEDRAL, "ChIJcathedral"), google(MARKET, "ChIJmarket")];
+
+  async function say(text: string) {
+    const ask = screen.queryByRole("button", { name: "Ask" });
+    if (ask) fireEvent.click(ask);
+    const input = within(screen.getByTestId("walk-chat")).getByRole("textbox");
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.submit(input.closest("form")!);
+    await flush();
+    await advance(1_000);
+  }
+  const approve = async () => {
+    fireEvent.click(within(screen.getByTestId("walk-chat")).getByRole("button", { name: "Approve" }));
+    await flush();
+    await advance(2_000);
+  };
+
+  it("keeps its place id on the rebuild after skip, then 'same places'", async () => {
+    // The planner answers with exactly the stops it was asked to keep.
+    planAnswer = () => {
+      const asked = walkPlanCalls.at(-1)?.explicitAttractions as Attraction[] | undefined;
+      return planOf(asked?.length ? asked : STOPS);
+    };
+    await startSimulatedWalk();
+    await advance(5_000);
+    await say("skip City Museum");
+    await approve();
+    expect((walkPlanCalls.at(-1)!.explicitAttractions as Attraction[]).map((a) => a.id)).not.toContain("a1");
+    await say("same places as before please");
+    await approve();
+    const back = (walkPlanCalls.at(-1)!.explicitAttractions as Attraction[]).find((a) => a.id === "a1")!;
+    expect(back, "the skipped stop is back").toBeTruthy();
+    expect(back.tags?.placeId).toBe("ChIJmuseum");
+    expect(googlePlaceId(back)).toBe("ChIJmuseum");
   });
 });

@@ -2352,7 +2352,7 @@ export function WalkPlannerApp({
       if (own) return [own];
       // The stop as it was on the walk keeps its tags (its Google id); the plan state's baseline has none.
       const was = walkStopsRef.current.get(id) ?? ps?.baseline.find((x) => x.id === id);
-      return was ? [{ ...was, avgVisitMinutes: 20, tags: { name: was.name } }] : [];
+      return was ? [{ ...was, avgVisitMinutes: 20, tags: { ...(was as Partial<Attraction>).tags, name: was.name } }] : [];
     });
     const base = routeStops ?? state.currentAttractions ?? [];
     const onWalk = new Set(base.map((a) => a.id));
