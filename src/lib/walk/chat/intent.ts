@@ -50,7 +50,7 @@ const STOP_REF = ["stop", "place", "עצירה", "תחנה"];
 const WHOLE_WORDS = new Set(["loo", "wc"]);
 const HEAD_BACK_WORDS = [
   "head back", "go back", "take me back", "lead me back", "back to the start", "back to start",
-  "wrap up", "finish now", "end the walk", "go home",
+  "wrap up", "finish now", "end the walk", "go home", "where i started", "where we started",
   "חזור", "נחזור", "תחזור", "חזרה", "תחזיר", "להחזיר", "לסיים", "נסיים", "הביתה",
 ];
 // "Back to the route" is getting onto the line again, not heading to the start. It needs a back word and a route

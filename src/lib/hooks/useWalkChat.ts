@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AttractionCategory, Coordinates } from "@/lib/types";
 import { isAffirm, isDecline } from "@/lib/walk/chat/affirm";
 import { asksWhatRemembered, MEMORY_COPY, type ProposedMemory } from "@/lib/preferences/memory-proposal";
-import { durationOnlyFromText, keepSameFromText, loopFromText, noRetraceFromText } from "@/lib/walk/chat/constraints";
+import { durationOnlyFromText, headingBackNow, keepSameFromText, loopFromText, noRetraceFromText } from "@/lib/walk/chat/constraints";
 import { estimatePreview, proposalLines, type ProposalPreview } from "@/lib/walk/chat/proposal";
 import { CHAT_COPY, noMatchText } from "@/lib/walk/chat/chat-copy";
 import { requestedAddCount } from "@/lib/walk/chat/count";
@@ -91,16 +91,20 @@ function cardFor(actions: ChatAction[], stops: ChatContext["stops"], key: string
   return null;
 }
 
+/** The walker's words ask to be taken back, not for a loop: no loop word, and either "now / tired…" or a way-home phrase. */
+const asksToHeadBack = (text: string) => loopFromText(text, { walking: true }) === null && (headingBackNow(text) || parseIntent(text, []).intent === "head-back");
+
 /**
- * A loop or "the same places as before", in the walker's words (read on the device, so a model that misreads them
- * cannot lose them) or in the model's card: the card re-walks the walk's own stops, never new ones.
+ * A loop, "the same places as before" or "no street twice", in the walker's words (read on the device, so a model that
+ * misreads them cannot lose them) or in the model's card: the card re-walks the walk's own stops, never new ones.
  */
 function routeFor(text: string, ctx: ChatContext, model?: { loop?: boolean; sameStops?: boolean }): ProposalRoute | null {
-  // "Not the same street there and back" is a loop too, said another way.
-  const said = noRetraceFromText(text) ? true : loopFromText(text);
-  const loop = said === true || model?.loop === true;
+  const said = loopFromText(text, { walking: true });
+  // "Not the same street there and back" alone changes how the stops ahead are walked, not where the walk ends.
+  const noRetrace = noRetraceFromText(text);
+  const loop = said === true || (model?.loop === true && !asksToHeadBack(text));
   const same = keepSameFromText(text) || model?.sameStops === true;
-  if (!loop && !same) return null;
+  if (!loop && !same && !(noRetrace && ctx.stops.length > 0)) return null;
   const stops = same && ctx.plan ? ctx.plan.sameStops : ctx.stops;
   return { stopIds: stops.map((s) => s.id), names: stops.map((s) => s.name), loop: said !== false && (loop || ctx.plan?.wire.loop === true), same };
 }
@@ -429,7 +433,7 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
       // Only a time ("I need half an hour"): the walk's own stops, re-timed on the device. No model call.
       const fitMinutes = durationOnlyFromText(text);
       if (fitMinutes !== null && ctx.stops.length > 0 && depsRef.current.previewProposal) {
-        const loop = noRetraceFromText(text) ? true : loopFromText(text);
+        const loop = loopFromText(text, { walking: true });
         const same = keepSameFromText(text);
         const stops = same && ctx.plan ? ctx.plan.sameStops : ctx.stops;
         const card: ProposalAction = {
@@ -612,8 +616,10 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
               if (!card.headBack) startPreview(thinkingId, card);
               return;
             }
-            if (p && (p.headBack || adds.length + drops.length > 0)) {
-              const action: ProposalAction = { kind: "proposal", key: String(thinkingId), adds, dropStopIds: drops.map((d) => d.id), dropNames: drops.map((d) => d.name), headBack: p.headBack === true, label: "" };
+            // A "loop" the model read into "take me back" is the way back.
+            const home = p?.headBack === true || (p?.loop === true && asksToHeadBack(text) && adds.length + drops.length === 0);
+            if (p && (home || adds.length + drops.length > 0)) {
+              const action: ProposalAction = { kind: "proposal", key: String(thinkingId), adds, dropStopIds: drops.map((d) => d.id), dropNames: drops.map((d) => d.name), headBack: home, label: "" };
               replace(thinkingId, "", [action]);
               if (!action.headBack) startPreview(thinkingId, action);
               return;

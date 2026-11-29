@@ -260,7 +260,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     if (!shapeTurn) await unlockShape();
   }
   // A loop said together with something else: the words set it before the model runs, and the model is told not to undo it.
-  const shape = routeShapeFromText(typed);
+  // Mid-walk "back to where I started" is heading back, not a loop.
+  const shape = routeShapeFromText(typed, { walking: body.walking === true });
   let shapeNote = "";
   if (!shapeTurn && images.length === 0 && shape.loop === true && !state.params.order?.endAt && !state.params.transit?.back) {
     const implied = state.params.endDistanceKm !== 0 && state.params.noRepeat === undefined;

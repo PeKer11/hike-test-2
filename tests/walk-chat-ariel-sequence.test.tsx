@@ -338,7 +338,8 @@ describe("a loop that is only a loop on the card (round 5)", () => {
     await say("אני לא רוצה אבל ללכת באותו רחוב הלוך וחזור");
     const asked = walkPlanCalls[walkPlanCalls.length - 1];
     expect(asked.noRepeat).toBe(true);
-    expect(asked.maxEndDistanceFromOriginMeters).toBe(0);
+    // "No street twice" alone: the walk was one-way and stays one-way (the planner's rule too).
+    expect(asked.maxEndDistanceFromOriginMeters).toBeUndefined();
     expect((asked.avoidTrack as Coordinates[]).length).toBeGreaterThan(1);
   });
 

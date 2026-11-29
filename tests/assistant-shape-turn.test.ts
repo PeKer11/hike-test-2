@@ -107,3 +107,9 @@ describe("mid-walk, a loop closes at the walk's start, not where the walker stan
     expect(await runShapeTurn({ state: { ...walkingState(), loopHome: undefined }, message: "עכשיו אני רוצה שיהיה מעגלי", walking: true })).toBeNull();
   });
 });
+
+describe("while walking the server never turns 'head back' into a loop (re-review MUST 2)", () => {
+  it.each(["בא לי לחזור לנקודת ההתחלה", "אפשר לחזור לנקודת ההתחלה?", "take me back to where I started", "finish where I started now"])("%s", async (message) => {
+    expect(await runShapeTurn({ state: { ...state(), loopHome: START }, message, walking: true })).toBeNull();
+  });
+});

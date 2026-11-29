@@ -64,23 +64,46 @@ export function budgetFromText(text: string): number | null {
 
 const START_PLACES = "אותו מקום|אותה נקודה|אותו המקום|נקודת ההתחלה|מקום ש(?:ה)?תחלתי|מקום שהתחלנו|איפה ש(?:ה)?תחלתי|איפה שהתחלנו";
 
-const LOOP_ON = [
-  ...["מעגלי", "מעגלית", "מעגל", "סיבוב", "לסיים בהתחלה", "לסיים בנקודת ההתחלה", "ולחזור להתחלה", "בסוף לחזור להתחלה", "לחזור לנקודת ההתחלה", "לחזור לאותה נקודה"].map(he),
-  ...["loop", "circular", "round trip", "roundtrip", "back where i started", "end where i started", "end at the start", "back to the start at the end", "back to where i started", "back to where we started", "end where we started", "finish where i started", "finish where we started"].map(en),
-  // The route is the subject, the verb is future or infinitive, the place is the start: "שהמסלול יחזור לאותו מקום שהתחלתי".
-  // "תחזיר אותי / קח אותי להתחלה" (head back now) has none of these verbs.
-  // The prefix is required: a bare "חזור להתחלה" is "head back now".
-  `(?<![\\p{L}\\d])(?:ש?יחזור|שתחזור|ש?(?:י|ת)סתיים|ש?(?:יי|תי|י|ת)גמר|להסתיים) (?:ל|ב|אל )?(?:${START_PLACES}|התחלה)(?![\\p{L}\\d])`,
-  // "לחזור להתחלה" alone may mean "head back now": the infinitive needs the start said in full.
-  `(?<![\\p{L}\\d])(?:לחזור|לסיים) (?:ל|ב|אל )?(?:${START_PLACES})(?![\\p{L}\\d])`,
+/** Words that name a loop outright: a loop whenever they are said, walking or not. */
+const LOOP_WORDS = [...["מעגלי", "מעגלית", "מעגל", "סיבוב"].map(he), ...["loop", "circular", "round trip", "roundtrip"].map(en)];
+/**
+ * The route is the subject, the verb is future, the place is the start: "שהמסלול יחזור לאותו מקום שהתחלתי". Also a loop
+ * walking or not. "תחזיר אותי / קח אותי להתחלה" (head back now) has none of these verbs; the prefix is required, so a
+ * bare "חזור להתחלה" is "head back now".
+ */
+const ROUTE_RETURNS = [
+  `(?<![\\p{L}\\d])(?:ש?יחזור|שתחזור|ש?(?:י|ת)סתיים|ש?(?:יי|תי|י|ת)גמר) (?:ל|ב|אל )?(?:${START_PLACES}|התחלה)(?![\\p{L}\\d])`,
+  en("(?:route|walk|it)(?: (?:should|will|that|to))* (?:comes? back|ends?|returns?|finish(?:es)?)(?: (?:back|to|at|up))* (?:where (?:i|we) started|(?:the )?start)"),
 ];
+/**
+ * While planning, more ways to say it. During a walk these mostly mean "take me back now" ("אפשר לחזור לנקודת
+ * ההתחלה?"), so there they are not read as a loop.
+ */
+const PLANNING_LOOP = [
+  ...["לסיים בהתחלה", "לסיים בנקודת ההתחלה", "ולחזור להתחלה", "בסוף לחזור להתחלה", "לחזור לנקודת ההתחלה", "לחזור לאותה נקודה"].map(he),
+  ...["back where i started", "end where i started", "end at the start", "back to the start at the end", "back to where i started", "back to where we started", "end where we started", "finish where i started", "finish where we started"].map(en),
+  // "לחזור להתחלה" alone may mean "head back now": the infinitive needs the start said in full.
+  `(?<![\\p{L}\\d])(?:להסתיים (?:ל|ב|אל )?(?:${START_PLACES}|התחלה)|(?:לחזור|לסיים) (?:ל|ב|אל )?(?:${START_PLACES}))(?![\\p{L}\\d])`,
+];
+const LOOP_ON = [...LOOP_WORDS, ...ROUTE_RETURNS, ...PLANNING_LOOP];
+/** Tired, enough, now, take me: the walker wants to head back, however the rest is worded. */
+const HEADING_NOW = [
+  `(?<![\\p{L}])ו?(?:עכשיו|עייף|עייפה|עייפים|עייפות|עייפתי|די|מספיק)(?![\\p{L}])`,
+  ...["now", "tired", "enough", "take me", "take us"].map(en),
+];
+export const headingBackNow = (text: string): boolean => HEADING_NOW.some((w) => new RegExp(w, "u").test(clean(text)));
 const LOOP_OFF = [...["לא מעגלי", "לא מעגל", "בלי מעגל", "לא צריך לחזור"].map(he), ...["not a loop", "no loop", "not circular", "one way"].map(en)];
 
-/** "Make it a loop" → true, "not a loop" → false, nothing said → null. */
-export function loopFromText(text: string): boolean | null {
+/**
+ * "Make it a loop" → true, "not a loop" → false, nothing said → null. `walking`: during a walk only a loop word, or
+ * (with no "now / tired / enough / take me") the route as the subject, makes a loop.
+ */
+export function loopFromText(text: string, { walking = false }: { walking?: boolean } = {}): boolean | null {
   const t = clean(text);
-  if (LOOP_OFF.some((w) => new RegExp(w, "u").test(t))) return false;
-  return LOOP_ON.some((w) => new RegExp(w, "u").test(t)) ? true : null;
+  const any = (list: string[]) => list.some((w) => new RegExp(w, "u").test(t));
+  if (any(LOOP_OFF)) return false;
+  if (!walking) return any(LOOP_ON) ? true : null;
+  return any(LOOP_WORDS) || (!headingBackNow(text) && any(ROUTE_RETURNS)) ? true : null;
 }
 
 const RETRACE = [
@@ -156,9 +179,9 @@ const SHAPE_FILLER = new Set(["פעמיים", "twice", "הוא", "היא", "שז
  * The route's shape in the walker's words: a loop (only when loop words are said), and no street twice (a loop implies
  * it; said alone it asks for nothing about the end). `only` when the message says nothing else ("עכשיו אני רוצה שיהיה מעגלי"): such a message needs no model, the chosen stops are re-routed.
  */
-export function routeShapeFromText(text: string): { loop: boolean | null; noRepeat: boolean; only: boolean } {
+export function routeShapeFromText(text: string, { walking = false }: { walking?: boolean } = {}): { loop: boolean | null; noRepeat: boolean; only: boolean } {
   const noRetrace = noRetraceFromText(text);
-  const loop = loopFromText(text);
+  const loop = loopFromText(text, { walking });
   const noRepeat = noRetrace || loop === true;
   if (!noRepeat || budgetFromText(text) !== null || excludedCategoriesFromText(text).length > 0) return { loop, noRepeat, only: false };
   let t = clean(text);
@@ -247,14 +270,15 @@ export function excludedCategoriesFromText(text: string): AttractionCategory[] {
   return found;
 }
 
-/** Everything the words state, as plan ops (applied to the walk's plan state; P4 also sends them to the server). */
+/** Everything the words of a walker mid-walk state, as plan ops (applied to the walk's plan state; P4 also sends them to the server). */
 export function opsFromText(text: string): PlanOp[] {
   const ops: PlanOp[] = [];
   const minutes = budgetFromText(text);
   if (minutes !== null) ops.push({ op: "set_budget", minutes });
   if (keepSameFromText(text)) ops.push({ op: "keep_same_places" });
   const noRetrace = noRetraceFromText(text);
-  const loop = noRetrace ? true : loopFromText(text);
+  // "No street twice" alone is its own rule: it does not turn the walk into a loop.
+  const loop = loopFromText(text, { walking: true });
   if (loop !== null) ops.push({ op: "set_loop", on: loop });
   if (noRetrace) ops.push({ op: "set_no_repeat", on: true });
   for (const category of excludedCategoriesFromText(text)) ops.push({ op: "exclude_category", category });

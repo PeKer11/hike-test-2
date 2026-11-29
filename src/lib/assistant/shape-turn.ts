@@ -40,7 +40,7 @@ export async function runShapeTurn(
   if (input.walking && !state.loopHome) return null;
   const text = message.trim();
   const accept = ACCEPT_HE.test(text) || ACCEPT_EN.test(text);
-  const shape = routeShapeFromText(text);
+  const shape = routeShapeFromText(text, { walking: input.walking });
   // "No street twice" alone changes a loop here; on a one-way walk the model handles it (no loop is invented).
   const isLoop = shape.loop === true || (shape.loop === null && state.params.endDistanceKm === 0);
   if (!accept && !(shape.only && isLoop)) return null;

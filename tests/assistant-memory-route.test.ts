@@ -96,3 +96,13 @@ describe("POST /api/assistant: a shape turn takes the turn lock (review nit)", (
     }
   });
 });
+
+describe("POST /api/assistant: heading back mid-walk presets no loop (re-review MUST 2)", () => {
+  it.each(["take me back to where I started", "אני עייף רוצה לחזור לנקודת ההתחלה"])("%s", async (message) => {
+    const start = { lat: 32.519, lng: 34.946 };
+    await post(message, { walking: true, origin: start, current: { source: "walking", start, stops: [{ name: "א", coordinates: start }] } });
+    const input = runAssistantTurn.mock.calls[0][0] as { state: { params: Record<string, unknown> }; memoryNote: string };
+    expect(input.state.params.endDistanceKm).toBeUndefined();
+    expect(input.memoryNote).not.toContain("Set from the walker's words");
+  });
+});

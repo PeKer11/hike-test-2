@@ -81,12 +81,9 @@ describe("not the same street there and back", () => {
     "I don't want to walk the same street twice",
     "not the same way back please",
     "no out and back",
-  ])("asks for a loop with no retracing: %s", (text) => {
+  ])("asks for no retracing, and alone for no loop: %s", (text) => {
     expect(noRetraceFromText(text)).toBe(true);
-    expect(opsFromText(text).filter((o) => o.op === "set_loop" || o.op === "set_no_repeat")).toEqual([
-      { op: "set_loop", on: true },
-      { op: "set_no_repeat", on: true },
-    ]);
+    expect(opsFromText(text).filter((o) => o.op === "set_loop" || o.op === "set_no_repeat")).toEqual([{ op: "set_no_repeat", on: true }]);
   });
 
   it.each(["הלכתי הלוך וחזור, היה כיף", "is it on the same street?", "I don't want a garden", "לא בא לי גן"])("is not that: %s", (text) => {
