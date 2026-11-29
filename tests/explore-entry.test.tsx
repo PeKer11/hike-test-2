@@ -48,3 +48,16 @@ describe("What's around entry (R6-5 E1)", () => {
     expect(hiddenAbove(screen.getByTestId("map"))).toBe(false);
   });
 });
+
+describe("the planner's header in Hebrew (review S12)", () => {
+  it("the advanced screen shows no English in its header and planning-mode picker", async () => {
+    render(<WalkPlannerApp />);
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: /מתקדם/ }));
+    await act(async () => {});
+    expect(screen.getByTitle("חזרה לבניית הליכה פשוטה")).toBeTruthy();
+    expect(screen.queryByText("Planning mode")).toBeNull();
+    for (const name of ["ידני", "שביל", "הליכה בעיר"]) expect(screen.getByRole("button", { name })).toBeTruthy();
+    expect(screen.queryByAltText("Traike walking guide")).toBeNull();
+  });
+});

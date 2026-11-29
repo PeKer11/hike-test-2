@@ -4,6 +4,7 @@ import { AdvancedMarker, APIProvider, Map, useMap, useMapsLibrary } from "@vis.g
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { GooglePlaceCard } from "@/components/map/GooglePlaceCard";
+import { Line } from "@/components/map/GoogleMapView";
 import { GROUPS, type Group } from "@/components/map/top-rated-groups";
 import { CloseIcon, NavArrowIcon, PlusIcon, StarIcon } from "@/components/ui/icons";
 import { WalkSheet, type SheetState } from "@/components/walk/WalkSheet";
@@ -35,6 +36,9 @@ export interface ExploreMapProps {
   recenterTick: number;
   onCenterChange: (c: Coordinates) => void;
   onSelect: (p: NearbyPlace) => void;
+  /** During a walk: what is left of the route, and where the walker is. */
+  route?: Coordinates[];
+  walker?: Coordinates;
 }
 
 /** A place from the walker's own layers (Wikidata notable, other walkers' picks): no rating, its own id. */
@@ -65,6 +69,29 @@ export function placeAsAttraction(p: NearbyPlace): Attraction {
   return { id: `google-${p.placeId}`, name: p.name, coordinates: { lat: p.lat, lng: p.lng }, category: GROUP_CATEGORY[p.group], avgVisitMinutes: 20, tags: { source: "google" } };
 }
 
+/** Screens now open: React may mount one twice, and only the last one gone takes the history entry back. */
+let openScreens = 0;
+
+/** The phone's Back button closes the screen, like any other view: it has its own history entry while it is open. */
+function useBackToClose(onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    openScreens += 1;
+    if (!window.history.state?.traikeExplore) window.history.pushState({ traikeExplore: true }, "");
+    const onPop = () => close.current();
+    window.addEventListener("popstate", onPop);
+    return () => {
+      openScreens -= 1;
+      window.removeEventListener("popstate", onPop);
+      // Closed from inside (the close button, a place added to the walk): drop the entry, so Back is not spent on it.
+      setTimeout(() => {
+        if (openScreens === 0 && window.history.state?.traikeExplore) window.history.back();
+      }, 0);
+    };
+  }, []);
+}
+
 const nearRoute = (p: { lat: number; lng: number }, route: Coordinates[]) => route.some((r) => distanceM(r.lat, r.lng, p.lat, p.lng) <= NEAR_ROUTE_M);
 
 /**
@@ -91,13 +118,17 @@ function ExploreWithGoogle(props: ExploreScreenProps) {
   return <ExploreBody {...props} search={search} renderMap={(m) => <GoogleExploreMap {...m} />} />;
 }
 
-function GoogleExploreMap({ center, places, selected, recenterTick, onCenterChange, onSelect }: ExploreMapProps) {
+export function GoogleExploreMap({ center, places, selected, recenterTick, onCenterChange, onSelect, route, walker }: ExploreMapProps) {
   const map = useMap();
-  const first = useRef(recenterTick);
+  // Only a tap on the button pans: the centre is read at that moment, so a moving walker does not drag the map along.
+  const centerRef = useRef(center);
+  centerRef.current = center;
+  const seen = useRef(recenterTick);
   useEffect(() => {
-    if (recenterTick === first.current) return;
-    map?.panTo(center);
-  }, [recenterTick, map, center]);
+    if (recenterTick === seen.current || !map) return;
+    seen.current = recenterTick;
+    map.panTo(centerRef.current);
+  }, [recenterTick, map]);
   useEffect(() => {
     if (selected) map?.panTo({ lat: selected.lat, lng: selected.lng });
   }, [selected, map]);
@@ -111,6 +142,12 @@ function GoogleExploreMap({ center, places, selected, recenterTick, onCenterChan
       onCameraChanged={(e) => onCenterChange(e.detail.center)}
       className="h-full w-full"
     >
+      {route && route.length > 1 ? <Line path={route} color="#c2652f" weight={5} opacity={0.9} zIndex={100} /> : null}
+      {walker ? (
+        <AdvancedMarker position={walker} zIndex={500}>
+          <span data-testid="explore-walker" aria-hidden className="block h-5 w-5 translate-y-1/2 rounded-full border-[3px] border-white bg-[#1a73e8] shadow-[0_1px_4px_rgba(0,0,0,0.45)]" />
+        </AdvancedMarker>
+      ) : null}
       {places.map((p) => (
         <AdvancedMarker key={p.placeId} position={{ lat: p.lat, lng: p.lng }} onClick={() => onSelect(p)} zIndex={selected?.placeId === p.placeId ? 400 : 300}>
           <span
@@ -141,6 +178,7 @@ function ExploreBody({ lang, center, onClose, onAddToWalk, addedIds = [], route,
   const [notable, setNotable] = useState<ExtraPlace[]>([]);
   const [community, setCommunity] = useState<ExtraPlace[]>([]);
   const busy = useRef(false);
+  useBackToClose(onClose);
 
   const run = useCallback(
     async (at: Coordinates, group?: Group) => {
@@ -173,7 +211,7 @@ function ExploreBody({ lang, center, onClose, onAddToWalk, addedIds = [], route,
 
   // The walker's own layers, when the owner turned them on: shown only when they have something here.
   useEffect(() => {
-    const box = (d: number) => `south=${center.lat - d}&west=${center.lng - d}&north=${center.lat + d}&east=${center.lng + d}`;
+    const box = (d: number) => `south=${searchedAt.lat - d}&west=${searchedAt.lng - d}&north=${searchedAt.lat + d}&east=${searchedAt.lng + d}`;
     let cancelled = false;
     if (notableEnabled()) {
       void fetch(`/api/places/notable?${box(0.02)}`)
@@ -194,7 +232,8 @@ function ExploreBody({ lang, center, onClose, onAddToWalk, addedIds = [], route,
     return () => {
       cancelled = true;
     };
-  }, [center]);
+    // Once per search point: the walker's position changes every few seconds and must not ask again.
+  }, [searchedAt.lat, searchedAt.lng]);
 
   const pickChip = (next: typeof chip) => {
     setChip(next);
@@ -256,7 +295,7 @@ function ExploreBody({ lang, center, onClose, onAddToWalk, addedIds = [], route,
         </div>
       </div>
       <div className="relative min-h-0 flex-1">
-        <div className="absolute inset-0">{renderMap({ center, places: shown, selected, recenterTick, onCenterChange: setMapCenter, onSelect: (p) => { setSelected(p); setSheet("half"); } })}</div>
+        <div className="absolute inset-0">{renderMap({ center, places: shown, selected, recenterTick, onCenterChange: setMapCenter, onSelect: (p) => { setSelected(p); setSheet("half"); }, ...(walking ? { route, walker: center } : {}) })}</div>
         {moved ? (
           <button
             type="button"

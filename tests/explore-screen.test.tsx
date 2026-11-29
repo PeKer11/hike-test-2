@@ -2,12 +2,15 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@vis.gl/react-google-maps", () => ({ APIProvider: ({ children }: { children: unknown }) => children, Map: () => null, AdvancedMarker: () => null, useMap: () => null, useMapsLibrary: () => null }));
+const fakeMap = vi.hoisted(() => ({ panTo: vi.fn() }));
+vi.mock("@vis.gl/react-google-maps", () => ({ APIProvider: ({ children }: { children: unknown }) => children, Map: ({ children }: { children: React.ReactNode }) => <div>{children}</div>, AdvancedMarker: ({ children }: { children: React.ReactNode }) => <div>{children}</div>, useMap: () => fakeMap, useMapsLibrary: () => null }));
+vi.mock("@/components/map/GoogleMapView", () => ({ Line: ({ path }: { path: unknown[] }) => <div data-testid="route-line" data-points={path.length} /> }));
 vi.mock("@/components/map/GooglePlaceCard", () => ({ GooglePlaceCard: ({ placeId }: { placeId?: string }) => <div data-testid="google-card">{placeId}</div> }));
 let social = false;
-vi.mock("@/lib/social/flag", () => ({ socialEnabled: () => social, notableEnabled: () => false }));
+let notable = false;
+vi.mock("@/lib/social/flag", () => ({ socialEnabled: () => social, notableEnabled: () => notable }));
 
-import { ExploreScreen, type ExploreMapProps, type ExploreSearch } from "@/components/explore/ExploreScreen";
+import { ExploreScreen, GoogleExploreMap, type ExploreMapProps, type ExploreSearch } from "@/components/explore/ExploreScreen";
 import type { NearbyPlace } from "@/lib/places/nearby-search";
 
 const CENTER = { lat: 32.08, lng: 34.78 };
@@ -23,6 +26,8 @@ let search: ReturnType<typeof vi.fn> & ExploreSearch;
 beforeEach(() => {
   mapProps = null;
   social = false;
+  notable = false;
+  fakeMap.panTo.mockClear();
   search = vi.fn(async () => ({ ok: true as const, places: PLACES })) as never;
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ places: [] }))));
 });
@@ -139,5 +144,59 @@ describe("during a walk (E3)", () => {
     render(<WalkChatBox chat={result.current} lang="he" open onOpenChange={vi.fn()} />);
     expect(screen.getByRole("button", { name: "אשר" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "לא" })).toBeTruthy();
+  });
+});
+
+describe("the map and the walker's position (review M6, S5, S8)", () => {
+  const mapAt = (center: { lat: number; lng: number }, recenterTick: number, extra: Partial<ExploreMapProps> = {}) => (
+    <GoogleExploreMap center={center} places={[]} selected={null} recenterTick={recenterTick} onCenterChange={() => {}} onSelect={() => {}} {...extra} />
+  );
+
+  it("after the recenter button, later GPS updates do not pan the map again", () => {
+    const { rerender } = render(mapAt(CENTER, 0));
+    rerender(mapAt(CENTER, 1));
+    expect(fakeMap.panTo).toHaveBeenCalledTimes(1);
+    rerender(mapAt({ lat: 32.09, lng: 34.78 }, 1));
+    rerender(mapAt({ lat: 32.091, lng: 34.78 }, 1));
+    expect(fakeMap.panTo).toHaveBeenCalledTimes(1);
+    rerender(mapAt({ lat: 32.092, lng: 34.78 }, 2));
+    expect(fakeMap.panTo).toHaveBeenLastCalledWith({ lat: 32.092, lng: 34.78 });
+  });
+
+  it("the walker's own layers are asked once per search point, not on every position", async () => {
+    notable = true;
+    const props = { lang: "he" as const, onClose: vi.fn(), onAddToWalk: vi.fn(), search, renderMap };
+    const { rerender } = render(<ExploreScreen {...props} center={CENTER} />);
+    await act(async () => {});
+    for (const lat of [32.0801, 32.0802, 32.0803]) rerender(<ExploreScreen {...props} center={{ lat, lng: 34.78 }} />);
+    await act(async () => {});
+    expect(vi.mocked(fetch).mock.calls.filter(([u]) => String(u).startsWith("/api/places/notable"))).toHaveLength(1);
+  });
+
+  it("during a walk the map is given the route and the walker's position, and draws both", async () => {
+    const route = [CENTER, { lat: 32.0805, lng: 34.78 }];
+    await open({ route });
+    expect(mapProps).toMatchObject({ route, walker: CENTER });
+    cleanup();
+    render(mapAt(CENTER, 0, { route, walker: CENTER }));
+    expect(screen.getByTestId("route-line").getAttribute("data-points")).toBe("2");
+    expect(screen.getByTestId("explore-walker")).toBeTruthy();
+  });
+
+  it("the phone's Back button closes the screen", async () => {
+    const onClose = vi.fn();
+    await open({ onClose });
+    expect(window.history.state?.traikeExplore).toBe(true);
+    act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closed from inside, it takes its history entry away so Back does not need two presses", async () => {
+    const back = vi.spyOn(window.history, "back");
+    await open();
+    cleanup();
+    await act(() => new Promise((r) => setTimeout(r, 5)));
+    expect(back).toHaveBeenCalledTimes(1);
+    back.mockRestore();
   });
 });

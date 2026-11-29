@@ -4917,7 +4917,7 @@ export function WalkPlannerApp({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src="/images/traike/guide-cut.png"
-                  alt="Traike walking guide"
+                  alt={uiLang === "he" ? "המדריך של Traike" : "Traike walking guide"}
                   className="pointer-events-none -mb-[14px] h-[204px] w-[136px] flex-none object-cover object-bottom [filter:drop-shadow(0_6px_10px_rgba(60,20,5,.35))] [mask-image:linear-gradient(180deg,#000_82%,transparent_100%)]"
                 />
                 <div dir={uiLang === "he" ? "rtl" : "ltr"} className="relative mb-3 flex-1 rounded-[6px] border border-tk-hair bg-cream px-[13px] py-[11px] shadow-[0_2px_0_var(--tk-lip)] before:absolute before:bottom-4 before:-left-[7px] before:h-3 before:w-3 before:rotate-45 before:border-b before:border-s before:border-tk-hair before:bg-cream before:content-['']">
@@ -4957,7 +4957,7 @@ export function WalkPlannerApp({
             type="button"
             onClick={() => closeAdvanced()}
             aria-pressed
-            title="Back to the simple walk builder"
+            title={uiLang === "he" ? "חזרה לבניית הליכה פשוטה" : "Back to the simple walk builder"}
             className="tk-bar relative z-10 w-full cursor-pointer text-start"
           >
             <span>{PLAN_COPY[uiLang === "he" ? "he" : "en"].simple}</span>
@@ -4979,25 +4979,25 @@ export function WalkPlannerApp({
           ) : null}
           {isAdvancedOpen && (
             <Card className="space-y-2">
-              <div className="text-sm font-semibold text-forest">Planning mode</div>
+              <div className="text-sm font-semibold text-forest">{uiLang === "he" ? "סוג תכנון" : "Planning mode"}</div>
               <div className="grid grid-cols-3 gap-2">
                 <Button
                   variant={plannerMode === "manual" ? "primary" : "secondary"}
                   onClick={() => changePlannerMode("manual")}
                 >
-                  Manual
+                  {uiLang === "he" ? "ידני" : "Manual"}
                 </Button>
                 <Button
                   variant={plannerMode === "hike-search" ? "primary" : "secondary"}
                   onClick={() => changePlannerMode("hike-search")}
                 >
-                  Hike
+                  {uiLang === "he" ? "שביל" : "Hike"}
                 </Button>
                 <Button
                   variant={plannerMode === "walk-companion" ? "primary" : "secondary"}
                   onClick={() => changePlannerMode("walk-companion")}
                 >
-                  City Walk
+                  {uiLang === "he" ? "הליכה בעיר" : "City Walk"}
                 </Button>
               </div>
             </Card>
@@ -6045,7 +6045,8 @@ export function WalkPlannerApp({
           topRated={topRated}
           onTopRatedNote={setTopRatedNote}
           onOpenDetails={walkMode ? openDetailsAtDisplay : undefined}
-          onExplore={walkMode && usesGoogleMap ? () => { setTopRated(true); setExploreOpen("walk"); } : undefined}
+          // One search per tap: the explore screen does its own; the walk map's top-rated layer stays as the walker set it.
+          onExplore={walkMode && usesGoogleMap ? () => setExploreOpen("walk") : undefined}
           extraAttribution={walkMode && companion.attribution ? [companion.attribution] : undefined}
           callouts={walkMode ? callouts : undefined}
           onCalloutSelect={walkMode ? setSelectedCallout : undefined}
@@ -6082,7 +6083,7 @@ export function WalkPlannerApp({
               </button>
             )}
             <button type="button" onClick={() => setWalkPreview(null)} className="pointer-events-auto flex cursor-pointer items-center gap-1.5 rounded-full bg-tk-ink px-4 py-1.5 text-sm font-medium text-tk-card shadow-lg">
-              {walkPreview.title} · Close
+              {walkPreview.title} · {uiLang === "he" ? "סגירה" : "Close"}
               <CloseIcon className="h-4 w-4" />
             </button>
           </div>
