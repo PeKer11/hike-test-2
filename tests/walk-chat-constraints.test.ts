@@ -137,3 +137,13 @@ describe("the refusal has to be about the retracing itself", () => {
     expect(noRetraceFromText(text)).toBe(true),
   );
 });
+
+describe("more ways to refuse, and answers that start with no", () => {
+  it.each(["לא רוצה לחזור על אותו רחוב", "לא רוצה ללכת פעמיים באותו רחוב", "please don't make me walk the same street again", "אני לא רוצה אבל ללכת באותו רחוב הלוך וחזור"])(
+    "refuses retracing: %s",
+    (text) => expect(noRetraceFromText(text)).toBe(true),
+  );
+  it.each(["לא אבל נחזור באותה דרך", "לא אני רוצה לחזור באותה דרך", "no i want the same way back", "no we can take the same way back"])("is a no to something else: %s", (text) =>
+    expect(noRetraceFromText(text)).toBe(false),
+  );
+});

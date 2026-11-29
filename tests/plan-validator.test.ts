@@ -133,3 +133,31 @@ describe("retracing (round 5, review)", () => {
     expect(out.map((v) => v.kind)).toEqual(["retrace"]);
   });
 });
+
+describe("what counts as going along the walked street (round 5, final review)", () => {
+  const M = 1 / 111_320;
+  const at = (northM: number, eastM = 0) => ({ lat: 32.08 + northM * M, lng: 34.78 + (eastM * M) / Math.cos((32.08 * Math.PI) / 180) });
+  const looping = () => applyOps(seedPlanState({ orderedAttractions: [A, B] }, { origin: at(0) }, T0), [{ op: "set_loop", on: true }], T0).state;
+  const judge = (line: Array<{ lat: number; lng: number }>, walked: Array<{ lat: number; lng: number }>) =>
+    validatePlan(plan([A, B], { geometry: line }), looping(), T0, { walked }).map((v) => v.kind);
+
+  it("five crossings of the walked street are not a retrace", () => {
+    const walked = [at(0), at(1200)];
+    // A zigzag cutting the walked street five times at 45 degrees, then home 300 m to the side.
+    const line = [at(1200, 0), at(1200, 100), at(1000, -100), at(800, 100), at(600, -100), at(400, 100), at(200, -100), at(0, -100), at(0, 0)];
+    expect(judge(line, walked)).toEqual([]);
+  });
+
+  it("a parallel street 18 m away passes, even with the walked track 5 m off toward it", () => {
+    const walked = [at(0, 0), at(80, 0), at(120, 5), at(600, 5)];
+    const line = [at(600, 0), at(600, 18), at(100, 18), at(100, 120), at(0, 120), at(0, 0)];
+    expect(judge(line, walked)).toEqual([]);
+  });
+
+  it("coming back along the same street is still refused, also with a jittery track", () => {
+    const walked = Array.from({ length: 400 }, (_, i) => at(i * 1.4, i % 2 ? 4 : -4));
+    const line = [at(560, 0), at(600, 0), at(600, 100), at(450, 100), at(450, 0), at(0, 0)];
+    expect(judge(line, walked)).toEqual(["retrace"]);
+    expect(judge(line, [at(0), at(560)])).toEqual(["retrace"]);
+  });
+});

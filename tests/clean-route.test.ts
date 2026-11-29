@@ -112,3 +112,25 @@ describe("the street already walked (round 5, review)", () => {
     expect(haversineDistance(r.geometry[0], here)).toBeLessThanOrEqual(5);
   });
 });
+
+describe("how far the way out may be bent", () => {
+  const here = { lat: NORTH, lng: 34.9492 };
+  const next = { lat: NORTH, lng: 34.9524 };
+  const walked = [START, here];
+  const mid = (a: Coordinates, b: Coordinates, northDeg: number) => ({ lat: (a.lat + b.lat) / 2 + northDeg, lng: (a.lng + b.lng) / 2 });
+  /** Straight legs; the first leg, when steered, bows north by `bow` degrees. */
+  const bowed = (bow: number) =>
+    vi.fn(async (w: Coordinates[], avoid: AvoidPolygons | null) => (w.length === 2 && w[1] === next && avoid ? [w[0], mid(w[0], w[1], bow), w[1]] : w));
+
+  it("a steered way out far longer than the plain one is not worth it: the plain one is used", async () => {
+    const route = bowed(0.003); // ~730 m for a 300 m leg
+    const r = await buildLoopRoute({ origin: here, stops: [next], returnTo: START, avoidTrack: walked, route });
+    expect(r.geometry.some((p) => p.lat > NORTH + 0.001)).toBe(false);
+    expect(route.mock.calls.length).toBeLessThanOrEqual(4);
+  });
+
+  it("a modest one is kept", async () => {
+    const r = await buildLoopRoute({ origin: here, stops: [next], returnTo: START, avoidTrack: walked, route: bowed(0.0006) });
+    expect(r.geometry.some((p) => p.lat > NORTH + 0.0005)).toBe(true);
+  });
+});

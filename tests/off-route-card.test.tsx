@@ -45,6 +45,23 @@ describe("off-route card in a short map area", () => {
     expect(screen.getByTestId("off-route-card").closest(".fixed.inset-0")).not.toBeNull();
   });
 
+  it("brought back from the pill after the map got short, opens over the whole screen on the first tap", () => {
+    const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(700);
+    render(<OffRouteCard {...props} />);
+    fireEvent.click(screen.getByTestId("off-route-scrim"));
+    height.mockReturnValue(160); // the chat opened in the sheet meanwhile
+    fireEvent.click(screen.getByTestId("off-route-pill"));
+    expect(screen.getByTestId("off-route-card").closest(".fixed.inset-0")).not.toBeNull();
+  });
+
+  it("brought back from the pill with room, stays in the map area", () => {
+    boxHeight(700);
+    render(<OffRouteCard {...props} />);
+    fireEvent.click(screen.getByTestId("off-route-scrim"));
+    fireEvent.click(screen.getByTestId("off-route-pill"));
+    expect(screen.getByTestId("off-route-card").closest(".fixed")).toBeNull();
+  });
+
   it("shows the card as before when there is room", () => {
     boxHeight(700);
     render(<OffRouteCard {...props} />);

@@ -82,13 +82,15 @@ const RETRACE = [
 const NEGATION = [...["לא", "ולא", "שלא", "בלי", "ובלי", "ללא"], ...["not", "no", "don t", "dont", "without", "avoid", "never"]];
 /** The only words that may stand between the refusal and the retracing: wanting, and the verb of going. */
 const BETWEEN = [
+  "על דרך פעמיים make me",
   "רוצה רוצים אבל ללכת לחזור לעבור לצעוד לשוב לעשות שוב נלך נחזור אלך אחזור שנלך שנחזור לי בא אני אנחנו צריך מעוניין מעוניינת את כל עוד גם",
   "want wanna would like to walk walking go going come coming back return returning take taking do doing the a an on along down up by my our i we have again",
 ]
   .join(" ")
   .split(" ");
 /** The refusal governs the retracing: right before it, or before its verb. "I don't mind, same way back" is not one. */
-const REFUSED_RETRACE = `(?<![\\p{L}])(?:${NEGATION.join("|")})(?![\\p{L}])(?: (?:${BETWEEN.join("|")})(?![\\p{L}]))* (?:${RETRACE.join("|")})`;
+// A "no" followed at once by "but" or "I" answers something else ("no, I want the same way back" without the comma).
+const REFUSED_RETRACE = `(?<![\\p{L}])(?:${NEGATION.join("|")})(?![\\p{L}])(?! (?:אבל|אני|אנחנו|i|we)(?![\\p{L}]))(?: (?:${BETWEEN.join("|")})(?![\\p{L}]))* (?:${RETRACE.join("|")})`;
 
 /**
  * "Not the same street there and back": a refusal of the retracing itself, in one clause. Either alone ("it was fun

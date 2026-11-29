@@ -49,6 +49,8 @@ export function OffRouteCard({ mode, lang, distanceM, hint, busy, countdown, sig
   // The walker tapped the pill in a short map area: the card takes the whole screen instead of being clipped there.
   const [overlay, setOverlay] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
+  // Set by the folded card's pill: the next measure of the map area decides where the card comes back.
+  const restoringRef = useRef(false);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const titleId = "off-route-title";
   const hintText = busy ? t.finding : hint ? t.hint(hint.kind, roundTo10(hint.distanceM), hint.bearing) : "";
@@ -67,8 +69,13 @@ export function OffRouteCard({ mode, lang, distanceM, hint, busy, countdown, sig
     const key = signedIn ? "in" : "out";
     const measure = () => {
       const h = box.clientHeight;
+      const restoring = restoringRef.current;
+      restoringRef.current = false;
       if (h === 0) return; // not laid out (tests): keep the full layout
-      setTier(h >= TOP_FULL + NEEDS.full[key] + BOTTOM ? "full" : h >= TOP_NARROW + NEEDS.mid[key] + BOTTOM ? "mid" : "tiny");
+      const next: Tier = h >= TOP_FULL + NEEDS.full[key] + BOTTOM ? "full" : h >= TOP_NARROW + NEEDS.mid[key] + BOTTOM ? "mid" : "tiny";
+      setTier(next);
+      // The area may have shrunk while the card was folded: one tap must still give a whole card.
+      if (restoring && next === "tiny") setOverlay(true);
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
@@ -98,8 +105,8 @@ export function OffRouteCard({ mode, lang, distanceM, hint, busy, countdown, sig
     return (
       <div ref={boxRef} className="pointer-events-none absolute inset-x-0 top-[max(68px,calc(env(safe-area-inset-top)+56px))] z-[650] flex justify-center px-16">
         {pill(() => {
+          restoringRef.current = true;
           setMinimised(false);
-          if (tier === "tiny") setOverlay(true);
         })}
       </div>
     );

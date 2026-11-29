@@ -1,5 +1,6 @@
 import type { Attraction, AttractionCategory, Coordinates, WalkPlan } from "@/lib/types";
 import { haversineDistance } from "@/lib/utils/geo";
+import { thinPath } from "@/lib/places/path";
 import { isExcludedPlace, noRepeatFor, remainingBudgetMin, type PlanState } from "@/lib/walk/plan-state";
 import { analyzeRoute } from "@/lib/walk/route-quality";
 
@@ -22,6 +23,8 @@ export const BUDGET_SLACK_MIN = 2;
 export const LOOP_CLOSE_M = 150;
 /** More repeated street than this is "the same way there and back", however long the walk. */
 const RETRACE_MIN_KM = 0.15;
+/** A long walk's track is thinned (shape kept) before every point of the new line is measured against it. */
+const WALKED_CHECK_MAX_POINTS = 600;
 
 export function validatePlan(
   plan: WalkPlan & { routeQuality?: { closesLoop?: boolean; endGapM?: number } },
@@ -40,7 +43,7 @@ export function validatePlan(
   if (s.hard.loop || wantsNoRepeat) {
     // Judged on the line itself, against the walk's real start: mid-walk the server's line starts at the walker.
     const line = plan.geometry && plan.geometry.length >= 2 ? plan.geometry : null;
-    const quality = line ? analyzeRoute(line, [], { closeTo: s.start, walked: wantsNoRepeat ? ctx.walked : undefined }) : null;
+    const quality = line ? analyzeRoute(line, [], { closeTo: s.start, walked: wantsNoRepeat && ctx.walked ? thinPath(ctx.walked, WALKED_CHECK_MAX_POINTS) : undefined }) : null;
     if (s.hard.loop) {
       const gap = quality?.endGapM ?? plan.routeQuality?.endGapM;
       const closes = quality ? quality.endGapM <= LOOP_CLOSE_M : (plan.routeQuality?.closesLoop ?? true);

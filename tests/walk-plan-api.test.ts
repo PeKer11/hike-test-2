@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { haversineDistance } from "@/lib/utils/geo";
 import type { AvoidPolygons } from "@/lib/walk/clean-route";
-import { FALAFEL, GAN_MEIR, START, encodePolyline, ladder } from "./helpers/ladder";
+import { FALAFEL, GAN_MEIR, START, encodePolyline, ladder, lengthM } from "./helpers/ladder";
 
 // The server checks the walker's stored learning consent; these tests are about what happens once it is granted.
 vi.mock("@/lib/preferences/consent", () => ({ hasLearningConsent: vi.fn(async () => true) }));
@@ -1597,5 +1597,34 @@ describe("POST /api/walk-plan: filling a loop counts the walk home", () => {
     mockFetchAttractions.mockResolvedValue([makeAttraction("osm-1", 32.0801, 34.78, 20)]);
     await POST(postRequest({ ...baseBody([far], 40), fillRemainingTime: true, maxEndDistanceFromOriginMeters: 0 }));
     expect(mockFetchAttractions).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/walk-plan: a steered way out is paid for", () => {
+  beforeEach(() => {
+    resetMocks();
+    mockGetDirections.mockImplementation(async (req: { coordinates: number[][]; options?: { avoid_polygons?: AvoidPolygons } }) => {
+      const pts = req.coordinates.map(([lng, lat]) => ({ lat, lng }));
+      // The leg out of the walker's position bows north when it is steered off the walked street.
+      const bow = pts.length === 2 && req.options?.avoid_polygons && Math.abs(pts[0].lng - GAN_MEIR.lng) < 1e-6;
+      const path = bow ? [pts[0], { lat: pts[0].lat + 0.0006, lng: (pts[0].lng + pts[1].lng) / 2 }, pts[1]] : pts;
+      return { routes: [{ geometry: encodePolyline(path), segments: [] }] };
+    });
+    vi.stubEnv("ORS_API_KEY", "test-key");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("the totals are the length of the line shown, way out included", async () => {
+    const body = {
+      lat: GAN_MEIR.lat, lng: GAN_MEIR.lng, availableMinutes: 90, walkingPaceMinPerKm: 15,
+      explicitAttractions: [makeAttraction("falafel", FALAFEL.lat, FALAFEL.lng, 5)], fixedOrder: true,
+      maxEndDistanceFromOriginMeters: 0, returnTo: START, noRepeat: true, avoidTrack: [START, GAN_MEIR],
+    };
+    const plan = await (await POST(postRequest(body))).json();
+    expect(plan.geometry.some((p: Coordinates) => p.lat > GAN_MEIR.lat + 0.0005)).toBe(true);
+    expect(Math.abs(plan.totalDistanceMeters - lengthM(plan.geometry))).toBeLessThan(5);
+    expect(plan.totalMinutes).toBeCloseTo((plan.totalDistanceMeters / 1000) * 15 + 5, 1);
   });
 });

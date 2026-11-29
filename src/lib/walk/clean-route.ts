@@ -76,6 +76,9 @@ const pathM = (line: Coordinates[]) => line.reduce((sum, p, i) => sum + (i ? hav
 const merged = (a: AvoidPolygons | null, b: AvoidPolygons | null): AvoidPolygons | null =>
   a && b ? { type: "MultiPolygon", coordinates: [...a.coordinates, ...b.coordinates] } : (a ?? b);
 
+/** A way out steered off the walked street may be this much longer than the plain one, no more. */
+const OUT_MAX_LENGTH = 1.4;
+
 /** Two points off the middle of the way home, one on each side of it. */
 function viaPoints(from: Coordinates, to: Coordinates): Coordinates[] {
   const proj = localProjector(from);
@@ -120,6 +123,16 @@ export async function buildLoopRoute(opts: {
   } catch (error) {
     if (!walkedStrips) throw error;
     out = await wayOut(null); // only the walked street leads there; the walker is told it repeats
+  }
+  // A long way round just to get there is worse than the walked street. No route is shorter than the straight lines,
+  // so the plain one is only asked for when the steered one is long even against those.
+  if (walkedStrips && pathM(out.geometry) > OUT_MAX_LENGTH * pathM([origin, ...stops])) {
+    try {
+      const plain = await wayOut(null);
+      if (pathM(out.geometry) > OUT_MAX_LENGTH * pathM(plain.geometry)) out = plain;
+    } catch {
+      // nothing plainer to compare with
+    }
   }
   const last = stops[stops.length - 1] ?? origin;
   const join = (closing: Coordinates[]) => {

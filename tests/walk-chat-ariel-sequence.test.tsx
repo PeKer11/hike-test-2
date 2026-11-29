@@ -32,7 +32,13 @@ vi.mock("next/link", () => ({
     </a>
   ),
 }));
-vi.mock("@/components/assistant/AssistantChat", () => ({ AssistantChat: () => null }));
+let solChat: { onBuild: (build: Record<string, unknown>) => unknown } | null = null;
+vi.mock("@/components/assistant/AssistantChat", () => ({
+  AssistantChat: (props: { onBuild: (build: Record<string, unknown>) => unknown }) => {
+    solChat = props;
+    return null;
+  },
+}));
 
 const { WalkPlannerApp } = await import("@/components/planner/WalkPlannerApp");
 
@@ -46,6 +52,8 @@ let loopLine: Coordinates[] | null;
 /** Scripted answers for the next rebuilds: the walk's length, how many of the asked stops stay, and what is filled in. */
 let scripted: Array<{ minutes: number; keep: number; fill?: Attraction[] }>;
 let assistantCalls: number;
+/** Rebuild requests after this many never get an answer. */
+let hangAfter: number;
 /**
  * A planner that really works to the minutes asked: it keeps stops while they and the way home it expects fit, and the
  * answer then carries the longer way home the router really takes.
@@ -127,6 +135,8 @@ beforeEach(() => {
   scripted = [];
   assistantCalls = 0;
   honest = null;
+  solChat = null;
+  hangAfter = Number.POSITIVE_INFINITY;
   settingsStore = { "walk-settings": JSON.stringify({ ...DEFAULT_WALK_SETTINGS, deviationMode: "ask" }) };
   Object.defineProperty(window, "localStorage", {
     configurable: true,
@@ -143,6 +153,7 @@ beforeEach(() => {
       if (typeof url === "string" && url.startsWith("/api/walk-plan")) {
         const body = JSON.parse(String(init?.body)) as Body;
         walkPlanCalls.push(body);
+        if (walkPlanCalls.length > hangAfter) await new Promise(() => undefined);
         const kept = body.explicitAttractions as Attraction[] | undefined;
         if (walkPlanCalls.length === 1 || (!kept?.length && scripted.length === 0)) return { ok: true, json: async () => planOf([A, B]) };
         const loop = body.maxEndDistanceFromOriginMeters === 0;
@@ -463,5 +474,48 @@ describe("a loop back down the street just walked (round 5, review)", () => {
     await say("make it a loop");
     expect(chatBox().getByText(/I couldn't find a way back without/)).toBeTruthy();
     expect(chatBox().queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+});
+
+describe("round 5, final review", () => {
+  it("a walk the planner chat rebuilds mid-walk is judged against the street already walked too", async () => {
+    await startSimulatedWalk();
+    await advance(30_000);
+    // The walk is a loop from here on; the router then answers with a line back down the street just walked.
+    await say("make it a loop");
+    fireEvent.click(chatBox().getByRole("button", { name: "Approve" }));
+    await flush();
+    await advance(1_000);
+    await advance(20_000);
+    loopLine = [{ lat: 32.0852, lng: 34.78 }, { lat: 32.0852, lng: 34.781 }, { lat: 32.0825, lng: 34.781 }, { lat: 32.0825, lng: 34.78 }, ORIGIN];
+    expect(solChat).not.toBeNull();
+    let built: unknown;
+    await act(async () => {
+      built = await solChat!.onBuild({ origin: ORIGIN, availableMinutes: 60, walkingPaceMinPerKm: 15, radiusMeters: 2000, stops: [B] });
+    });
+    expect(built).toBe(false);
+  });
+
+  it("a fitted card whose later routes hang still offers the first one", async () => {
+    vi.setSystemTime(new Date(2026, 10, 29, 12, 8, 0));
+    await startSimulatedWalk();
+    await advance(2_000);
+    scripted = [{ minutes: 14, keep: 1 }];
+    hangAfter = walkPlanCalls.length + 1;
+    await say("I have half an hour");
+    await advance(21_000);
+    expect(chatBox().getByRole("button", { name: "Approve" })).toBeTruthy();
+    expect(screen.getByTestId("walk-chat").textContent).toContain("Closest: 14 min (you asked for 30)");
+    expect(screen.getByTestId("walk-chat").textContent).not.toContain("nothing else");
+  });
+
+  it("the second try never asks the planner for less than its floor", async () => {
+    await startSimulatedWalk();
+    await advance(5_000);
+    const before = walkPlanCalls.length;
+    honest = { cost: { a1: 8, a2: 4 }, home: 8, extraHome: 12 };
+    await say("I have 20 minutes, loop");
+    await advance(500);
+    expect(walkPlanCalls.slice(before).map((c) => c.availableMinutes)).toEqual([20, 15]);
   });
 });

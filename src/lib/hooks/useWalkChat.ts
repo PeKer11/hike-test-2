@@ -27,6 +27,8 @@ const MAX_MESSAGES = 20;
 const MAX_TEXT = 200;
 /** How long a card waits for its real route before it shows a rough estimate. */
 export const PREVIEW_TIMEOUT_MS = 6_000;
+/** A card fitted to a time may need three routes. */
+export const FIT_PREVIEW_TIMEOUT_MS = 20_000;
 
 type ProposalAction = Extract<ChatAction, { kind: "proposal" }>;
 // "take me to X" is a command, not a question: a single detour offer runs without another tap.
@@ -95,8 +97,11 @@ export interface WalkChatDeps {
    * running: the card stays open) or "recheck" (the route changed since the numbers: show new ones, ask again).
    */
   onAction: (action: ChatAction) => void | "busy" | "recheck";
-  /** Dry-run route for a proposal card: resolves with the card's numbers, rejects when no route could be built. */
-  previewProposal?: (action: ProposalAction, signal: AbortSignal) => Promise<ProposalPreview>;
+  /**
+   * Dry-run route for a proposal card: resolves with the card's numbers, rejects when no route could be built.
+   * `soFar`: a card that already holds while better routes are still being asked for.
+   */
+  previewProposal?: (action: ProposalAction, signal: AbortSignal, soFar: (preview: ProposalPreview) => void) => Promise<ProposalPreview>;
   /** The walker's words, as sent (the planner reads hard constraints from them). */
   onWalkerText?: (text: string) => void;
   /** Try the free-form model chat first (the server decides who may); falls back to keywords. */
@@ -172,8 +177,8 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
         clearTimeout(timer);
         setPreview(messageId, value);
       };
-      // A card fitted to a time may need two routes.
-      const timeoutMs = PREVIEW_TIMEOUT_MS * (action.fitMinutes !== undefined ? 2 : 1);
+      const timeoutMs = action.fitMinutes !== undefined ? FIT_PREVIEW_TIMEOUT_MS : PREVIEW_TIMEOUT_MS;
+      let best: ProposalPreview | null = null;
       const timer = setTimeout(() => {
         // No route in time: a rough figure beats a card that never opens.
         const t = depsRef.current.getContext()?.timing;
@@ -186,12 +191,12 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
           allowedRemainingMin: t ? t.availableMin - t.elapsedMin : null,
         });
         const live = !settled && previewRef.current === mine;
-        // A card fitted to a time is only its route: without one there is nothing to approve.
-        settle(action.fitMinutes !== undefined ? { status: "failed", uncalculated: true } : (rough ?? undefined));
+        // A card fitted to a time is only its route: the best one so far, or nothing to approve.
+        settle(best ?? (action.fitMinutes !== undefined ? { status: "failed", uncalculated: true } : (rough ?? undefined)));
         if (live) controller.abort();
       }, timeoutMs);
       setPreview(messageId, { status: "computing" });
-      preview(action, controller.signal).then(
+      preview(action, controller.signal, (value) => (best = value)).then(
         (value) => settle(value),
         () => settle({ status: "failed" }),
       );

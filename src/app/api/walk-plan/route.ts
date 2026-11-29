@@ -762,7 +762,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     const closeAt = returnToStart ? (returnTo ?? origin) : undefined;
     const cleanLoop = returnToStart && body.noRepeat === true;
     // The planner priced the way home as the shortest walk back; a different way home is longer, and the totals say so.
-    const addExtraMetres = (extraM: number) => {
+    const addExtraMetres = (line: Coordinates[]) => {
+      const extraM = line.reduce((sum, p, i) => sum + (i ? haversineDistance(line[i - 1], p) : 0), 0) - plan.totalDistanceMeters;
       if (extraM <= 0) return;
       plan.totalDistanceMeters += extraM;
       plan.totalMinutes += (extraM / 1000) * walkingPaceMinPerKm;
@@ -774,7 +775,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       geometry = preset;
       routeQuality = analyzeRoute(preset, [], { closeTo: closeAt });
       // The card's own line, sent back: its totals must be the ones the card showed.
-      if (cleanLoop) addExtraMetres(preset.reduce((sum, p, i) => sum + (i ? haversineDistance(preset[i - 1], p) : 0), 0) - plan.totalDistanceMeters);
+      if (cleanLoop) addExtraMetres(preset);
     } else if (plan.orderedAttractions.length > 0) {
       if (!process.env.ORS_API_KEY) {
         warnings.push(
@@ -818,8 +819,8 @@ export async function POST(request: Request): Promise<NextResponse> {
               forbiddenWays,
               route,
             });
-            const homeM = plan.totalDistanceMeters - plan.segments.reduce((sum, s) => sum + s.distanceMeters, 0);
-            addExtraMetres(loop.closingM - homeM);
+            // Either leg may have been steered the longer way: the whole line is what gets walked.
+            addExtraMetres(loop.geometry);
             clean = loop;
           } else {
             clean = await buildCleanRoute({ waypoints, noRepeat: body.noRepeat === true, forbiddenWays, route });

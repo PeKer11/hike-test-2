@@ -158,11 +158,27 @@ describe("a card fitted to a time, with no route", () => {
     vi.useFakeTimers();
     const h = setup(() => new Promise<ProposalPreview>(() => undefined));
     act(() => h.result.current.send("I have half an hour"));
+    // A fitted card needs several routes, so it waits longer than a plain one before giving up.
     await act(async () => void vi.advanceTimersByTime(13_000));
+    expect(card(h).preview).toEqual({ status: "computing" });
+    await act(async () => void vi.advanceTimersByTime(8_000));
     expect(card(h).preview).toEqual({ status: "failed", uncalculated: true });
     act(() => void h.result.current.runAction(card(h).id, 0));
     act(() => h.result.current.send("yes"));
     expect(h.onAction).not.toHaveBeenCalled();
+  });
+
+  it("shows the best route found so far when the rest take too long", async () => {
+    vi.useFakeTimers();
+    const h = setup(((_: unknown, __: AbortSignal, soFar: (p: ProposalPreview) => void) => {
+      soFar(READY);
+      return new Promise<ProposalPreview>(() => undefined);
+    }) as never);
+    act(() => h.result.current.send("I have half an hour"));
+    await act(async () => void vi.advanceTimersByTime(21_000));
+    expect(card(h).preview).toEqual(READY);
+    act(() => void h.result.current.runAction(card(h).id, 0));
+    expect(h.onAction).toHaveBeenCalled();
   });
 
   it("is not approvable while it is still computing", async () => {

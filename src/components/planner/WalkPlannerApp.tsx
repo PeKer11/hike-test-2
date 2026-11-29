@@ -440,7 +440,8 @@ export function WalkPlannerApp({
   const planRefusal = (plan: WalkPlan, droppedIds: string[] = [], judged: { at?: number; walked?: Coordinates[] } = {}): string | null => {
     const ps = planStateRef.current;
     if (!ps) return null;
-    const v = validatePlan(plan, ps, judged.at ?? Date.now(), { droppedIds, visitedIds: visitTrackerRef.current?.visitedIds, walked: judged.walked });
+    // Every caller is judged against the walked street, whether or not it kept the track from when it asked.
+    const v = validatePlan(plan, ps, judged.at ?? Date.now(), { droppedIds, visitedIds: visitTrackerRef.current?.visitedIds, walked: judged.walked ?? [...walkedTrackRef.current] });
     return v.length > 0 ? violationText(v, uiLang === "he" ? "he" : "en") : null;
   };
   const pinnedAttractionIdsRef = useRef<string[]>([]);
@@ -2413,6 +2414,7 @@ export function WalkPlannerApp({
   const previewProposalRoute = async (
     action: Extract<ChatAction, { kind: "proposal" }>,
     signal: AbortSignal,
+    soFar?: (preview: ProposalPreview) => void,
   ): Promise<ProposalPreview> => {
     const state = midWalkRebuildState();
     const baseline = remainingBaseline();
@@ -2453,12 +2455,64 @@ export function WalkPlannerApp({
       return res.ok && body && !body.error ? body : null;
     };
     const usable = (d: DryRun | null): d is DryRun => d !== null && d.orderedAttractions.length > 0 && (d.geometry?.length ?? 0) >= 2;
+    // The card for one answered route. It also becomes what Approve builds.
+    const cardFrom = (data: DryRun, closest: boolean, overshot: boolean): ProposalPreview => {
+      // The card is the change: only the stops the walk had (minus its skips) and the adds the planner placed may stay.
+      const kept = change.options.keepAttractions ?? [];
+      const placedAdds = change.added.filter((a) => data.orderedAttractions.some((o) => o.id === a.id));
+      const missing = change.added.filter((a) => !placedAdds.includes(a));
+      if (change.added.length > 0 && placedAdds.length === 0) return { status: "nofit", name: missing[0].name };
+      // Places filled in to use a stated time are part of that card.
+      const filled = fit !== undefined ? data.orderedAttractions.filter((o) => !kept.some((a) => a.id === o.id) && !placedAdds.some((a) => a.id === o.id)) : [];
+      const allowed = new Set([...kept, ...placedAdds, ...filled].map((a) => a.id));
+      const onRoute = data.orderedAttractions.filter((a) => allowed.has(a.id));
+      const stripped = onRoute.length !== data.orderedAttractions.length;
+      // A stop the planner added on its own makes its line and clock wrong for this card: build the line again at approve.
+      const plan: WalkPlan = stripped
+        ? { ...data, orderedAttractions: onRoute, segments: data.segments.filter((sg) => allowed.has(sg.to.id)), geometry: undefined }
+        : data;
+      const dropNames = [
+        ...(state.currentAttractions ?? []).filter((a) => action.dropStopIds.includes(a.id)).map((a) => a.name),
+        ...(keep ?? []).filter((a) => !onRoute.some((o) => o.id === a.id)).map((a) => a.name),
+      ];
+      const numbers = previewFromPlan({
+        planMinutes: data.totalMinutes,
+        planDistM: data.totalDistanceMeters,
+        baselineMin: baseline.minutes,
+        baselineDistM: baseline.distM,
+        nowMs: Date.now(),
+        allowedRemainingMin: baseline.allowedRemainingMin,
+      });
+      proposalPreviewRef.current = { key: action.key, plan, basis: currentBasis(state), minDelta: numbers.minDelta, placedIds: placedAdds.map((a) => a.id), walked };
+      // The gate: a route that breaks what the walker asked for gets no Approve, only an honest way out.
+      const ps = planStateRef.current;
+      const violations = change.gate ? validatePlan(data, change.gate, Date.now(), { droppedIds: action.dropStopIds, visitedIds: visitedIds, walked }) : [];
+      if (ps && violations.length > 0) {
+        const over = violations.some((v) => v.kind === "budget");
+        const fix = over ? budgetRepair(onRoute.filter((a) => kept.some((k) => k.id === a.id)), ps, placedAdds.map((a) => a.id)) : null;
+        return { status: "violates", violations, planMin: Math.round(data.totalMinutes), ...(fix ? { repair: { id: fix.id, name: fix.name } } : {}) };
+      }
+      const askedMin = fit ?? change.gate?.hard.budget?.minutes;
+      return {
+        ...numbers,
+        ...(askedMin !== undefined ? { askedMin } : {}),
+        ...(closest ? { closest } : {}),
+        ...(overshot ? { overshot } : {}),
+        ...(filled.length > 0 ? { filled: filled.map((a) => a.name) } : {}),
+        placed: placedAdds.map((a) => a.name),
+        unplaced: missing.map((a) => a.name),
+        dropNames: [...new Set(dropNames)],
+      };
+    };
     let data = await dryRun(change.options, keep);
     let closest = false;
     let overshot = false;
     if (fit !== undefined && data) {
       // First the walk's own stops, trimmed to the time. Well short of it: the same again with the spare time filled.
       const first = usable(data) ? data : null;
+      // Each later route may be slow: what is in hand is offered if the rest do not answer in time. A short one is
+      // not yet "nothing else nearby", since the search is not over.
+      if (first) soFar?.(cardFrom(first, first.totalMinutes < fit - fitTolerance(fit), true));
       let second: DryRun | null = null;
       if (!first || first.totalMinutes < fit - fitTolerance(fit)) {
         const own = first?.orderedAttractions ?? [];
@@ -2467,10 +2521,13 @@ export function WalkPlannerApp({
       }
       const candidates = [first, second].filter(usable);
       let picked = pickFit(candidates, fit);
+      if (picked) soFar?.(cardFrom(picked.plan, picked.closest, picked.closest));
       // Over although asked for N: the way home came out longer than the planner allowed for. Ask for that much less.
       const over = picked ? picked.plan.totalMinutes - fit : 0;
-      if (over > BUDGET_SLACK_MIN && fit - over >= 1) {
-        const shorter = await dryRun(change.options, keep, Math.floor(fit - over));
+      // Never under the planner's own floor.
+      const less = Math.max(MIN_REBUILD_MINUTES, Math.floor(fit - over));
+      if (over > BUDGET_SLACK_MIN && less < change.input.availableMinutes) {
+        const shorter = await dryRun(change.options, keep, less);
         if (usable(shorter)) candidates.push(shorter);
         picked = pickFit(candidates, fit);
       }
@@ -2490,52 +2547,7 @@ export function WalkPlannerApp({
       overshot = closest && candidates.some((c) => c.totalMinutes > fit + BUDGET_SLACK_MIN);
     }
     if (!usable(data)) return { status: "failed" };
-    // The card is the change: only the stops the walk had (minus its skips) and the adds the planner placed may stay.
-    const kept = change.options.keepAttractions ?? [];
-    const placedAdds = change.added.filter((a) => data.orderedAttractions.some((o) => o.id === a.id));
-    const missing = change.added.filter((a) => !placedAdds.includes(a));
-    if (change.added.length > 0 && placedAdds.length === 0) return { status: "nofit", name: missing[0].name };
-    // Places filled in to use a stated time are part of that card.
-    const filled = fit !== undefined ? data.orderedAttractions.filter((o) => !kept.some((a) => a.id === o.id) && !placedAdds.some((a) => a.id === o.id)) : [];
-    const allowed = new Set([...kept, ...placedAdds, ...filled].map((a) => a.id));
-    const onRoute = data.orderedAttractions.filter((a) => allowed.has(a.id));
-    const stripped = onRoute.length !== data.orderedAttractions.length;
-    // A stop the planner added on its own makes its line and clock wrong for this card: build the line again at approve.
-    const plan: WalkPlan = stripped
-      ? { ...data, orderedAttractions: onRoute, segments: data.segments.filter((sg) => allowed.has(sg.to.id)), geometry: undefined }
-      : data;
-    const dropNames = [
-      ...(state.currentAttractions ?? []).filter((a) => action.dropStopIds.includes(a.id)).map((a) => a.name),
-      ...(keep ?? []).filter((a) => !onRoute.some((o) => o.id === a.id)).map((a) => a.name),
-    ];
-    const numbers = previewFromPlan({
-      planMinutes: data.totalMinutes,
-      planDistM: data.totalDistanceMeters,
-      baselineMin: baseline.minutes,
-      baselineDistM: baseline.distM,
-      nowMs: Date.now(),
-      allowedRemainingMin: baseline.allowedRemainingMin,
-    });
-    proposalPreviewRef.current = { key: action.key, plan, basis: currentBasis(state), minDelta: numbers.minDelta, placedIds: placedAdds.map((a) => a.id), walked };
-    // The gate: a route that breaks what the walker asked for gets no Approve, only an honest way out.
-    const ps = planStateRef.current;
-    const violations = change.gate ? validatePlan(data, change.gate, Date.now(), { droppedIds: action.dropStopIds, visitedIds: visitedIds, walked }) : [];
-    if (ps && violations.length > 0) {
-      const over = violations.some((v) => v.kind === "budget");
-      const fix = over ? budgetRepair(onRoute.filter((a) => kept.some((k) => k.id === a.id)), ps, placedAdds.map((a) => a.id)) : null;
-      return { status: "violates", violations, planMin: Math.round(data.totalMinutes), ...(fix ? { repair: { id: fix.id, name: fix.name } } : {}) };
-    }
-    const askedMin = fit ?? change.gate?.hard.budget?.minutes;
-    return {
-      ...numbers,
-      ...(askedMin !== undefined ? { askedMin } : {}),
-      ...(closest ? { closest } : {}),
-      ...(overshot ? { overshot } : {}),
-      ...(filled.length > 0 ? { filled: filled.map((a) => a.name) } : {}),
-      placed: placedAdds.map((a) => a.name),
-      unplaced: missing.map((a) => a.name),
-      dropNames: [...new Set(dropNames)],
-    };
+    return cardFrom(data, closest, overshot);
   };
 
   // The card's אשר. "busy": an update is running, the card stays open. "recheck": the route changed since the
