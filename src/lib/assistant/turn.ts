@@ -31,6 +31,16 @@ const MAX_TOOL_CALLS = 20;
 
 const CLAIM_CHANGE = /(הארכתי|עדכנתי|הוספתי|בניתי|שיניתי|הוארך|עודכן|נבנה|\bI(?:'ve| have)? (?:extended|updated|added|built|rebuilt|changed|lengthened)\b|\b(?:is|has been) (?:extended|updated|rebuilt)\b)/i;
 const ROUTE_WORD = /(מסלול|הליכה|מפה|\broute\b|\bwalk\b|\bmap\b)/i;
+const NEGATED = /(?:^|[\s,])(?:לא|not|haven't|havent|didn't|didnt|never)(?:\s+\S+)?\s*$/i;
+
+/** A claim that the map changed, unless a "not" stands within two words before it ("לא שיניתי את המפה"). */
+export function claimsChange(reply: string): boolean {
+  const all = new RegExp(CLAIM_CHANGE.source, "gi");
+  for (let m = all.exec(reply); m; m = all.exec(reply)) {
+    if (!NEGATED.test(reply.slice(Math.max(0, m.index - 40), m.index))) return true;
+  }
+  return false;
+}
 
 export interface TurnMessage {
   role: "user" | "assistant";
@@ -122,7 +132,7 @@ export async function runAssistantTurn(
         : `The walk will start at ${defaultAreaStart.name}, okay? I'll keep planning from there; you can ask for a different start.`
       : "";
     // The map changes only through build_walk. A reply that says it did, without a build, gets the server's correction.
-    const claimedWithoutBuild = !action && CLAIM_CHANGE.test(reply) && ROUTE_WORD.test(reply);
+    const claimedWithoutBuild = !action && claimsChange(reply) && ROUTE_WORD.test(reply);
     if (claimedWithoutBuild) honestChoice = [hebrew ? "בנו את המסלול" : "Build the walk"];
     const honesty = claimedWithoutBuild
       ? hebrew

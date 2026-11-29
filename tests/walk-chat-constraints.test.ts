@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { budgetFromText, durationOnlyFromText, excludedCategoriesFromText, keepSameFromText, loopFromText, noRetraceFromText, opsFromText } from "@/lib/walk/chat/constraints";
+import { budgetFromText, durationOnlyFromText, excludedCategoriesFromText, keepSameFromText, loopFromText, noRetraceFromText, opsFromText, routeShapeFromText } from "@/lib/walk/chat/constraints";
 
 describe("budgetFromText", () => {
   it.each([
@@ -146,4 +146,12 @@ describe("more ways to refuse, and answers that start with no", () => {
   it.each(["לא אבל נחזור באותה דרך", "לא אני רוצה לחזור באותה דרך", "no i want the same way back", "no we can take the same way back"])("is a no to something else: %s", (text) =>
     expect(noRetraceFromText(text)).toBe(false),
   );
+});
+
+describe("routeShapeFromText (R6-1)", () => {
+  it("'make it circular' alone is a shape-only message, and a loop means no street twice", () =>
+    expect(routeShapeFromText("עכשיו אני רוצה שיהיה מעגלי")).toEqual({ loop: true, noRepeat: true, only: true }));
+  it("a loop with something else is not shape-only", () => expect(routeShapeFromText("מעגלי עם בית קפה").only).toBe(false));
+  it("'take me back to the start' is heading back, not a loop", () => expect(routeShapeFromText("תחזיר אותי להתחלה").loop).toBeNull());
+  it("a loop with a time is not shape-only", () => expect(routeShapeFromText("מעגלי של חצי שעה").only).toBe(false));
 });

@@ -1,7 +1,7 @@
 import type { Coordinates } from "@/lib/types";
 import { redactForLog } from "@/lib/utils/redact";
 import { haversineDistance } from "@/lib/utils/geo";
-import { buildCleanRoute } from "@/lib/walk/clean-route";
+import { buildCleanRoute, buildLoopRoute } from "@/lib/walk/clean-route";
 import { fetchForbiddenWays, matchesStreet, type ForbiddenWay } from "@/lib/walk/forbidden-ways";
 import type { Boundary } from "@/lib/walk/loop-search";
 import { isRouteCached, orsRoute, routeDetail } from "@/lib/walk/ors-route";
@@ -21,6 +21,8 @@ export const TURN_ROUTING_CALLS = 35;
 /** Visit orders tried when the first one repeats a street. */
 const ORDERS_TRIED = 4;
 const MAX_ALTERNATIVES = 3;
+/** A loop costs up to 4 router calls per check: alternatives try at most this many more checks. */
+const LOOP_ALTERNATIVE_CHECKS = 2;
 
 /** Rules that set_walk_params clear cannot remove: the tool call that does. */
 const GIVE_UP_WITH: Partial<Record<RuleId, string>> = {
@@ -141,7 +143,12 @@ export async function routeAndJudge(
       for (const s of detail?.named ?? []) if (streets.some((w) => matchesStreet(s.name, w))) forbiddenWays.push(s.path);
       if (params.avoidDangerous && env.forbidden.failed) forbiddenWays.push(...(detail?.stateRoads ?? []));
     }
-    const clean = await buildCleanRoute({ waypoints, route, noRepeat: params.noRepeat === true, forbiddenWays, maxAttempts });
+    // A loop that must not repeat a street: steer the way out and the way home separately (avoiding repeats over the
+    // whole route blocks the way out too). Stroller / wheelchair routes need the router's detail of one whole line.
+    const clean =
+      loop && params.noRepeat === true && !profile
+        ? await buildLoopRoute({ origin, stops: stops.map((s) => s.coordinates), returnTo: origin, route, forbiddenWays })
+        : await buildCleanRoute({ waypoints, route, noRepeat: params.noRepeat === true, forbiddenWays, maxAttempts });
     const legKms = legKmsFromGeometry(clean.geometry, waypoints);
     const heights = routeDetail(clean.geometry)?.legs;
     const t = timeline(
@@ -225,10 +232,13 @@ export async function routeAndJudge(
     const left = broken.filter((r) => r !== rule);
     alts.push({ option: `keep this route and give up: ${rule}${GIVE_UP_WITH[rule] ? ` (${GIVE_UP_WITH[rule]})` : ""}`, stop_ids: result.orderIds, rulesBroken: left, ...summary(verdict), km: brokenKm(verdict) });
   }
+  let checks = 0;
+  const maxChecks = loop ? LOOP_ALTERNATIVE_CHECKS : Infinity;
   try {
     if (best.length > 1) {
-      for (let k = 0; k < best.length; k++) {
+      for (let k = 0; k < best.length && checks < maxChecks; k++) {
         const rest = best.filter((_, i) => i !== k);
+        checks += 1;
         const r = await judge(rest, 2);
         const left = brokenRules(r.verdict);
         if (left.length < broken.length || brokenKm(r.verdict) < brokenKm(verdict)) {
@@ -238,6 +248,8 @@ export async function routeAndJudge(
           // A clean route exists without this stop: try another place of the same kind in its place.
           const swaps = spares.filter((c) => c.category === best[k].category && !best.some((s) => s.id === c.id)).slice(0, 3);
           for (const alt of swaps) {
+            if (checks >= maxChecks) break;
+            checks += 1;
             const swapped = best.map((s, i) => (i === k ? alt : s));
             const sr = await judge(swapped, 1);
             if (sr.verdict.ok) {

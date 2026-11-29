@@ -141,6 +141,24 @@ export function durationOnlyFromText(text: string): number | null {
   return rest.length === 0 ? minutes : null;
 }
 
+/** Words that add nothing to a message about the route's shape (beyond the time filler). */
+const SHAPE_FILLER = new Set(["הוא", "היא", "שזה", "שיהיה", "יהיה", "שהוא", "יותר", "בבקשה", "it", "is", "be", "like", "that"]);
+
+/**
+ * The route's shape in the walker's words: a loop, and no street twice (a loop implies it). `only` when the message
+ * says nothing else ("עכשיו אני רוצה שיהיה מעגלי"): such a message needs no model, the chosen stops are re-routed.
+ */
+export function routeShapeFromText(text: string): { loop: boolean | null; noRepeat: boolean; only: boolean } {
+  const noRetrace = noRetraceFromText(text);
+  const loop = noRetrace ? true : loopFromText(text);
+  const noRepeat = noRetrace || loop === true;
+  if (loop !== true || budgetFromText(text) !== null || excludedCategoriesFromText(text).length > 0) return { loop, noRepeat, only: false };
+  let t = clean(text);
+  for (const w of [...(noRetrace ? [REFUSED_RETRACE, ...RETRACE] : []), ...LOOP_ON]) t = t.replace(new RegExp(w, "gu"), " ");
+  const rest = t.split(/[^\p{L}\d]+/u).filter((w) => w && !TIME_FILLER.has(w) && !SHAPE_FILLER.has(w) && !TIME_FILLER.has(w.replace(/^ו/u, "")) && w !== "ו");
+  return { loop, noRepeat, only: rest.length === 0 };
+}
+
 const LEXICON: Record<string, AttractionCategory> = {
   גן: "park", גנים: "park", גינה: "park", גינות: "park", פארק: "park", פארקים: "park",
   טבע: "nature",

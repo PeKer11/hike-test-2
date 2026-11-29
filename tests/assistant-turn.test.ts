@@ -249,4 +249,16 @@ describe("untrusted text and cancel", () => {
     );
     expect(vi.mocked(searchNearbyPlaces).mock.calls.length).toBeLessThanOrEqual(20);
   });
+
+  it("a reply that says the map was NOT changed gets no false honesty warning (R6-1)", async () => {
+    const call = vi.fn().mockResolvedValueOnce({ content: "לא שיניתי את המפה. היא נשארת כמו קודם.", toolCalls: [], inTok: 1, outTok: 1 });
+    const r = await runAssistantTurn({ summary: null, history: [{ role: "user", content: "מה המצב?" }], state: EMPTY_STATE, choice: { provider: "openai", model: "gpt-6.1-sol" } }, { call });
+    expect(r.reply).not.toContain("המפה לא השתנתה");
+  });
+
+  it("a reply that claims a change without a build still gets the warning", async () => {
+    const call = vi.fn().mockResolvedValueOnce({ content: "שיניתי את המסלול.", toolCalls: [], inTok: 1, outTok: 1 });
+    const r = await runAssistantTurn({ summary: null, history: [{ role: "user", content: "תשנה" }], state: EMPTY_STATE, choice: { provider: "openai", model: "gpt-6.1-sol" } }, { call });
+    expect(r.reply).toContain("המפה לא השתנתה");
+  });
 });

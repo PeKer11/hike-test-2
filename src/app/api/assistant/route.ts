@@ -17,6 +17,8 @@ import { asState, parseOrigin } from "@/lib/assistant/stored-state";
 import { currentWalkNote, parseCurrentWalk, seedCurrentWalk, seedWalkingParams } from "@/lib/assistant/current-walk";
 import { getPreferredCategoryWeights, getProfileDefaults } from "@/lib/preferences/preference-store";
 import { runAssistantTurn, TurnCancelledError, type TurnMessage } from "@/lib/assistant/turn";
+import { runShapeTurn } from "@/lib/assistant/shape-turn";
+import { noRetraceFromText, routeShapeFromText } from "@/lib/walk/chat/constraints";
 import { selectFactsForPrompt } from "@/lib/preferences/fact-extractor";
 import { getStandingFacts, learnFactsFromText } from "@/lib/preferences/fact-store";
 import { runMeteredTurn } from "@/lib/llm/llm-client";
@@ -219,6 +221,9 @@ export async function POST(request: Request): Promise<NextResponse> {
   if (typeof body.limits === "object" && body.limits !== null) {
     const l = body.limits as Record<string, unknown>;
     const pick = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v < 10000 ? v : undefined);
+    // "Back to start" in the limits box is a loop, and a loop walks no street twice (as set_walk_params does).
+    const newLoop = l.endDistanceKm === 0 && state.params.endDistanceKm !== 0 && state.params.noRepeat === undefined;
+    if (newLoop) state = { ...state, noRepeatFromLoop: true, params: { ...state.params, noRepeat: true } };
     state = {
       ...state,
       limitsSettled: true,
@@ -235,12 +240,32 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
   history = [...history, { role: "user", content: message, ...(images.length ? { images } : {}) }];
 
+  // "Make it circular" alone, on stops already chosen, is re-routed by the server: no model call, nothing billed.
+  const shapeTurn = images.length === 0 ? await runShapeTurn({ state, message: typed }).catch((err) => {
+    console.error("[assistant] shape turn failed:", redactForLog(err));
+    return null;
+  }) : null;
+  // A loop said together with something else: the words set it before the model runs, and the model is told not to undo it.
+  const shape = routeShapeFromText(typed);
+  let shapeNote = "";
+  if (!shapeTurn && images.length === 0 && shape.loop === true && !state.params.order?.endAt && !state.params.transit?.back) {
+    const implied = state.params.endDistanceKm !== 0 && state.params.noRepeat === undefined;
+    const said = noRetraceFromText(typed);
+    state = {
+      ...state,
+      endSetThisTurn: true,
+      ...(implied && !said ? { noRepeatFromLoop: true } : {}),
+      params: { ...state.params, endDistanceKm: 0, ...(implied || said ? { noRepeat: true } : {}) },
+    };
+    shapeNote = `\nSet from the walker's words this turn: loop${state.params.noRepeat ? ", no street twice" : ""}. Do not clear them.`;
+  }
+
   const turnCeiling = ceilingMicros("ASSISTANT_TURN_CEILING_USD", 0.25);
   const owners = (process.env.LLM_OWNER_USER_IDS ?? "").split(",").map((o) => o.trim());
   const places = createPlacesGate({ key: `places:user:${user.id}`, dailyCap: placesDailyCap("free", owners.includes(user.id)), perTurnCap: 8 });
 
   try {
-    const result = await runMeteredTurn(
+    const result = shapeTurn ? { turn: shapeTurn, newSummary: summary, newSummarized: summarizedCount } : await runMeteredTurn(
       { userId: user.id, ip: callerKey(request) },
       3,
       async (choice, effort) => {
@@ -250,7 +275,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           void defaultTurnLock().isCancelled(`assistant:${user.id}`).then((c) => c && stop.abort()).catch(() => undefined);
         }, 1500);
         try {
-        const turn = await runAssistantTurn({ summary, history, state, choice, effort: choice.provider === "anthropic" && !process.env.LLM_REASONING_EFFORT_T3 && needsDeepThinking(message, state) ? "high" : effort, tasteNote: taste, memoryNote, cancel: AbortSignal.any([request.signal, stop.signal]), loadWalks: () => listMyWalks(supabase, user.id, 50), makeVariantFn: variantMaker(supabase, user.id), costCeilingMicros: turnCeiling, places });
+        const turn = await runAssistantTurn({ summary, history, state, choice, effort: choice.provider === "anthropic" && !process.env.LLM_REASONING_EFFORT_T3 && needsDeepThinking(message, state) ? "high" : effort, tasteNote: taste, memoryNote: memoryNote + shapeNote, cancel: AbortSignal.any([request.signal, stop.signal]), loadWalks: () => listMyWalks(supabase, user.id, 50), makeVariantFn: variantMaker(supabase, user.id), costCeilingMicros: turnCeiling, places });
         let billed = turn.billedMicros;
         let newSummary = summary;
         let newSummarized = summarizedCount;

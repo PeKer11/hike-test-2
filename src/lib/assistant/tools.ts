@@ -889,9 +889,17 @@ export async function runTool(
       state.limitsSettled = true;
       if (t) state.params.timeMinutes = t;
       if (r) state.params.radiusKm = r;
+      // A loop that walks the same street back is an out-and-back: a new loop implies no street twice, unless the walker said otherwise.
+      if (e === 0 && state.params.endDistanceKm !== 0 && typeof args.no_repeat !== "boolean" && state.params.noRepeat === undefined) {
+        state.params.noRepeat = true;
+        state.noRepeatFromLoop = true;
+      }
       if (e !== undefined) { state.params.endDistanceKm = e; state.endSetThisTurn = true; }
       if (p) { state.params.paceMinPerKm = p; state.paceSetThisTurn = true; }
-      if (typeof args.no_repeat === "boolean") state.params.noRepeat = args.no_repeat;
+      if (typeof args.no_repeat === "boolean") {
+        state.params.noRepeat = args.no_repeat;
+        delete state.noRepeatFromLoop;
+      }
       if (typeof args.avoid_dangerous === "boolean") state.params.avoidDangerous = args.avoid_dangerous;
       if (Array.isArray(args.via_streets)) {
         const via = args.via_streets.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => cleanUntrustedText(x, 60)).filter(Boolean);
@@ -917,14 +925,23 @@ export async function runTool(
       const cleared: string[] = [];
       const ignored: string[] = [];
       for (const rule of Array.isArray(args.clear) ? args.clear : []) {
-        if (rule === "no_repeat") delete state.params.noRepeat;
+        if (rule === "no_repeat") {
+          delete state.params.noRepeat;
+          delete state.noRepeatFromLoop;
+        }
         else if (rule === "stay_in_area") delete state.params.stayInArea;
         else if (rule === "avoid_streets") delete state.params.avoidStreets;
         else if (rule === "avoid_dangerous") delete state.params.avoidDangerous;
         else if (rule === "via_streets") delete state.params.viaStreets;
         else if (rule === "time_minutes" || rule === "time") delete state.params.timeMinutes;
         else if (rule === "max_walk_km" || rule === "max_walk") delete state.params.maxWalkKm;
-        else if (rule === "loop" || rule === "end_distance") delete state.params.endDistanceKm;
+        else if (rule === "loop" || rule === "end_distance") {
+          delete state.params.endDistanceKm;
+          if (state.noRepeatFromLoop) {
+            delete state.params.noRepeat;
+            delete state.noRepeatFromLoop;
+          }
+        }
         else if (rule === "access") delete state.params.access;
         else if (rule === "max_grade") delete state.params.maxGradePct;
         else if (rule === "exclusions") delete state.exclude;

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Coordinates } from "@/lib/types";
 import { OrsNoRouteError } from "@/lib/walk/ors-errors";
+import { FALAFEL, GAN_MEIR, ladder, START } from "./helpers/ladder";
+import { haversineDistance } from "@/lib/utils/geo";
 
 const p = (lat: number, lng: number): Coordinates => ({ lat, lng });
 const origin = p(32, 34);
@@ -33,6 +35,7 @@ vi.mock("@/lib/api/ors-client", () => ({
 
 import { EMPTY_STATE, type AssistantState } from "@/lib/assistant/state";
 import { runTool } from "@/lib/assistant/tools";
+import { routeAndJudge } from "@/lib/assistant/route-check";
 
 const state = (params: AssistantState["params"]): AssistantState => ({
   ...EMPTY_STATE,
@@ -58,6 +61,9 @@ beforeEach(() => {
 
 describe("route check", () => {
   it("build_walk after estimate_walk reuses the check: no further routing", async () => {
+    // A loop is routed in two legs (out, then home): the way out along the west side, home along the south.
+    const corner = p(32.01, 34.012);
+    route = async (w) => (w[0] === origin ? [origin, north, corner] : [corner, p(32, 34.012), origin]);
     const st = state({ noRepeat: true, endDistanceKm: 0 });
     const est = await call("estimate_walk", { stop_ids: ["c1", "c2"] }, st);
     expect(est.out.verdict.ok).toBe(true);
@@ -171,5 +177,19 @@ describe("route check", () => {
     expect(r.run.state.params.noRepeat).toBeUndefined();
     expect(r.run.state.params.avoidStreets).toBeUndefined();
     expect(r.run.state.params.endDistanceKm).toBe(0);
+  });
+
+  it("a loop with no street twice is routed out on one street and home on another (real ladder streets)", async () => {
+    const streets = ladder();
+    route = (w, a) => streets(w, a as never);
+    const stops = [
+      { id: "g", name: "גן מאיר", coordinates: GAN_MEIR, category: "park" as const, placeId: "g" },
+      { id: "f", name: "פלאפל", coordinates: FALAFEL, category: "food" as const, placeId: "f" },
+    ];
+    const judged = await routeAndJudge(START, stops, { endDistanceKm: 0, noRepeat: true });
+    expect(judged.verdict.rules.find((r) => r.rule === "no_repeat")?.status).toBe("met");
+    expect(judged.verdict.broken).toBe(false);
+    const end = judged.geometry![judged.geometry!.length - 1];
+    expect(haversineDistance(end, START)).toBeLessThanOrEqual(50);
   });
 });
