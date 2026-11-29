@@ -46,8 +46,8 @@ export function OffRouteCard({ mode, lang, distanceM, hint, busy, countdown, sig
   const t = walkCopy.offRouteCard[lang];
   const [minimised, setMinimised] = useState(false);
   const [tier, setTier] = useState<Tier>("full");
-  // The walker tapped the pill in a short map area: show the card there anyway (it scrolls).
-  const [forced, setForced] = useState(false);
+  // The walker tapped the pill in a short map area: the card takes the whole screen instead of being clipped there.
+  const [overlay, setOverlay] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const titleId = "off-route-title";
@@ -62,7 +62,8 @@ export function OffRouteCard({ mode, lang, distanceM, hint, busy, countdown, sig
   // Compact when the map area cannot hold the full card below the map controls.
   useEffect(() => {
     const box = boxRef.current;
-    if (!box) return;
+    // Only the box in the map area says how much room there is: not the pill's, and not the full screen.
+    if (!box || minimised || overlay) return;
     const key = signedIn ? "in" : "out";
     const measure = () => {
       const h = box.clientHeight;
@@ -74,12 +75,12 @@ export function OffRouteCard({ mode, lang, distanceM, hint, busy, countdown, sig
     const observer = new ResizeObserver(measure);
     observer.observe(box);
     return () => observer.disconnect();
-  }, [minimised, signedIn]);
+  }, [minimised, signedIn, overlay]);
 
   // Restoring from the pill puts focus back on the primary action.
   useEffect(() => {
     if (!minimised) primaryRef.current?.focus({ preventScroll: true });
-  }, [minimised, forced]);
+  }, [minimised, overlay]);
 
   const pill = (open: () => void) => (
     <button
@@ -98,7 +99,7 @@ export function OffRouteCard({ mode, lang, distanceM, hint, busy, countdown, sig
       <div ref={boxRef} className="pointer-events-none absolute inset-x-0 top-[max(68px,calc(env(safe-area-inset-top)+56px))] z-[650] flex justify-center px-16">
         {pill(() => {
           setMinimised(false);
-          setForced(true);
+          if (tier === "tiny") setOverlay(true);
         })}
       </div>
     );
@@ -106,9 +107,11 @@ export function OffRouteCard({ mode, lang, distanceM, hint, busy, countdown, sig
 
   const action = "rounded-full px-4 text-[17px] font-semibold";
   const tint = `${action} bg-forest/10 text-forest`;
-  const compact = tier !== "full";
-  const tiny = tier === "tiny";
-  const tall = tiny ? "min-h-12" : "min-h-14";
+  const shown: Tier = overlay ? "mid" : tier;
+  const compact = shown !== "full";
+  // "tiny" never draws the card in the map area: it is the pill below.
+  const tiny = shown === "tiny";
+  const tall = "min-h-14";
 
   return (
     <div
@@ -116,14 +119,18 @@ export function OffRouteCard({ mode, lang, distanceM, hint, busy, countdown, sig
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           setMinimised(true);
-          setForced(false);
+          setOverlay(false);
         }
       }}
-      className="pointer-events-none absolute start-0 end-0 top-0 bottom-[var(--hud-o,var(--hud-h,9rem))] z-[650] lg:start-[var(--hud-w,0px)]"
+      className={
+        overlay
+          ? "pointer-events-none fixed inset-0 z-[900]"
+          : "pointer-events-none absolute start-0 end-0 top-0 bottom-[var(--hud-o,var(--hud-h,9rem))] z-[650] lg:start-[var(--hud-w,0px)]"
+      }
     >
       {/* Too short for the card: the pill, inside the same box so the card returns when the room does. */}
-      {tiny && !forced ? (
-        <div className="absolute inset-x-0 top-[max(68px,calc(env(safe-area-inset-top)+56px))] flex justify-center px-16">{pill(() => setForced(true))}</div>
+      {tiny ? (
+        <div className="absolute inset-x-0 top-[max(68px,calc(env(safe-area-inset-top)+56px))] flex justify-center px-16">{pill(() => setOverlay(true))}</div>
       ) : (
       <>
       {/* The scrim stops 28 px above the sheet so the map's logo row stays clean. */}
@@ -134,7 +141,7 @@ export function OffRouteCard({ mode, lang, distanceM, hint, busy, countdown, sig
         data-testid="off-route-scrim"
         onClick={() => {
           setMinimised(true);
-          setForced(false);
+          setOverlay(false);
         }}
         className="pointer-events-auto absolute inset-x-0 top-0 bottom-7 bg-black/20 backdrop-blur-[2px] dark:bg-black/35"
       />
@@ -149,7 +156,7 @@ export function OffRouteCard({ mode, lang, distanceM, hint, busy, countdown, sig
           aria-labelledby={titleId}
           aria-describedby={mode === "ask" ? "off-route-auto" : undefined}
           data-testid="off-route-card"
-          data-tier={tier}
+          data-tier={shown}
           className={`pointer-events-auto relative max-h-full w-full max-w-[420px] overflow-y-auto rounded-[28px] bg-paper shadow-tk-card motion-safe:animate-[off-route-in_200ms_ease-out] ${
             compact ? "me-[60px] p-3" : "p-4"
           }`}
@@ -158,7 +165,7 @@ export function OffRouteCard({ mode, lang, distanceM, hint, busy, countdown, sig
             type="button"
             onClick={() => {
               setMinimised(true);
-              setForced(false);
+              setOverlay(false);
             }}
             aria-label={t.minimise}
             className="absolute start-1 top-1 flex h-11 w-11 items-center justify-center rounded-full text-charcoal/60"
@@ -185,8 +192,8 @@ export function OffRouteCard({ mode, lang, distanceM, hint, busy, countdown, sig
               {t.back}
               {mode === "ask" && countdown ? <CountdownBar countdown={countdown} /> : null}
             </button>
-            <div className={tiny && signedIn ? "grid grid-cols-2 gap-2" : "flex flex-col gap-2"}>
-              <button type="button" onClick={onBest} className={`${tint} ${tall} ${tiny && signedIn ? "text-[15px] leading-tight" : ""}`}>
+            <div className="flex flex-col gap-2">
+              <button type="button" onClick={onBest} className={`${tint} ${tall}`}>
                 {t.best}
               </button>
               {signedIn ? (
@@ -195,10 +202,10 @@ export function OffRouteCard({ mode, lang, distanceM, hint, busy, countdown, sig
                   onClick={() => {
                     // The chat opens in the sheet below: get out of its way. The countdown keeps running.
                     setMinimised(true);
-                    setForced(false);
+                    setOverlay(false);
                     onTalk();
                   }}
-                  className={`${tint} ${tall} ${tiny ? "text-[15px] leading-tight" : ""}`}
+                  className={`${tint} ${tall}`}
                 >
                   {t.talk}
                 </button>

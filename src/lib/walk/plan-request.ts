@@ -1,6 +1,6 @@
 import type { Attraction, AttractionCategory, Coordinates } from "@/lib/types";
 import type { WalkCompanionInput } from "@/lib/types/walk-companion";
-import { simplifyPath } from "@/lib/places/path";
+import { thinPath } from "@/lib/places/path";
 import { AVOID_MAX_POINTS } from "@/lib/walk/clean-route";
 
 export interface PlanRequestArgs {
@@ -59,7 +59,7 @@ export function walkPlanRequestBody(a: PlanRequestArgs): Record<string, unknown>
     presetGeometry: a.aiGeometry ?? options?.presetGeometry,
     ...a.routeRules,
     ...(a.noRepeat === undefined ? {} : { noRepeat: a.noRepeat }),
-    avoidTrack: a.noRepeat && a.avoidTrack && a.avoidTrack.length >= 2 ? simplifyPath(a.avoidTrack, AVOID_MAX_POINTS) : undefined,
+    avoidTrack: a.noRepeat && a.avoidTrack && a.avoidTrack.length >= 2 ? thinPath(a.avoidTrack, AVOID_MAX_POINTS) : undefined,
     pinnedAttractionIds: a.activePinnedIds,
     fillRemainingTime: options?.fillRemainingTime ?? false,
     heading: options?.heading,

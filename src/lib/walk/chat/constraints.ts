@@ -79,18 +79,24 @@ const RETRACE = [
   ...["הלוך וחזור", "הלוך ושוב", "אותו רחוב", "אותה דרך"].map(he),
   ...["same street", "same way back", "out and back", "retrace", "retracing"].map(en),
 ];
-const RETRACE_NO = new RegExp(
-  [...["לא", "ולא", "שלא", "בלי", "ובלי", "ללא"].map((w) => `(?<![\\p{L}])${w}(?![\\p{L}])`), ...["not", "no", "don t", "dont", "without", "avoid"].map(en)].join("|"),
-  "u",
-);
+const NEGATION = [...["לא", "ולא", "שלא", "בלי", "ובלי", "ללא"], ...["not", "no", "don t", "dont", "without", "avoid", "never"]];
+/** The only words that may stand between the refusal and the retracing: wanting, and the verb of going. */
+const BETWEEN = [
+  "רוצה רוצים אבל ללכת לחזור לעבור לצעוד לשוב לעשות שוב נלך נחזור אלך אחזור שנלך שנחזור לי בא אני אנחנו צריך מעוניין מעוניינת את כל עוד גם",
+  "want wanna would like to walk walking go going come coming back return returning take taking do doing the a an on along down up by my our i we have again",
+]
+  .join(" ")
+  .split(" ");
+/** The refusal governs the retracing: right before it, or before its verb. "I don't mind, same way back" is not one. */
+const REFUSED_RETRACE = `(?<![\\p{L}])(?:${NEGATION.join("|")})(?![\\p{L}])(?: (?:${BETWEEN.join("|")})(?![\\p{L}]))* (?:${RETRACE.join("|")})`;
 
 /**
- * "Not the same street there and back": a refusal together with a retracing phrase. Either alone ("it was fun
- * there and back", "I don't want a garden") says nothing about the route.
+ * "Not the same street there and back": a refusal of the retracing itself, in one clause. Either alone ("it was fun
+ * there and back", "I'm not sure, we can go back the same way") says nothing about the route.
  */
 export function noRetraceFromText(text: string): boolean {
-  const t = clean(text);
-  return RETRACE_NO.test(t) && RETRACE.some((w) => new RegExp(w, "u").test(t));
+  const refused = new RegExp(REFUSED_RETRACE, "u");
+  return text.split(/[,.;:!?\n]+/).some((clause) => refused.test(clean(clause)));
 }
 
 const KEEP_SAME = [
@@ -127,7 +133,7 @@ export function durationOnlyFromText(text: string): number | null {
   let t = clean(text);
   const duration = DURATIONS.map(([re]) => re.exec(t)).find((m) => m !== null);
   if (duration) t = t.replace(duration[0], " ");
-  const routeWords = [...LOOP_ON, ...KEEP_SAME, ...(noRetraceFromText(text) ? [...RETRACE, RETRACE_NO.source] : [])];
+  const routeWords = [...(noRetraceFromText(text) ? [REFUSED_RETRACE, ...RETRACE] : []), ...LOOP_ON, ...KEEP_SAME];
   for (const w of routeWords) t = t.replace(new RegExp(w, "gu"), " ");
   const rest = t.split(/[^\p{L}\d]+/u).filter((w) => w && !TIME_FILLER.has(w) && !TIME_FILLER.has(w.replace(/^ו/u, "")) && w !== "ו");
   return rest.length === 0 ? minutes : null;

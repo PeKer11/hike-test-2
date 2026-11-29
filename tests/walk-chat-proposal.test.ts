@@ -106,3 +106,14 @@ describe("proposalLines follows the dry run", () => {
     expect(proposalLines(two, ready, "en").line1).toBe("+ Kiosk · + Cafe");
   });
 });
+
+describe("what a card may claim", () => {
+  const p = { adds: [], dropNames: [], headBack: false };
+  it("with no route computed, says to try again and offers nothing", () => {
+    expect(proposalLines(p, { status: "failed", uncalculated: true }, "he")).toEqual({ line1: "לא הצלחתי לחשב, נסו שוב.", line2: null, actionable: false });
+  });
+  it("short of the time because the fuller walks ran over, it does not say there is nowhere else nearby", () => {
+    const l = proposalLines(p, { status: "ready", minDelta: 0, distDeltaM: 0, totalMin: 21, askedMin: 30, closest: true, overshot: true, endClock: "12:29" }, "he");
+    expect(l.line2).toBe("הכי קרוב: 21 דק׳ (ביקשת 30) · סיום 12:29");
+  });
+});

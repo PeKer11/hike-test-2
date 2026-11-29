@@ -32,6 +32,8 @@ export type ProposalPreview =
       askedMin?: number;
       /** Nothing came near the asked time: this is the closest there is. */
       closest?: boolean;
+      /** Short of it although there is more nearby: the fuller walks ran over the time. */
+      overshot?: boolean;
       /** Places filled in to use the asked time. */
       filled?: string[];
       /** Wall-clock finish, "17:40". */
@@ -44,7 +46,8 @@ export type ProposalPreview =
       /** The stops that are off the route in the dry run (asked for, or squeezed out). Absent = as asked. */
       dropNames?: string[];
     }
-  | { status: "failed" }
+  /** `uncalculated`: no route came back in time, so there is nothing to judge or approve. */
+  | { status: "failed"; uncalculated?: boolean }
   | { status: "nofit"; name: string }
   /** Every place the card would add is already a stop of the walk. */
   | { status: "present"; name: string }
@@ -63,6 +66,8 @@ const T = {
     fromNow: (m: string) => `${m} min from now`,
     asked: (m: number) => `you asked for ${m}`,
     closest: (m: string, asked: number) => `Closest: ${m} min (you asked for ${asked}), nothing else suitable nearby`,
+    closestOnly: (m: string, asked: number) => `Closest: ${m} min (you asked for ${asked})`,
+    uncalculated: "I couldn't work it out, try again.",
     homeOnly: (m: number) => `Just the walk back takes ${m} min.`,
     after: (x: string) => `after ${x}`,
     km: "km",
@@ -92,6 +97,8 @@ const T = {
     fromNow: (m: string) => `${m} דק׳ מעכשיו`,
     asked: (m: number) => `ביקשת ${m}`,
     closest: (m: string, asked: number) => `הכי קרוב: ${m} דק׳ (ביקשת ${asked}), אין עוד מקום מתאים קרוב`,
+    closestOnly: (m: string, asked: number) => `הכי קרוב: ${m} דק׳ (ביקשת ${asked})`,
+    uncalculated: "לא הצלחתי לחשב, נסו שוב.",
     homeOnly: (m: number) => `רק החזרה לוקחת ${m} דק׳.`,
     after: (x: string) => `אחרי ${x}`,
     km: "ק״מ",
@@ -192,7 +199,7 @@ export function proposalLines(
   // No preview at all (no way to compute one): the card still works, it just has no numbers.
   if (!preview) return { line1, line2: null, actionable: true };
   if (preview.status === "computing") return { line1, line2: t.computing, actionable: false };
-  if (preview.status === "failed") return { line1: t.failed, line2: null, actionable: false };
+  if (preview.status === "failed") return { line1: preview.uncalculated ? t.uncalculated : t.failed, line2: null, actionable: false };
   if (preview.status === "nofit") return { line1: t.nofit(preview.name), line2: null, actionable: false };
   if (preview.status === "present") return { line1: t.present(preview.name), line2: null, actionable: false };
   if (preview.status === "violates") return { line1, line2: violationText(preview.violations, lang, preview.repair?.name), actionable: false };
@@ -201,7 +208,7 @@ export function proposalLines(
   const total = `${approx}${Math.round(preview.totalMin)}`;
   const closest = preview.closest === true && preview.askedMin !== undefined;
   const bits = [
-    closest ? t.closest(total, preview.askedMin!) : t.fromNow(total),
+    closest ? (preview.overshot ? t.closestOnly : t.closest)(total, preview.askedMin!) : t.fromNow(total),
     ...(preview.totalDistM !== undefined ? [`${approx}${(preview.totalDistM / 1000).toFixed(1)} ${t.km}`] : []),
     `${t.end} ${preview.endClock}`,
     ...(preview.askedMin !== undefined && !closest ? [t.asked(preview.askedMin)] : []),

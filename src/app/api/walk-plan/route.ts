@@ -662,6 +662,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         // Read from the raw request: `params` has already turned 0 into "absent", so this was never true (L4a).
         returnToStart: returnToStart ? true : undefined,
         returnTo: returnToStart ? returnTo : undefined,
+        noRepeat: returnToStart && body.noRepeat === true ? true : undefined,
       };
 
       return { plan: await buildWalkPlan(planRequest, selected), planRequest };

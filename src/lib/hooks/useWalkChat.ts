@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AttractionCategory, Coordinates } from "@/lib/types";
 import { isAffirm, isDecline } from "@/lib/walk/chat/affirm";
 import { durationOnlyFromText, keepSameFromText, loopFromText, noRetraceFromText } from "@/lib/walk/chat/constraints";
-import { estimatePreview, type ProposalPreview } from "@/lib/walk/chat/proposal";
+import { estimatePreview, proposalLines, type ProposalPreview } from "@/lib/walk/chat/proposal";
 import { CHAT_COPY, noMatchText } from "@/lib/walk/chat/chat-copy";
 import { requestedAddCount } from "@/lib/walk/chat/count";
 import { isExploreRequest } from "@/lib/walk/chat/explore";
@@ -186,7 +186,8 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
           allowedRemainingMin: t ? t.availableMin - t.elapsedMin : null,
         });
         const live = !settled && previewRef.current === mine;
-        settle(rough ?? undefined);
+        // A card fitted to a time is only its route: without one there is nothing to approve.
+        settle(action.fitMinutes !== undefined ? { status: "failed", uncalculated: true } : (rough ?? undefined));
         if (live) controller.abort();
       }, timeoutMs);
       setPreview(messageId, { status: "computing" });
@@ -219,6 +220,7 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
       if (!message || message.used || !action || usedIds.current.has(messageId)) return "noop";
       // A card that breaks what the walker asked for has no Approve: only its own two ways out (repair, approveOver).
       if (action.kind === "proposal" && message.preview?.status === "violates") return "noop";
+      if (action.kind === "proposal" && action.fitMinutes !== undefined && message.preview?.status !== "ready") return "noop";
       usedIds.current.add(messageId);
       // "pending" first: the planner may settle the card before onAction returns.
       setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, used: true, outcome: "pending" } : m)));
@@ -320,6 +322,13 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
         // A yes to a card that breaks the walker's own limits approves nothing: the card's buttons say what can.
         if (newest && !newest.used && !newest.superseded && newest.preview?.status === "violates") {
           push("app", lang === "he" ? "בחרו באחת האפשרויות בכרטיס." : "Pick one of the options on the card.");
+          return;
+        }
+        const unfitted = newest && !newest.used && newest.actions.some((a) => a.kind === "proposal" && a.fitMinutes !== undefined) && newest.preview?.status !== "ready" ? newest : null;
+        if (unfitted) {
+          const proposal = unfitted.actions.find((a) => a.kind === "proposal");
+          const lines = proposal?.kind === "proposal" ? proposalLines(proposal, unfitted.preview, lang) : null;
+          push("app", lines?.line2 ?? lines?.line1 ?? "");
           return;
         }
         if (newest && newest.id === affirmReplyId.current) {

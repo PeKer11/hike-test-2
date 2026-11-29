@@ -34,11 +34,15 @@ describe("off-route card in a short map area", () => {
     expect(screen.queryByTestId("off-route-card")).toBeNull();
   });
 
-  it("still opens the card when the walker taps the pill", () => {
+  it("opens the card over the whole screen from the pill, so it is not clipped by the short map area", () => {
     boxHeight(160);
     render(<OffRouteCard {...props} />);
     fireEvent.click(screen.getByTestId("off-route-pill"));
-    expect(screen.getByTestId("off-route-card")).toBeTruthy();
+    expect(screen.getByTestId("off-route-card").closest(".fixed.inset-0")).not.toBeNull();
+    // Folding it gives the pill back, and the pill gives the whole card again.
+    fireEvent.click(screen.getByTestId("off-route-scrim"));
+    fireEvent.click(screen.getByTestId("off-route-pill"));
+    expect(screen.getByTestId("off-route-card").closest(".fixed.inset-0")).not.toBeNull();
   });
 
   it("shows the card as before when there is room", () => {
@@ -46,5 +50,6 @@ describe("off-route card in a short map area", () => {
     render(<OffRouteCard {...props} />);
     expect(screen.getByTestId("off-route-card").getAttribute("data-tier")).toBe("full");
     expect(screen.queryByTestId("off-route-pill")).toBeNull();
+    expect(screen.getByTestId("off-route-card").closest(".fixed")).toBeNull();
   });
 });

@@ -33,7 +33,20 @@ function insideAny(p: Coordinates, avoid: AvoidPolygons | null): boolean {
   });
 }
 
-export function ladder(opts: { deadEnd?: boolean } = {}) {
+function crosses(a: Coordinates, b: Coordinates, c: number[], d: number[]): boolean {
+  const side = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) => Math.sign((qx - px) * (ry - py) - (qy - py) * (rx - px));
+  return (
+    side(a.lng, a.lat, b.lng, b.lat, c[0], c[1]) !== side(a.lng, a.lat, b.lng, b.lat, d[0], d[1]) &&
+    side(c[0], c[1], d[0], d[1], a.lng, a.lat) !== side(c[0], c[1], d[0], d[1], b.lng, b.lat)
+  );
+}
+
+function touchesAny(a: Coordinates, b: Coordinates, avoid: AvoidPolygons | null): boolean {
+  return insideAny(a, avoid) || insideAny(b, avoid) || (avoid?.coordinates ?? []).some(([ring]) => ring.some((c, i) => i > 0 && crosses(a, b, ring[i - 1], c)));
+}
+
+/** `touch`: block every edge that touches an avoid polygon, not only one whose middle lies inside. */
+export function ladder(opts: { deadEnd?: boolean; touch?: boolean } = {}) {
   const nodes = new Map<string, Coordinates>();
   const edges: Array<[string, string]> = [];
   const line = (a: Coordinates, b: Coordinates, pieces: number) => {
@@ -83,7 +96,7 @@ export function ladder(opts: { deadEnd?: boolean } = {}) {
     for (const [a, b] of edges) {
       const pa = nodes.get(a)!;
       const pb = nodes.get(b)!;
-      if (insideAny({ lat: (pa.lat + pb.lat) / 2, lng: (pa.lng + pb.lng) / 2 }, avoid)) continue;
+      if (opts.touch ? touchesAny(pa, pb, avoid) : insideAny({ lat: (pa.lat + pb.lat) / 2, lng: (pa.lng + pb.lng) / 2 }, avoid)) continue;
       const d = haversineDistance(pa, pb);
       graph.set(a, [...(graph.get(a) ?? []), [b, d]]);
       graph.set(b, [...(graph.get(b) ?? []), [a, d]]);

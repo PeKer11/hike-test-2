@@ -108,3 +108,28 @@ describe("the violating card", () => {
     expect(proposalLines(card, loop, "en").line2).toBe("This route doesn't end back at the start.");
   });
 });
+
+describe("retracing (round 5, review)", () => {
+  const M = 1 / 111_320;
+  const at = (northM: number, eastM = 0) => ({ lat: 32.08 + northM * M, lng: 34.78 + (eastM * M) / Math.cos((32.08 * Math.PI) / 180) });
+  const looping = () => applyOps(seedPlanState({ orderedAttractions: [A, B] }, { origin: at(0) }, T0), [{ op: "set_loop", on: true }], T0).state;
+  const walked = [at(0), at(500)];
+
+  it("a way home along the street already walked is a retrace, though the new line never repeats itself", () => {
+    // From 500 m up the street: on north, across, and then home back down the walked street.
+    const line = [at(500), at(700), at(700, 100), at(450, 100), at(450, 0), at(0)];
+    expect(validatePlan(plan([A, B], { geometry: line }), looping(), T0)).toEqual([]);
+    expect(validatePlan(plan([A, B], { geometry: line }), looping(), T0, { walked }).map((v) => v.kind)).toEqual(["retrace"]);
+  });
+
+  it("the first and last metres, the start's surroundings and a crossing do not count", () => {
+    const line = [at(500), at(700), at(700, 100), at(250, 100), at(250, -100), at(0, -100), at(0, 0)];
+    expect(validatePlan(plan([A, B], { geometry: line }), looping(), T0, { walked })).toEqual([]);
+  });
+
+  it("250 m of repeated street on a long walk is a retrace too: no share of the length is free", () => {
+    const line = [at(0), at(1000), at(1000, 400), at(750, 400), at(1000, 400), at(1000, 800), at(0, 800), at(0)];
+    const out = validatePlan(plan([A, B], { geometry: line }), looping(), T0);
+    expect(out.map((v) => v.kind)).toEqual(["retrace"]);
+  });
+});

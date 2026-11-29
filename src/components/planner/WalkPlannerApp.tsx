@@ -437,10 +437,10 @@ export function WalkPlannerApp({
   // Minutes left of a time the walker stated (from when they said it), or undefined when they stated none.
   const statedBudgetLeft = () => (planStateRef.current ? remainingBudgetMin(planStateRef.current, Date.now()) : undefined);
   // Why a rebuilt route may not replace the walk (it breaks what the walker asked for), or null.
-  const planRefusal = (plan: WalkPlan, droppedIds: string[] = []): string | null => {
+  const planRefusal = (plan: WalkPlan, droppedIds: string[] = [], judged: { at?: number; walked?: Coordinates[] } = {}): string | null => {
     const ps = planStateRef.current;
     if (!ps) return null;
-    const v = validatePlan(plan, ps, Date.now(), { droppedIds, visitedIds: visitTrackerRef.current?.visitedIds });
+    const v = validatePlan(plan, ps, judged.at ?? Date.now(), { droppedIds, visitedIds: visitTrackerRef.current?.visitedIds, walked: judged.walked });
     return v.length > 0 ? violationText(v, uiLang === "he" ? "he" : "en") : null;
   };
   const pinnedAttractionIdsRef = useRef<string[]>([]);
@@ -1304,7 +1304,10 @@ export function WalkPlannerApp({
     if (walkMode && isSignedIn && walkSettings.askStopFeedback) {
       noteWalkStops(walkPlanRef.current?.orderedAttractions ?? []);
       const seen = visitTrackerRef.current?.visitedIds ?? new Set<string>();
-      const stops = [...walkStopsRef.current.values()].sort((x, y) => Number(seen.has(y.id)) - Number(seen.has(x.id)));
+      // The stops the walker got to (whatever later changes of route did), and the one they were heading to.
+      const current = walkPlanRef.current?.orderedAttractions.find((a) => !seen.has(a.id));
+      const stops = [...walkStopsRef.current.values()].filter((a) => seen.has(a.id));
+      if (current) stops.push(current);
       if (stops.length > 0) {
         setFeedbackAttractions(stops);
       }
@@ -2401,7 +2404,7 @@ export function WalkPlannerApp({
   });
 
   // The latest card's dry run, kept so that approving builds exactly what the card showed.
-  const proposalPreviewRef = useRef<{ key: string; plan: WalkPlan; basis: ProposalBasis; minDelta: number; placedIds: string[] } | null>(null);
+  const proposalPreviewRef = useRef<{ key: string; plan: WalkPlan; basis: ProposalBasis; minDelta: number; placedIds: string[]; walked: Coordinates[] } | null>(null);
 
   // A fit card where no stop fits and the way back alone is over the time: going over then means heading back.
   const homeOnlyKeyRef = useRef<string | null>(null);
@@ -2420,19 +2423,21 @@ export function WalkPlannerApp({
     const visitedIds = visitTrackerRef.current?.visitedIds ?? new Set<string>();
     const keep = change.options.keepAttractions ? excludeVisited(change.options.keepAttractions, visitedIds) : undefined;
     type DryRun = WalkPlan & { error?: string };
-    const dryRun = async (options: typeof change.options, stops: Attraction[] | undefined): Promise<DryRun | null> => {
+    // The street walked up to the question: what the new line is steered off, and judged against.
+    const walked = [...walkedTrackRef.current];
+    const dryRun = async (options: typeof change.options, stops: Attraction[] | undefined, minutes?: number): Promise<DryRun | null> => {
       const res = await fetch("/api/walk-plan", {
         method: "POST",
         signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
           walkPlanRequestBody({
-            input: change.input,
+            input: minutes === undefined ? change.input : { ...change.input, availableMinutes: minutes },
             options,
             keep: stops,
             routeRules: routeRulesRef.current as Record<string, unknown> | undefined,
             noRepeat: change.gate ? noRepeatFor(change.gate) : undefined,
-            avoidTrack: walkedTrackRef.current,
+            avoidTrack: walked,
             activePinnedIds: (options.pinnedIds ?? []).filter((id) => !visitedIds.has(id)),
             visitedIds,
             droppedIds: new Set([...droppedStopIdsRef.current, ...action.dropStopIds]),
@@ -2450,6 +2455,7 @@ export function WalkPlannerApp({
     const usable = (d: DryRun | null): d is DryRun => d !== null && d.orderedAttractions.length > 0 && (d.geometry?.length ?? 0) >= 2;
     let data = await dryRun(change.options, keep);
     let closest = false;
+    let overshot = false;
     if (fit !== undefined && data) {
       // First the walk's own stops, trimmed to the time. Well short of it: the same again with the spare time filled.
       const first = usable(data) ? data : null;
@@ -2459,7 +2465,15 @@ export function WalkPlannerApp({
         const filled = await dryRun({ ...change.options, fillRemainingTime: true, keepAttractions: own }, own);
         second = usable(filled) ? filled : null;
       }
-      const picked = pickFit([first, second].filter(usable), fit);
+      const candidates = [first, second].filter(usable);
+      let picked = pickFit(candidates, fit);
+      // Over although asked for N: the way home came out longer than the planner allowed for. Ask for that much less.
+      const over = picked ? picked.plan.totalMinutes - fit : 0;
+      if (over > BUDGET_SLACK_MIN && fit - over >= 1) {
+        const shorter = await dryRun(change.options, keep, Math.floor(fit - over));
+        if (usable(shorter)) candidates.push(shorter);
+        picked = pickFit(candidates, fit);
+      }
       // Nothing fits (the planner is never asked for under its own floor, so an answer may still be over the time).
       if ((!picked || picked.plan.totalMinutes > fit + BUDGET_SLACK_MIN) && change.input.maxEndDistanceFromOriginMeters === 0) {
         const here = state.currentPosition ?? state.originalInput.origin;
@@ -2472,6 +2486,8 @@ export function WalkPlannerApp({
       }
       data = picked?.plan ?? null;
       closest = picked?.closest === true;
+      // Something nearby did come back, only too long: the card must not claim there is nowhere else.
+      overshot = closest && candidates.some((c) => c.totalMinutes > fit + BUDGET_SLACK_MIN);
     }
     if (!usable(data)) return { status: "failed" };
     // The card is the change: only the stops the walk had (minus its skips) and the adds the planner placed may stay.
@@ -2500,10 +2516,10 @@ export function WalkPlannerApp({
       nowMs: Date.now(),
       allowedRemainingMin: baseline.allowedRemainingMin,
     });
-    proposalPreviewRef.current = { key: action.key, plan, basis: currentBasis(state), minDelta: numbers.minDelta, placedIds: placedAdds.map((a) => a.id) };
+    proposalPreviewRef.current = { key: action.key, plan, basis: currentBasis(state), minDelta: numbers.minDelta, placedIds: placedAdds.map((a) => a.id), walked };
     // The gate: a route that breaks what the walker asked for gets no Approve, only an honest way out.
     const ps = planStateRef.current;
-    const violations = change.gate ? validatePlan(data, change.gate, Date.now(), { droppedIds: action.dropStopIds, visitedIds: visitedIds }) : [];
+    const violations = change.gate ? validatePlan(data, change.gate, Date.now(), { droppedIds: action.dropStopIds, visitedIds: visitedIds, walked }) : [];
     if (ps && violations.length > 0) {
       const over = violations.some((v) => v.kind === "budget");
       const fix = over ? budgetRepair(onRoute.filter((a) => kept.some((k) => k.id === a.id)), ps, placedAdds.map((a) => a.id)) : null;
@@ -2514,6 +2530,7 @@ export function WalkPlannerApp({
       ...numbers,
       ...(askedMin !== undefined ? { askedMin } : {}),
       ...(closest ? { closest } : {}),
+      ...(overshot ? { overshot } : {}),
       ...(filled.length > 0 ? { filled: filled.map((a) => a.name) } : {}),
       placed: placedAdds.map((a) => a.name),
       unplaced: missing.map((a) => a.name),
@@ -2555,7 +2572,9 @@ export function WalkPlannerApp({
     runApplyChangesRebuild(
       action.adds,
       action.dropStopIds,
-      stored ? { plan: stored.plan, minDelta: stored.minDelta, exactRoute: verdict === "fresh" && stored.plan.geometry !== undefined, placedIds: stored.placedIds } : undefined,
+      stored
+        ? { plan: stored.plan, minDelta: stored.minDelta, exactRoute: verdict === "fresh" && stored.plan.geometry !== undefined, placedIds: stored.placedIds, walked: stored.walked, at: stored.basis.at }
+        : undefined,
       action.route,
       settle,
       action.fitMinutes,
@@ -2567,7 +2586,7 @@ export function WalkPlannerApp({
   const runApplyChangesRebuild = (
     adds: Array<{ name: string; coordinates: { lat: number; lng: number }; category?: AttractionCategory }>,
     dropStopIds: string[],
-    preview?: { plan: WalkPlan; minDelta: number; exactRoute: boolean; placedIds?: string[] },
+    preview?: { plan: WalkPlan; minDelta: number; exactRoute: boolean; placedIds?: string[]; walked?: Coordinates[]; at?: number },
     route?: ProposalRoute,
     onSettled?: (ok: boolean, note?: string) => void,
     fitMinutes?: number,
@@ -2597,10 +2616,20 @@ export function WalkPlannerApp({
             ...options,
             keepAttractions: preview.plan.orderedAttractions,
             fixedOrder: true,
+            // The card's stops were checked as a whole: the planner's own allowances must not drop one at approve.
+            ...(fitMinutes !== undefined || input.maxEndDistanceFromOriginMeters === 0
+              ? { pinnedIds: [...new Set([...(options.pinnedIds ?? []), ...preview.plan.orderedAttractions.map((a) => a.id)])] }
+              : {}),
             ...(preview.exactRoute ? { presetGeometry: preview.plan.geometry ?? undefined } : {}),
           }
         : options),
-      validate: (p: WalkPlan) => (refusal = planRefusal(p, dropStopIds)),
+      validate: (p: WalkPlan) => (refusal = planRefusal(p, dropStopIds, judged)),
+    };
+    // The card's own line is judged against the track it was drawn with (the walker has since walked along its start);
+    // a line built again, against the track as it is now. A fitted card keeps the time left when it was shown.
+    const judged = {
+      walked: preview?.exactRoute ? preview.walked : [...walkedTrackRef.current],
+      at: fitMinutes !== undefined ? preview?.at : undefined,
     };
     let refusal: string | null = null;
     const before = captureChatEditSnapshot();
@@ -3388,6 +3417,8 @@ export function WalkPlannerApp({
       legElapsedOffsetMinRef.current = 0;
       walkStopsRef.current = new Map();
       noteWalkStops(plan.orderedAttractions);
+      // An unanswered question about the last walk would sit over the new one.
+      setFeedbackAttractions(null);
       const seeded = seedPlanState(plan, walkInputRef.current ?? { origin: walkGeometryRef.current[0] }, Date.now(), { budgetMin: statedBudgetRef.current });
       // Kinds the planner chat heard "no" to before the walk stay excluded on it.
       planStateRef.current = applyOps(seeded, statedExcludedRef.current.map((category) => ({ op: "exclude_category" as const, category })), Date.now()).state;
@@ -5203,19 +5234,6 @@ export function WalkPlannerApp({
                 </WalkSlot>
               )}
               {isSignedIn && !walkMode && <SavedPlacePicker addedIds={wishlist.map((w) => w.id)} inWalkIds={(walkPlan?.orderedAttractions ?? []).map((a) => a.id)} onAdd={addSavedPlacesToWalk} lang={uiLang === "he" ? "he" : "en"} />}
-              {feedbackAttractions && (
-                <WalkFeedbackCard
-                  attractions={feedbackAttractions}
-                  learnPreferences={walkSettings.preferenceLearningEnabled}
-                  lang={uiLang === "he" ? "he" : "en"}
-                  onEnableLearning={() => setWalkSettings({ learningConsent: "granted", preferenceLearningEnabled: true })}
-                  onStopAsking={() => {
-                    setWalkSettings({ askStopFeedback: false });
-                    setFeedbackAttractions(null);
-                  }}
-                  onDismiss={() => setFeedbackAttractions(null)}
-                />
-              )}
               {/* What the mid-walk rebuilds took, and one tap to get it back.
                   Walking only, like the stops list — recall is a rebuild, and
                   `midWalkRebuildState` only answers while a tracker is alive.
@@ -6077,13 +6095,29 @@ export function WalkPlannerApp({
       </section>
       {!walkMode ? <MapCredits extra={mapCreditExtras} className="shrink-0 bg-paper px-3 py-1" /> : null}
       </div>
-      {/* Outside the aside (below the fold on a phone) and outside the map wrapper (hidden there once the walk is gone). */}
-      {finishData && (
-        <div className="fixed inset-x-3 top-3 z-[800] mx-auto max-w-[440px]">
-          <WalkFinishCard data={finishData} lang={uiLang === "he" ? "he" : "en"} onClose={() => {
-            handleClearAll();
-            setFinishData(null);
-          }} />
+      {/* Outside the aside (below the fold on a phone) and outside the map wrapper (hidden there once the walk is gone):
+          what a walk's end shows is on screen at once, and scrolls within the screen. */}
+      {(finishData || feedbackAttractions) && (
+        <div className="fixed inset-x-3 top-3 z-[800] mx-auto max-h-[calc(100dvh-1.5rem)] max-w-[440px] space-y-3 overflow-y-auto overscroll-contain">
+          {finishData && (
+            <WalkFinishCard data={finishData} lang={uiLang === "he" ? "he" : "en"} onClose={() => {
+              handleClearAll();
+              setFinishData(null);
+            }} />
+          )}
+          {feedbackAttractions && (
+            <WalkFeedbackCard
+              attractions={feedbackAttractions}
+              learnPreferences={walkSettings.preferenceLearningEnabled}
+              lang={uiLang === "he" ? "he" : "en"}
+              onEnableLearning={() => setWalkSettings({ learningConsent: "granted", preferenceLearningEnabled: true })}
+              onStopAsking={() => {
+                setWalkSettings({ askStopFeedback: false });
+                setFeedbackAttractions(null);
+              }}
+              onDismiss={() => setFeedbackAttractions(null)}
+            />
+          )}
         </div>
       )}
       </div>

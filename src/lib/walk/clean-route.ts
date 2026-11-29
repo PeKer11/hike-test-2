@@ -1,5 +1,5 @@
 import type { Coordinates } from "@/lib/types";
-import { simplifyPath } from "@/lib/places/path";
+import { thinPath } from "@/lib/places/path";
 import { haversineDistance } from "@/lib/utils/geo";
 import { buildAvoidPolygons } from "./avoid-polygons";
 import { analyzeRoute, type RouteQuality } from "./route-quality";
@@ -73,6 +73,9 @@ const VIA_MAX_LENGTH = 1.4;
 
 const pathM = (line: Coordinates[]) => line.reduce((sum, p, i) => sum + (i ? haversineDistance(line[i - 1], p) : 0), 0);
 
+const merged = (a: AvoidPolygons | null, b: AvoidPolygons | null): AvoidPolygons | null =>
+  a && b ? { type: "MultiPolygon", coordinates: [...a.coordinates, ...b.coordinates] } : (a ?? b);
+
 /** Two points off the middle of the way home, one on each side of it. */
 function viaPoints(from: Coordinates, to: Coordinates): Coordinates[] {
   const proj = localProjector(from);
@@ -89,8 +92,8 @@ export interface LoopRouteResult extends CleanRouteResult {
 }
 
 /**
- * A loop that does not walk a street twice: the way out is routed as it comes, and only the way home steers
- * around it (and around `avoidTrack`, the street already walked). Avoiding repeats over the whole route, as
+ * A loop that does not walk a street twice: the way out steers around `avoidTrack`, the street already walked (as it
+ * comes when nothing else routes), and the way home around both. Avoiding repeats over the whole route, as
  * `buildCleanRoute` does, blocks the way out too and moves both legs to the same other street.
  */
 export async function buildLoopRoute(opts: {
@@ -102,20 +105,30 @@ export async function buildLoopRoute(opts: {
   forbiddenWays?: Coordinates[][];
 }): Promise<LoopRouteResult> {
   const { origin, stops, returnTo, avoidTrack = [], route, forbiddenWays = [] } = opts;
-  const out = await buildCleanRoute({ waypoints: [origin, ...stops], route, noRepeat: false, forbiddenWays, maxAttempts: 2 });
-  let attempts = out.attempts;
+  let attempts = 0;
   const call = (waypoints: Coordinates[], avoid: AvoidPolygons | null) => {
     attempts += 1;
     return route(waypoints, avoid);
   };
+  // The walker and each stop keep their surroundings open: a route has to be able to start and arrive there.
+  const walkedStrips = buildAvoidPolygons(thinPath(avoidTrack, AVOID_MAX_POINTS), [origin, ...stops]);
+  const wayOut = (strips: AvoidPolygons | null) =>
+    buildCleanRoute({ waypoints: [origin, ...stops], route: (w, a) => call(w, merged(strips, a)), noRepeat: false, forbiddenWays, maxAttempts: 2 });
+  let out: CleanRouteResult;
+  try {
+    out = await wayOut(walkedStrips);
+  } catch (error) {
+    if (!walkedStrips) throw error;
+    out = await wayOut(null); // only the walked street leads there; the walker is told it repeats
+  }
   const last = stops[stops.length - 1] ?? origin;
   const join = (closing: Coordinates[]) => {
     const geometry = [...out.geometry, ...closing.slice(1)];
-    const quality = analyzeRoute(geometry, forbiddenWays, { closeTo: returnTo });
+    const quality = analyzeRoute(geometry, forbiddenWays, { closeTo: returnTo, walked: avoidTrack });
     return { geometry, quality, closingM: pathM(closing), lengthM: pathM(geometry), cost: quality.repeatedKm + quality.forbiddenKm };
   };
 
-  let avoid = buildAvoidPolygons(simplifyPath([...avoidTrack, ...out.geometry], AVOID_MAX_POINTS), [last, returnTo]);
+  let avoid = buildAvoidPolygons(thinPath([...avoidTrack, ...out.geometry], AVOID_MAX_POINTS), [last, returnTo]);
   let best: ReturnType<typeof join> | null = null;
   if (avoid) {
     try {

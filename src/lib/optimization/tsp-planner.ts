@@ -39,7 +39,7 @@ function buildHaversineMatrix(nodes: Point[]): number[][] {
 // a long detour on foot, so the ordering runs on real walking-network metres.
 // The straight line stays as the fallback: a slightly worse order beats no walk
 // at all, so ORS being down or slow must never fail `planWalkOrder`.
-async function buildMatrix(origin: Point, attractions: Attraction[]): Promise<number[][]> {
+async function buildMatrix(origin: Point, attractions: Point[]): Promise<number[][]> {
   const nodes: Point[] = [origin, ...attractions];
   const fallback = buildHaversineMatrix(nodes);
 
@@ -156,6 +156,9 @@ function twoOpt(tour: number[], matrix: number[][], originIndex: number): number
 
   return best;
 }
+
+/** A way home on other streets than the way out, against the shortest one. */
+const OTHER_WAY_HOME_MARGIN = 1.25;
 
 /** Closed-tour length: origin -> stops in order -> origin. */
 function loopLength(tour: number[], matrix: number[][], home: (i: number) => number): number {
@@ -455,10 +458,15 @@ export async function planWalkOrder(
     };
   }
 
-  // Build distance matrix: index 0 = origin, 1..n = attractions
-  const matrix = await buildMatrix(originPoint, usable);
-  const n = matrix.length; // 1 (origin) + usable.length
-  const dist = matrixDistance(matrix, [originPoint, ...usable]);
+  // Where a loop closes. Mid-walk that is not the origin, so it is a place of its own in the distance table.
+  const end = request.returnToStart && request.returnTo ? { coordinates: request.returnTo } : null;
+  const homePoint: Point = end ?? originPoint;
+  const places: Point[] = end ? [...usable, end] : usable;
+
+  // Build distance matrix: index 0 = origin, 1..n = attractions (then the loop's end, never part of the tour)
+  const matrix = await buildMatrix(originPoint, places);
+  const n = 1 + usable.length;
+  const dist = matrixDistance(matrix, [originPoint, ...places]);
 
   // A walker-stated order is kept as given; otherwise Nearest Neighbor + 2-opt.
   let tourIndices: number[];
@@ -468,17 +476,17 @@ export async function planWalkOrder(
     tourIndices = nearestNeighbor(matrix, n);
     tourIndices = twoOpt(tourIndices, matrix, 0);
     if (request.returnToStart) {
-      // The loop closes at `returnTo` when given: mid-walk the matrix origin is the walker, not the start.
-      const end = request.returnTo ? { coordinates: request.returnTo } : null;
-      tourIndices = bestLoopOrder(tourIndices, matrix, end ? (i) => dist(usable[i - 1], end) : undefined);
+      tourIndices = bestLoopOrder(tourIndices, matrix, (i) => dist(usable[i - 1], homePoint));
     }
   }
 
   // Minutes to walk from the last stop of `list` back to the origin (loops only).
   const homeMinutes = (list: Attraction[]): number =>
     request.returnToStart && list.length > 0
-      ? (dist(list[list.length - 1], (request.returnTo ? { coordinates: request.returnTo } : originPoint)) / 1000) * walkingPaceMinPerKm
+      ? (dist(list[list.length - 1], homePoint) / 1000) * walkingPaceMinPerKm
       : 0;
+  // What the way home is allowed in the budget. The totals still say the shortest way; the route adds what it really takes.
+  const homeBudgetMinutes = (list: Attraction[]): number => homeMinutes(list) * (request.noRepeat ? OTHER_WAY_HOME_MARGIN : 1);
 
   // tourIndices are 1-based indices into [origin, ...usable]
   const ordered = tourIndices.map((i) => usable[i - 1]);
@@ -513,7 +521,7 @@ export async function planWalkOrder(
       }, 0);
       const usedVisit = feasibleAttractions.reduce((s, a) => s + a.avgVisitMinutes, 0);
       return (
-        usedWalk + usedVisit + walkMin + attraction.avgVisitMinutes + homeMinutes([...feasibleAttractions, attraction]) <=
+        usedWalk + usedVisit + walkMin + attraction.avgVisitMinutes + homeBudgetMinutes([...feasibleAttractions, attraction]) <=
         availableMinutes
       );
     })();
@@ -542,7 +550,7 @@ export async function planWalkOrder(
         trialVisit += a.avgVisitMinutes;
         prev = a;
       }
-      if (trialWalk + trialVisit + homeMinutes(trial) <= availableMinutes) {
+      if (trialWalk + trialVisit + homeBudgetMinutes(trial) <= availableMinutes) {
         feasibleAttractions.splice(pos, 0, attraction);
         inserted = true;
         break;
@@ -591,7 +599,7 @@ export async function planWalkOrder(
   }
 
   const last = finalAttractions[finalAttractions.length - 1];
-  const homeMeters = request.returnToStart && last ? dist(last, request.returnTo ? { coordinates: request.returnTo } : originPoint) : 0;
+  const homeMeters = request.returnToStart && last ? dist(last, homePoint) : 0;
 
   return {
     orderedAttractions: finalAttractions,

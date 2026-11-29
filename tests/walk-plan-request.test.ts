@@ -66,9 +66,10 @@ describe("walkPlanRequestBody: no retracing", () => {
     const b = walkPlanRequestBody({ ...base, options: { autoResume: true }, noRepeat: true, avoidTrack: track });
     expect(b.noRepeat).toBe(true);
     const sent = b.avoidTrack as unknown[];
-    expect(sent.length).toBe(150);
+    // Thinned by shape: a straight street needs only its ends.
+    expect(sent.length).toBeLessThanOrEqual(150);
     expect(sent[0]).toEqual(track[0]);
-    expect(sent[149]).toEqual(track[399]);
+    expect(sent[sent.length - 1]).toEqual(track[399]);
   });
 
   it("says nothing when the walk is not a loop, and overrides a planner rule the walker relaxed", () => {

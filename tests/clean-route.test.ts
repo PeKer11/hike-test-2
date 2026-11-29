@@ -4,7 +4,7 @@ import { buildCleanRoute, buildLoopRoute, type AvoidPolygons } from "@/lib/walk/
 import { haversineDistance } from "@/lib/utils/geo";
 import { validatePlan } from "@/lib/walk/plan-validator";
 import { seedPlanState } from "@/lib/walk/plan-state";
-import { FALAFEL, GAN_MEIR, NORTH, START, ladder } from "./helpers/ladder";
+import { FALAFEL, GAN_MEIR, NORTH, SOUTH, START, ladder } from "./helpers/ladder";
 
 const p = (lat: number, lng: number): Coordinates => ({ lat, lng });
 const origin = p(32, 34);
@@ -80,5 +80,35 @@ describe("a loop on real streets (the ladder)", () => {
     const state = seedPlanState({ orderedAttractions: attractions }, { origin: START, maxEndDistanceFromOriginMeters: 0 }, 0);
     const plan = { orderedAttractions: attractions, segments: [], totalDistanceMeters: 1800, totalMinutes: 30, feasible: true, droppedAttractions: [], geometry: r.geometry };
     expect(validatePlan(plan, state, 0).map((v) => v.kind)).toEqual(["retrace"]);
+  });
+});
+
+describe("the street already walked (round 5, review)", () => {
+  const west = { lat: NORTH, lng: 34.9476 };
+
+  it("the way out avoids it too, not only the way home", async () => {
+    // Walked from the start to Gan Meir; now asked to go back through a stop at the first rung and loop home.
+    const walked = await ladder()([START, GAN_MEIR]);
+    const route = vi.fn(ladder({ touch: true }));
+    const r = await buildLoopRoute({ origin: GAN_MEIR, stops: [{ lat: SOUTH, lng: 34.9476 }], returnTo: START, avoidTrack: walked, route });
+    const alongWalked = { lat: NORTH, lng: 34.9484 };
+    expect(r.geometry.every((pt) => haversineDistance(pt, alongWalked) > 30)).toBe(true);
+    expect(route.mock.calls.length).toBeLessThanOrEqual(4);
+  });
+
+  it("when the way out cannot avoid it, a route still comes back", async () => {
+    const walked = await ladder()([START, GAN_MEIR]);
+    const r = await buildLoopRoute({ origin: GAN_MEIR, stops: [west], returnTo: START, avoidTrack: walked, route: ladder({ deadEnd: true, touch: true }) });
+    expect(r.geometry.length).toBeGreaterThan(2);
+    expect(r.quality.repeatedKm).toBeGreaterThan(0);
+  });
+
+  it("with sparse track points and a router that blocks every touching edge, a way out that crosses the walked street still routes", async () => {
+    // The walked line goes down a rung and along the south street; the next stop is on the far side of that rung.
+    const walked = [START, { lat: NORTH, lng: 34.9492 }, { lat: SOUTH, lng: 34.9492 }, { lat: SOUTH, lng: 34.9524 }];
+    const here = walked[walked.length - 1];
+    const r = await buildLoopRoute({ origin: here, stops: [{ lat: NORTH, lng: 34.9476 }], returnTo: START, avoidTrack: walked, route: ladder({ touch: true }) });
+    expect(haversineDistance(r.geometry[r.geometry.length - 1], START)).toBeLessThanOrEqual(50);
+    expect(haversineDistance(r.geometry[0], here)).toBeLessThanOrEqual(5);
   });
 });

@@ -38,14 +38,19 @@ const { WalkPlannerApp } = await import("@/components/planner/WalkPlannerApp");
 
 const ORIGIN: Coordinates = { lat: 32.08, lng: 34.78 };
 const ROUTE: Coordinates[] = [ORIGIN, { lat: 32.116, lng: 34.78 }];
-/** A clean loop: out along one line, home along another. */
-const ROUND: Coordinates[] = [ORIGIN, { lat: 32.116, lng: 34.78 }, { lat: 32.116, lng: 34.783 }, { lat: 32.08, lng: 34.783 }, ORIGIN];
+/** A clean loop from where the walker stands: on along their street, and home along another one. */
+const roundFrom = (here: Coordinates): Coordinates[] => [here, { lat: 32.116, lng: 34.78 }, { lat: 32.116, lng: 34.783 }, { lat: 32.08, lng: 34.783 }, ORIGIN];
 /** What the router really did on his phone: out and back on one street. */
 const OUT_AND_BACK: Coordinates[] = [ORIGIN, { lat: 32.116, lng: 34.78 }, ORIGIN];
-let loopLine: Coordinates[];
+let loopLine: Coordinates[] | null;
 /** Scripted answers for the next rebuilds: the walk's length, how many of the asked stops stay, and what is filled in. */
 let scripted: Array<{ minutes: number; keep: number; fill?: Attraction[] }>;
 let assistantCalls: number;
+/**
+ * A planner that really works to the minutes asked: it keeps stops while they and the way home it expects fit, and the
+ * answer then carries the longer way home the router really takes.
+ */
+let honest: { cost: Record<string, number>; home: number; extraHome: number } | null;
 const stop = (id: string, name: string, lat: number, category: Attraction["category"] = "museum"): Attraction => ({
   id,
   name,
@@ -118,9 +123,10 @@ beforeEach(() => {
   walkPlanCalls = [];
   assistantAnswer = { reply: "ok" };
   rebuildMinutes = 40;
-  loopLine = ROUND;
+  loopLine = null;
   scripted = [];
   assistantCalls = 0;
+  honest = null;
   settingsStore = { "walk-settings": JSON.stringify({ ...DEFAULT_WALK_SETTINGS, deviationMode: "ask" }) };
   Object.defineProperty(window, "localStorage", {
     configurable: true,
@@ -140,16 +146,29 @@ beforeEach(() => {
         const kept = body.explicitAttractions as Attraction[] | undefined;
         if (walkPlanCalls.length === 1 || (!kept?.length && scripted.length === 0)) return { ok: true, json: async () => planOf([A, B]) };
         const loop = body.maxEndDistanceFromOriginMeters === 0;
+        if (honest && walkPlanCalls.length > 1) {
+          const model = honest;
+          const pinned = (body.pinnedAttractionIds as string[] | undefined) ?? [];
+          let used = 0;
+          const stops = (kept ?? []).filter((a) => {
+            const cost = model.cost[a.id] ?? 99;
+            const fits = pinned.includes(a.id) || used + cost + model.home <= (body.availableMinutes as number);
+            if (fits) used += cost;
+            return fits;
+          });
+          const total = stops.length ? used + model.home + model.extraHome : 0;
+          return { ok: true, json: async () => planOf(stops, { totalMinutes: total, totalDistanceMeters: total * 60, geometry: loop ? (loopLine ?? roundFrom({ lat: body.lat as number, lng: body.lng as number })) : ROUTE }) };
+        }
         const next = scripted.shift();
         if (next) {
           const stops = [...(kept ?? []).slice(0, next.keep), ...(body.fillRemainingTime === true ? (next.fill ?? []) : [])];
-          return { ok: true, json: async () => planOf(stops, { totalMinutes: next.minutes, totalDistanceMeters: next.minutes * 60, geometry: loop ? loopLine : ROUTE }) };
+          return { ok: true, json: async () => planOf(stops, { totalMinutes: next.minutes, totalDistanceMeters: next.minutes * 60, geometry: loop ? (loopLine ?? roundFrom({ lat: body.lat as number, lng: body.lng as number })) : ROUTE }) };
         }
         return {
           ok: true,
           json: async () => ({
             ...planOf(kept!, { totalMinutes: rebuildMinutes, totalDistanceMeters: rebuildMinutes * 35 }),
-            ...(loop ? { geometry: loopLine, routeQuality: { endGapM: 0, closesLoop: true, repeatedKm: 0, forbiddenKm: 0 } } : {}),
+            ...(loop ? { geometry: loopLine ?? roundFrom({ lat: body.lat as number, lng: body.lng as number }), routeQuality: { endGapM: 0, closesLoop: true, repeatedKm: 0, forbiddenKm: 0 } } : {}),
           }),
         };
       }
@@ -381,6 +400,35 @@ describe("'I need half an hour' (round 5)", () => {
     expect(card()).not.toContain("הכי קרוב");
   });
 
+  it("when the real way home pushes it over, it asks again for less and offers a walk that fits", async () => {
+    await startAtNoon();
+    const before = walkPlanCalls.length;
+    // Both stops look like they fit (12 + 9 + 8 home), but the way home really takes 10 minutes more.
+    honest = { cost: { a1: 12, a2: 9 }, home: 8, extraHome: 10 };
+    await sayHe("צריך חצי שעה, מעגלי");
+    const asked = walkPlanCalls.slice(before).map((c) => c.availableMinutes);
+    expect(asked).toEqual([30, 21]);
+    expect(card()).toContain("30 דק׳ מעכשיו");
+    fireEvent.click(chatBox().getByRole("button", { name: "אשר" }));
+    await flush();
+    await advance(500);
+    expect(card()).toContain("✓ עודכן");
+  });
+
+  it("a card approved minutes later is judged against the time left when it was shown", async () => {
+    await startAtNoon();
+    scripted = [{ minutes: 28, keep: 1 }];
+    await sayHe("צריך חצי שעה");
+    // Six minutes pass on the clock (the walk itself is not moved on).
+    vi.setSystemTime(Date.now() + 6 * 60_000);
+    scripted = [{ minutes: 28, keep: 1 }];
+    fireEvent.click(chatBox().getByRole("button", { name: "אשר" }));
+    await flush();
+    await advance(500);
+    expect(card()).toContain("✓ עודכן");
+    expect(card()).not.toContain("לא עודכן");
+  });
+
   it("when nothing gets near the time, it says this is the closest", async () => {
     await startAtNoon();
     scripted = [
@@ -403,5 +451,17 @@ describe("'I need half an hour' (round 5)", () => {
     await sayHe("צריך 5 דקות, מעגלי");
     expect(card()).toMatch(/רק החזרה לוקחת \d+ דק׳/);
     expect(chatBox().queryByRole("button", { name: "אשר" })).toBeNull();
+  });
+});
+
+describe("a loop back down the street just walked (round 5, review)", () => {
+  it("gets no Approve and never reads 'Updated'", async () => {
+    await startSimulatedWalk();
+    await advance(30_000);
+    // On a little and back down the same street to the start: the new line itself never repeats.
+    loopLine = [{ lat: 32.0832, lng: 34.78 }, { lat: 32.0832, lng: 34.781 }, { lat: 32.0825, lng: 34.781 }, { lat: 32.0825, lng: 34.78 }, ORIGIN];
+    await say("make it a loop");
+    expect(chatBox().getByText(/I couldn't find a way back without/)).toBeTruthy();
+    expect(chatBox().queryByRole("button", { name: "Approve" })).toBeNull();
   });
 });

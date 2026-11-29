@@ -119,3 +119,21 @@ describe("a time the walker needs or wants", () => {
     expect(durationOnlyFromText(text)).toBeNull(),
   );
 });
+
+describe("the refusal has to be about the retracing itself", () => {
+  it.each([
+    "לא משנה לי, נחזור באותה דרך",
+    "אני לא בטוח, אפשר לחזור באותו רחוב",
+    "לא יודע. נחזור באותו רחוב",
+    "I don't mind, we can go back the same way",
+    "not sure, maybe the same street back",
+    "no problem, same way back is fine",
+  ])("does not make a rule: %s", (text) => {
+    expect(noRetraceFromText(text)).toBe(false);
+    expect(opsFromText(text).some((o) => o.op === "set_no_repeat" || o.op === "set_loop")).toBe(false);
+  });
+
+  it.each(["אני לא רוצה לחזור באותה דרך", "בלי ללכת שוב באותו רחוב", "don't walk back along the same street", "I don't want to retrace my steps"])("still does: %s", (text) =>
+    expect(noRetraceFromText(text)).toBe(true),
+  );
+});

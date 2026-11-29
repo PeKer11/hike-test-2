@@ -661,7 +661,7 @@ describe("stop feedback after a walk", () => {
     expect(heading()).not.toBeNull();
   });
 
-  it("lists every stop the walk had, including the ones a change of route dropped", async () => {
+  it("lists only the stop being walked to when none was reached, not the ones still ahead or taken off unreached", async () => {
     await startSignedIn();
     walkPlanQueue.push(respondWith(planOf([MARKET])));
     await act(async () => {
@@ -669,9 +669,17 @@ describe("stop feedback after a walk", () => {
     });
     await waitFor(() => expect(screen.queryByLabelText("Map marker 1. Covered Market")).not.toBeNull());
     await end();
-    for (const name of ["City Museum", "Old Cathedral", "Covered Market"]) {
-      expect(screen.getByLabelText(`Liked ${name}`)).toBeTruthy();
-    }
+    expect(screen.getByLabelText("Liked Covered Market")).toBeTruthy();
+    expect(screen.queryByLabelText("Liked City Museum")).toBeNull();
+    expect(screen.queryByLabelText("Liked Old Cathedral")).toBeNull();
+  });
+
+  it("is on screen at once on a phone: above the page with the finish card, not down the planner column", async () => {
+    await startSignedIn();
+    await end();
+    expect(heading()!.closest("aside")).toBeNull();
+    expect(heading()!.closest(".fixed")).toBe(screen.getByText("Walk ended").closest(".fixed"));
+    expect(heading()!.closest(".fixed")!.className).toContain("overflow-y-auto");
   });
 
   it("is not asked once the walker switched it off", async () => {

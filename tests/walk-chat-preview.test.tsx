@@ -152,3 +152,23 @@ describe("head back", () => {
     expect(result.current.messages.at(-1)!.preview).toBeUndefined();
   });
 });
+
+describe("a card fitted to a time, with no route", () => {
+  it("cannot be approved, by a tap or by a typed yes, and says to try again", async () => {
+    vi.useFakeTimers();
+    const h = setup(() => new Promise<ProposalPreview>(() => undefined));
+    act(() => h.result.current.send("I have half an hour"));
+    await act(async () => void vi.advanceTimersByTime(13_000));
+    expect(card(h).preview).toEqual({ status: "failed", uncalculated: true });
+    act(() => void h.result.current.runAction(card(h).id, 0));
+    act(() => h.result.current.send("yes"));
+    expect(h.onAction).not.toHaveBeenCalled();
+  });
+
+  it("is not approvable while it is still computing", async () => {
+    const h = setup(() => new Promise<ProposalPreview>(() => undefined));
+    act(() => h.result.current.send("I have half an hour"));
+    act(() => h.result.current.send("yes"));
+    expect(h.onAction).not.toHaveBeenCalled();
+  });
+});
