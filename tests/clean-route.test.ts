@@ -157,3 +157,20 @@ describe("the way out of a loop does not walk a street twice either (review S7)"
     expect(r.geometry.some((p) => p.lat > NORTH + 0.01)).toBe(false);
   });
 });
+
+describe("the way out's retry does not use up the way home's tries (re-review SHOULD 8)", () => {
+  it("both sides of a different way home are still tried", async () => {
+    const far = { lat: NORTH, lng: 34.9525 };
+    const near = { lat: NORTH, lng: 34.9476 };
+    const doubled = [START, far, near];
+    let vias = 0;
+    const route = vi.fn(async (w: Coordinates[]) => {
+      if (w.length === 3 && w[0] === START) return doubled; // the way out doubles back, steered or not
+      if (w.length === 2) return [near, far, START]; // home along the same street
+      vias += 1;
+      return vias === 1 ? [near, far, START] : [near, { lat: SOUTH, lng: 34.9476 }, { lat: SOUTH, lng: 34.946 }, START];
+    });
+    await buildLoopRoute({ origin: START, stops: [far, near], returnTo: START, route });
+    expect(vias).toBe(2);
+  });
+});

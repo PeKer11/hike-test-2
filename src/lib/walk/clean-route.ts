@@ -125,6 +125,7 @@ export async function buildLoopRoute(opts: {
     if (!walkedStrips) throw error;
     out = await wayOut(null); // only the walked street leads there; the walker is told it repeats
   }
+  const retries = out.attempts - 1;
   // A long way round just to get there is worse than the walked street. No route is shorter than the straight lines,
   // so the plain one is only asked for when the steered one is long even against those.
   if ((walkedStrips || out.attempts > 1) && pathM(out.geometry) > OUT_MAX_LENGTH * pathM([origin, ...stops])) {
@@ -135,6 +136,8 @@ export async function buildLoopRoute(opts: {
       // nothing plainer to compare with
     }
   }
+  // The way out's own retry (to not double back) is extra: it does not take a try away from the way home.
+  const budget = LOOP_MAX_CALLS + retries;
   const last = stops[stops.length - 1] ?? origin;
   const join = (closing: Coordinates[]) => {
     const geometry = [...out.geometry, ...closing.slice(1)];
@@ -156,7 +159,7 @@ export async function buildLoopRoute(opts: {
   const baseM = best.lengthM;
   if (best.cost > ACCEPTABLE_BAD_KM) {
     for (const via of viaPoints(last, returnTo)) {
-      if (attempts >= LOOP_MAX_CALLS || best.cost <= ACCEPTABLE_BAD_KM) break;
+      if (attempts >= budget || best.cost <= ACCEPTABLE_BAD_KM) break;
       try {
         const tried = join(await call([last, via, returnTo], avoid));
         if (tried.cost < best.cost && tried.lengthM <= VIA_MAX_LENGTH * baseM) best = tried;
