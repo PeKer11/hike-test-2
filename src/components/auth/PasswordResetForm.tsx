@@ -17,7 +17,7 @@ const inputClasses =
   "h-[46px] w-full rounded-[6px] border-[1.5px] border-[var(--tk-ctl)] bg-cream px-3 text-[16px] font-semibold text-tk-ink focus:outline-2 focus:outline-offset-1 focus:outline-[var(--tk-ctl)]";
 const labelClasses = "text-[14px] font-semibold text-tk-ink";
 
-// Server errors keep their English wording (friendlyError); the words this form owns follow the screen's language.
+// Every word here, server errors included (friendlyError), follows the screen's language.
 const COPY = {
   en: {
     email: "Email",
@@ -112,7 +112,7 @@ export function PasswordResetForm({
           },
         );
         if (resetError) {
-          setError(friendlyError(resetError));
+          setError(friendlyError(resetError, lang));
           return;
         }
         // Same message whether or not the account exists.
@@ -135,7 +135,7 @@ export function PasswordResetForm({
         password,
       });
       if (updateError) {
-        setError(friendlyError(updateError));
+        setError(friendlyError(updateError, lang));
         return;
       }
       window.location.assign("/app");
