@@ -5,21 +5,24 @@ import { useEffect, useRef } from "react";
 
 import type { EmailOtpType } from "@supabase/supabase-js";
 
+import { useAuthLang } from "@/lib/hooks/useAuthLang";
 import { createClient } from "@/lib/supabase/client";
 
 // Landing point for the link in Supabase's confirmation email. Three shapes
-// reach us depending on which flow the project's email template uses:
-//   #access_token=...&refresh_token=...  — implicit, Supabase's default
-//                                          (un-editable) "Confirm signup"
-//                                          template verifies on its side and
-//                                          hands the session back as a hash
-//   ?code=...                            — PKCE, what @supabase/ssr clients ask for
-//   ?token_hash=...&type=...             — the older verify-based template
+// reach us depending on which flow the email template uses:
+//   #access_token=...&refresh_token=...  — implicit (the password-reset request
+//                                          client), verified on Supabase's side
+//   ?code=...                            — PKCE, what @supabase/ssr clients ask for;
+//                                          Supabase has already confirmed the email
+//                                          by the time it redirects here
+//   ?token_hash=...&type=...             — an edited template ({{ .TokenHash }}),
+//                                          which works in any browser
 // A hash fragment is never sent to the server, so this has to run in the
-// browser. All three are handled here so the flow works whichever one the
-// project is actually configured for.
+// browser. Sign-up failures go to /login as short codes (link_expired,
+// link_missing, email_confirmed) that the form translates.
 export function AuthCallback() {
   const router = useRouter();
+  const lang = useAuthLang();
   // React runs effects twice in dev; a confirmation token is single-use.
   const hasRun = useRef(false);
 
@@ -49,14 +52,16 @@ export function AuthCallback() {
         hash.get("type") === "recovery" ||
         next === "/reset-password";
 
-      let message: string | null = null;
+      let failure: { code?: string; message: string } | null = null;
+      // Sign-up only: what /login should say instead of the raw failure.
+      let loginCode: string | null = null;
 
       if (accessToken && refreshToken) {
         const { error } = await supabase.auth.setSession({
           access_token: accessToken,
           refresh_token: refreshToken,
         });
-        message = error?.message ?? null;
+        failure = error ?? null;
       } else if (code) {
         // The browser client already exchanges ?code= on startup
         // (detectSessionInUrl) and the PKCE verifier is single-use, so a second
@@ -65,31 +70,57 @@ export function AuthCallback() {
         const {
           data: { session },
         } = await supabase.auth.getSession();
-        message = session
-          ? null
-          : (error?.message ??
-            "Open the link in the same browser you requested it from, or request a new one.");
+        if (!session) {
+          failure = {
+            message:
+              error?.message ??
+              "Open the link in the same browser you requested it from, or request a new one.",
+          };
+          // The verifier lives only in the browser that signed up, but Supabase
+          // confirmed the email before redirecting: logging in by password works.
+          loginCode = "email_confirmed";
+        }
       } else if (tokenHash && type) {
         const { error } = await supabase.auth.verifyOtp({
           type,
           token_hash: tokenHash,
         });
-        message = error?.message ?? null;
+        failure = error ?? null;
       } else {
-        // Supabase reports a rejected link as an error in the hash too.
-        message =
-          hash.get("error_description") ??
-          search.get("error_description") ??
-          "Confirmation link is missing its code.";
+        // Supabase reports a rejected link as an error in the hash or query too.
+        const errorCode = hash.get("error_code") ?? search.get("error_code");
+        const description = hash.get("error_description") ?? search.get("error_description");
+        failure = {
+          code: errorCode ?? undefined,
+          message: description ?? "Confirmation link is missing its code.",
+        };
+        if (!errorCode && !description) loginCode = "link_missing";
       }
 
-      if (message) {
-        if (/expired|invalid/i.test(message)) {
-          message =
-            "This reset link expired or was already used. Request a new one below.";
+      if (failure) {
+        if (isRecovery) {
+          let message = failure.message;
+          if (/expired|invalid/i.test(message)) {
+            message =
+              "This reset link expired or was already used. Request a new one below.";
+          }
+          router.replace(`/forgot-password?error=${encodeURIComponent(message)}`);
+          return;
         }
-        const target = isRecovery ? "/forgot-password" : "/login";
-        router.replace(`${target}?error=${encodeURIComponent(message)}`);
+        // A reused link fails even though this browser may already be signed in.
+        const current = await supabase.auth.getSession();
+        if (current?.data?.session) {
+          router.refresh();
+          router.replace(next);
+          return;
+        }
+        if (!loginCode) {
+          loginCode =
+            failure.code === "otp_expired" || /expired|invalid/i.test(failure.message)
+              ? "link_expired"
+              : failure.message;
+        }
+        router.replace(`/login?error=${encodeURIComponent(loginCode)}`);
         return;
       }
 
@@ -102,6 +133,6 @@ export function AuthCallback() {
   }, [router]);
 
   return (
-    <p className="text-sm text-charcoal/70">Checking your link…</p>
+    <p className="text-sm text-charcoal/70">{lang === "he" ? "בודקים את הקישור…" : "Checking your link…"}</p>
   );
 }

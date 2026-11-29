@@ -35,6 +35,8 @@ const assign = vi.fn();
 beforeEach(() => {
   for (const m of [reset, getUser, updateUser, exchange, initialize, getSession, verifyOtp, setSession, replace, assign]) m.mockReset();
   vi.stubGlobal("location", { origin: "http://x", assign, search: "", hash: "" });
+  // AuthCallback reads the saved language.
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 });
 afterEach(() => {
   cleanup();
@@ -139,5 +141,47 @@ describe("AuthCallback", () => {
     verifyOtp.mockResolvedValue({ error: null });
     openCallback("?token_hash=h&type=email&next=//evil.com");
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/app"));
+  });
+
+  it("confirms a sign-up token_hash link in any browser and lands on /app", async () => {
+    verifyOtp.mockResolvedValue({ error: null });
+    openCallback("?next=/app&token_hash=h&type=email");
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/app"));
+    expect(verifyOtp).toHaveBeenCalledWith({ type: "email", token_hash: "h" });
+  });
+
+  it("sends an expired sign-up link to /login as link_expired, never 'reset'", async () => {
+    verifyOtp.mockResolvedValue({ error: { code: "otp_expired", message: "Email link is invalid or has expired" } });
+    getSession.mockResolvedValue({ data: { session: null } });
+    openCallback("?next=/app&token_hash=h&type=email");
+    await waitFor(() => expect(replace).toHaveBeenCalled());
+    expect(replace.mock.calls[0][0]).toBe("/login?error=link_expired");
+  });
+
+  it("goes to /app when a reused sign-up link fails but this browser is signed in", async () => {
+    verifyOtp.mockResolvedValue({ error: { code: "otp_expired", message: "Email link is invalid or has expired" } });
+    getSession.mockResolvedValue({ data: { session: { user: {} } } });
+    openCallback("?next=/app&token_hash=h&type=email");
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/app"));
+  });
+
+  it("says the email is confirmed when a PKCE sign-up link opens in another browser", async () => {
+    initialize.mockResolvedValue({ error: null });
+    getSession.mockResolvedValue({ data: { session: null } });
+    openCallback("?code=abc&next=/app");
+    await waitFor(() => expect(replace).toHaveBeenCalled());
+    expect(replace.mock.calls[0][0]).toBe("/login?error=email_confirmed");
+  });
+
+  it("reads otp_expired from the hash", async () => {
+    openCallback("", "#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired");
+    await waitFor(() => expect(replace).toHaveBeenCalled());
+    expect(replace.mock.calls[0][0]).toBe("/login?error=link_expired");
+  });
+
+  it("calls a link with no code link_missing", async () => {
+    openCallback("?next=/app");
+    await waitFor(() => expect(replace).toHaveBeenCalled());
+    expect(replace.mock.calls[0][0]).toBe("/login?error=link_missing");
   });
 });
