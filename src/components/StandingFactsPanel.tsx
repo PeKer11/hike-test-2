@@ -17,6 +17,12 @@ import { resolvePlaces } from "@/lib/walks/friend-plan";
  * the injection, not after it.
  */
 
+/** Names per opening of the list: one lookup request. */
+const NAMES_PER_OPENING = 10;
+/** Names looked up while the page lives, by place id (null: asked, none found). Memory only: never written anywhere. */
+const googleNameCache = new Map<string, string | null>();
+const cachedNames = (): Record<string, string> => Object.fromEntries([...googleNameCache].filter((e): e is [string, string] => e[1] !== null));
+
 interface WalkedRow {
   id: string;
   label: string | null;
@@ -172,14 +178,17 @@ export function StandingFactsPanel({
 
   // A Google row is stored without a name (Google's terms): the name is looked up when the list is opened, kept only on
   // this screen. Opened, not mounted: each lookup counts against the Places quota.
-  const [googleNames, setGoogleNames] = useState<Record<string, string>>({});
+  const [googleNames, setGoogleNames] = useState<Record<string, string>>(cachedNames);
   useEffect(() => {
     if (!isOpen) return;
-    const ids = walked.flatMap((p) => (p.source === "google" && p.placeRef ? [p.placeRef] : []));
+    setGoogleNames(cachedNames());
+    const ids = walked.flatMap((p) => (p.source === "google" && p.placeRef && !googleNameCache.has(p.placeRef) ? [p.placeRef] : [])).slice(0, NAMES_PER_OPENING);
     if (ids.length === 0) return;
     let cancelled = false;
-    void resolvePlaces(ids).then((found) => {
-      if (!cancelled) setGoogleNames(Object.fromEntries([...found].map(([id, place]) => [id, place.name])));
+    void resolvePlaces(ids, fetch, "memory").then((found) => {
+      // Nothing at all came back: a failed request, asked again next time.
+      if (found.size > 0) ids.forEach((id) => googleNameCache.set(id, found.get(id)?.name ?? null));
+      if (!cancelled) setGoogleNames(cachedNames());
     });
     return () => {
       cancelled = true;
@@ -292,6 +301,7 @@ export function StandingFactsPanel({
               </ul>
             </>
           )}
+          {walked.some((p) => p.placeRef && googleNames[p.placeRef]) ? <p className="text-[12px] text-charcoal/60">{he ? "נתונים: Google Maps" : "Data: Google Maps"}</p> : null}
           <button type="button" onClick={forgetAll} className="min-h-9 cursor-pointer rounded-full px-2 text-[13px] font-semibold text-terra hover:bg-terra/10">
             {confirmAll ? (he ? "למחוק את כל מה שזכרתי?" : "Delete everything I remember?") : he ? "מחיקת הכול" : "Delete all"}
           </button>

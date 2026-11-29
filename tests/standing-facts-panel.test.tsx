@@ -298,3 +298,38 @@ describe("Google places are told apart (review S6)", () => {
     expect(resolve).toEqual([["ChIJ1", "ChIJ2"]]);
   });
 });
+
+describe("Google name lookups are sparing (re-review SHOULD 3)", () => {
+  const rows = Array.from({ length: 14 }, (_, i) => ({ id: `r${i}`, source: "google", placeRef: `ChIJcap${i}`, label: null, walkedOn: null, createdAt: "2026-11-28T10:00:00Z" }));
+  it("at most ten per opening, on their own quota, none asked twice; with Google's attribution", async () => {
+    const asked: Array<{ ids: string[]; purpose?: string }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/memory") return { ok: true, json: async () => ({ walked: rows }) };
+        if (url === "/api/places/resolve") {
+          const body = JSON.parse(String(init?.body)) as { ids: string[]; purpose?: string };
+          asked.push(body);
+          return { ok: true, json: async () => ({ places: body.ids.map((id) => ({ placeId: id, name: `Name ${id}`, coordinates: { lat: 32, lng: 34 } })) }) };
+        }
+        return { ok: true, json: async () => [] };
+      }),
+    );
+    renderPanel();
+    const toggle = await screen.findByRole("button", { name: /Things I remember about you/ });
+    fireEvent.click(toggle);
+    await screen.findByText("Name ChIJcap0");
+    expect(asked).toHaveLength(1);
+    expect(asked[0].ids).toHaveLength(10);
+    expect(asked[0].purpose).toBe("memory");
+    expect(screen.getByText("Data: Google Maps")).toBeTruthy();
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    await screen.findByText("Name ChIJcap13");
+    expect(asked[1].ids).toEqual(["ChIJcap10", "ChIJcap11", "ChIJcap12", "ChIJcap13"]);
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(screen.getByText("Name ChIJcap0")).toBeTruthy();
+    expect(asked).toHaveLength(2);
+  });
+});

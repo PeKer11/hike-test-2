@@ -13,7 +13,7 @@ export interface ResolvedPlace {
  * Look Google places up again by id (signed in, Places-gated, ten per request). Nothing is stored: the names are for
  * display and planning only, per Google's terms. Unknown ids and failures are simply absent from the map.
  */
-export async function resolvePlaces(placeIds: string[], doFetch: Doer = fetch): Promise<Map<string, ResolvedPlace>> {
+export async function resolvePlaces(placeIds: string[], doFetch: Doer = fetch, purpose?: "memory"): Promise<Map<string, ResolvedPlace>> {
   const found = new Map<string, ResolvedPlace>();
   const ids = [...new Set(placeIds)];
   try {
@@ -21,7 +21,7 @@ export async function resolvePlaces(placeIds: string[], doFetch: Doer = fetch): 
       const res = await doFetch("/api/places/resolve", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ids: ids.slice(i, i + 10) }),
+        body: JSON.stringify({ ids: ids.slice(i, i + 10), ...(purpose ? { purpose } : {}) }),
       });
       if (!res.ok) continue;
       const body = (await res.json()) as { places?: { placeId?: string; name?: string; coordinates?: { lat?: number; lng?: number }; category?: string }[] };
