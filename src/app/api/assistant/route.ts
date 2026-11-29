@@ -17,7 +17,7 @@ import { asState, parseOrigin } from "@/lib/assistant/stored-state";
 import { currentWalkNote, parseCurrentWalk, seedCurrentWalk, seedWalkingParams } from "@/lib/assistant/current-walk";
 import { getPreferredCategoryWeights, getProfileDefaults } from "@/lib/preferences/preference-store";
 import { runAssistantTurn, TurnCancelledError, type TurnMessage } from "@/lib/assistant/turn";
-import { runShapeTurn } from "@/lib/assistant/shape-turn";
+import { isShapeMessage, runShapeTurn } from "@/lib/assistant/shape-turn";
 import { noRetraceFromText, routeShapeFromText } from "@/lib/walk/chat/constraints";
 import { buildMemoryNote } from "@/lib/preferences/memory-note";
 import { runMeteredTurn } from "@/lib/llm/llm-client";
@@ -240,10 +240,25 @@ export async function POST(request: Request): Promise<NextResponse> {
   history = [...history, { role: "user", content: message, ...(images.length ? { images } : {}) }];
 
   // "Make it circular" alone, on stops already chosen, is re-routed by the server: no model call, nothing billed.
-  const shapeTurn = images.length === 0 ? await runShapeTurn({ state, message: typed, walking: body.walking === true }).catch((err) => {
-    console.error("[assistant] shape turn failed:", redactForLog(err));
-    return null;
-  }) : null;
+  // It changes the chat's state like any turn, so it holds the same one-turn-at-a-time lock until that is saved.
+  const lockKey = `assistant:${user.id}`;
+  let shapeLock: string | null = null;
+  const unlockShape = async () => {
+    const token = shapeLock;
+    shapeLock = null;
+    if (token) await defaultTurnLock().release(lockKey, token).catch(() => undefined);
+  };
+  let shapeTurn = null;
+  if (images.length === 0 && isShapeMessage(typed)) {
+    shapeLock = await defaultTurnLock().acquire(lockKey, 60_000);
+    if (!shapeLock) return NextResponse.json({ code: "busy", error: "Still working on your last message." }, { status: 409 });
+    shapeTurn = await runShapeTurn({ state, message: typed, walking: body.walking === true }).catch((err) => {
+      console.error("[assistant] shape turn failed:", redactForLog(err));
+      return null;
+    });
+    // Not answered here after all: the model's turn takes the lock itself.
+    if (!shapeTurn) await unlockShape();
+  }
   // A loop said together with something else: the words set it before the model runs, and the model is told not to undo it.
   const shape = routeShapeFromText(typed);
   let shapeNote = "";
@@ -376,5 +391,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
     console.error("[assistant] turn failed:", redactForLog(error));
     return NextResponse.json({ code: "llm_unavailable", error: "The assistant could not answer. Try again." }, { status: 502 });
+  } finally {
+    await unlockShape();
   }
 }

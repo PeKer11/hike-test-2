@@ -17,6 +17,12 @@ export const acceptRepeatLabel = (km: number, hebrew: boolean) => (hebrew ? `×œ×
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
+/** Whether the words alone are for the server to answer: only then is a shape turn worth its lock. */
+export const isShapeMessage = (message: string): boolean => {
+  const text = message.trim();
+  return ACCEPT_HE.test(text) || ACCEPT_EN.test(text) || routeShapeFromText(text).only;
+};
+
 /**
  * "Make it circular" (and the "accept the repeat" tap that may follow) on a walk whose stops are already chosen: the
  * server re-routes the chosen stops as a loop and answers from the real verdict. No model call, nothing billed.

@@ -18,7 +18,7 @@ const rowsFor: Record<string, unknown> = {};
 function chain(table: string) {
   const c: Record<string, unknown> = {};
   for (const m of ["select", "eq", "is", "order", "limit", "range", "update", "delete", "in", "gte", "insert", "upsert"]) c[m] = () => c;
-  const result = () => (table === "assistant_chats" ? { data: { id: "chat1" }, error: null } : { data: rowsFor[table] ?? [], error: null });
+  const result = () => (table === "assistant_chats" ? { data: { id: "chat1", summary: null, summarized_count: 0, state: { origin: { lat: 32.5, lng: 34.9 }, limitsSettled: true, params: {}, chosen: ["c1"], candidates: [{ id: "c1", name: "גן", coordinates: { lat: 32.5, lng: 34.95 }, category: "park", placeId: "g1" }] } }, error: null } : { data: rowsFor[table] ?? [], error: null });
   c.single = async () => result();
   c.maybeSingle = async () => result();
   c.then = (resolve: (v: unknown) => void) => resolve(result());
@@ -27,6 +27,7 @@ function chain(table: string) {
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getUser: async () => ({ data: { user: { id: "u1" } } }) }, from: (t: string) => chain(t) }) }));
 
 import { POST } from "@/app/api/assistant/route";
+import { defaultTurnLock } from "@/lib/llm/turn-lock";
 
 const post = (message: string, extra: Record<string, unknown> = {}) =>
   POST(new Request("http://localhost/api/assistant", { method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": "203.0.113.7" }, body: JSON.stringify({ message, ...extra }) }));
@@ -80,5 +81,18 @@ describe("POST /api/assistant mid-walk (review M3)", () => {
     await post("תוסיף בית קפה", { origin: start, current: { ...current, source: "plan" } });
     const input = runAssistantTurn.mock.calls[0][0] as { state: { loopHome?: unknown } };
     expect(input.state.loopHome).toBeUndefined();
+  });
+});
+
+describe("POST /api/assistant: a shape turn takes the turn lock (review nit)", () => {
+  it("while another turn of this walker runs, 'make it circular' waits like any message", async () => {
+    const token = await defaultTurnLock().acquire("assistant:u1", 10_000);
+    try {
+      const res = await post("עכשיו אני רוצה שיהיה מעגלי", { chatId: "chat-busy" });
+      expect(res.status).toBe(409);
+      expect((await res.json()).code).toBe("busy");
+    } finally {
+      await defaultTurnLock().release("assistant:u1", token as string);
+    }
   });
 });
