@@ -102,7 +102,7 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange }: { chat
             atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
             if (atBottomRef.current) setShowNewest(false);
           }}
-          className="max-h-[min(15rem,32dvh)] space-y-1.5 overflow-y-auto overscroll-contain touch-pan-y"
+          data-sheet-scroll className="max-h-[min(15rem,32dvh)] space-y-1.5 overflow-y-auto overscroll-contain touch-pan-y"
           aria-live="polite"
         >
           {chat.messages.slice(-SHOWN_MESSAGES).map((m) => {

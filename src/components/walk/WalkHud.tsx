@@ -75,6 +75,17 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
   }, [openTick]);
   const outerRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
+  // While the finger holds the sheet the map is not resized every frame: once at the start, once on release.
+  const dragging = useRef(false);
+  const publishRef = useRef<(() => void) | null>(null);
+  const onDragChange = (on: boolean, collapsedH: number) => {
+    dragging.current = on;
+    const host = outerRef.current?.parentElement;
+    const floats = typeof window.matchMedia === "function" && window.matchMedia("(min-width: 768px)").matches;
+    if (on) {
+      if (host && !floats) host.style.setProperty("--hud-h", `${collapsedH}px`);
+    } else publishRef.current?.();
+  };
   const [confirmEnd, setConfirmEnd] = useState(false);
   const t = walkCopy.hud.sheet[lang];
   const gpsCopy = walkCopy.hud.gps[lang];
@@ -101,6 +112,7 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
     const tablet = typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 768px)") : null;
     const desktop = typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 1024px)") : null;
     const publish = () => {
+      if (dragging.current) return;
       const floats = tablet?.matches ?? false;
       const beside = desktop?.matches ?? false;
       host.style.setProperty("--hud-h", floats ? "0px" : `${stack.offsetHeight}px`);
@@ -109,6 +121,7 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
       if (beside) host.style.setProperty("--hud-w", `${stack.offsetWidth + 32}px`);
       else host.style.removeProperty("--hud-w");
     };
+    publishRef.current = publish;
     publish();
     tablet?.addEventListener("change", publish);
     desktop?.addEventListener("change", publish);
@@ -148,6 +161,7 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
         sheetRef={stackRef}
         state={sheetState}
         onState={setSheetState}
+        onDragChange={onDragChange}
         label={t.handle}
         deck={nextStop ? <WalkTurnDeck label={t.nextStop} name={nextStop.name} minutes={nextStop.minutes} minUnit={t.minUnit} /> : undefined}
       >

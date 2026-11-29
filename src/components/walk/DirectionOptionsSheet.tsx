@@ -64,7 +64,7 @@ export function DirectionOptionsSheet({
       <p className="text-sm font-semibold leading-snug">{t("options.title")}</p>
       <p className="mt-0.5 text-[13px] text-charcoal/70">{t("options.hint")}</p>
 
-      <div className="-mx-1 mt-2 flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 pb-1">
+      <div data-sheet-scroll className="-mx-1 mt-2 flex snap-x snap-mandatory gap-2 overflow-x-auto px-1 pb-1">
         {options.map((option, index) => {
           const selected = index === highlight;
           return (

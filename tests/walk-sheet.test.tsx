@@ -378,3 +378,154 @@ describe("a direction offer", () => {
     expect(sheetState()).toBe("peek");
   });
 });
+
+// Round 2026-11-29: the sheet follows the finger and keeps the height the walker leaves it at.
+describe("the walk sheet: free drag", () => {
+  let now = 0;
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+    now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    // The map section is 1000px tall; the collapsed sheet measures 200px.
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(1000);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.style.height ? parseFloat(this.style.height) : 200;
+    });
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    });
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const sheet = () => screen.getByTestId("walk-hud");
+  const header = () => screen.getByTestId("walk-sheet-header");
+  const slowDrag = (ys: number[]) => {
+    fireEvent.pointerDown(header(), { clientY: ys[0] });
+    for (const y of ys.slice(1)) {
+      now += 500;
+      fireEvent.pointerMove(header(), { clientY: y });
+    }
+    now += 50;
+    fireEvent.pointerUp(header(), { clientY: ys[ys.length - 1] });
+  };
+  const hud = () => <WalkHud alert={null} stats={stats} half={<p>half content</p>} onDetails={vi.fn()} onEndWalk={vi.fn()} />;
+
+  it("follows the finger during the drag and expands the content", () => {
+    render(hud());
+    fireEvent.pointerDown(header(), { clientY: 800 });
+    now += 50;
+    fireEvent.pointerMove(header(), { clientY: 700 });
+    expect(sheet().style.height).toBe("300px");
+    expect(sheetState()).toBe("half");
+    now += 50;
+    fireEvent.pointerMove(header(), { clientY: 500 });
+    expect(sheet().style.height).toBe("500px");
+  });
+
+  it("keeps exactly the height it is released at, and remembers it as a share of the section", () => {
+    render(hud());
+    slowDrag([800, 700, 600, 550]);
+    act(() => void vi.advanceTimersByTime(250));
+    expect(sheet().style.height).toBe("450px");
+    expect(sheetState()).toBe("half");
+    expect(Number(localStorage.getItem("traike.walkSheetFrac"))).toBeCloseTo(0.45, 2);
+  });
+
+  it("never goes past the top (88% of the section)", () => {
+    render(hud());
+    slowDrag([900, 500, 100, 0]);
+    act(() => void vi.advanceTimersByTime(250));
+    expect(sheet().style.height).toBe("880px");
+  });
+
+  it("snaps back to collapsed when released near the collapsed height", () => {
+    render(hud());
+    slowDrag([800, 790, 780]);
+    act(() => void vi.advanceTimersByTime(250));
+    expect(sheetState()).toBe("peek");
+    expect(sheet().style.height).toBe("");
+  });
+
+  it("a fast flick down collapses even from high up", () => {
+    render(hud());
+    slowDrag([800, 400, 300]);
+    act(() => void vi.advanceTimersByTime(250));
+    expect(sheetState()).toBe("half");
+    fireEvent.pointerDown(header(), { clientY: 300 });
+    now += 16;
+    fireEvent.pointerMove(header(), { clientY: 340 });
+    now += 16;
+    fireEvent.pointerMove(header(), { clientY: 400 });
+    fireEvent.pointerUp(header(), { clientY: 400 });
+    act(() => void vi.advanceTimersByTime(250));
+    expect(sheetState()).toBe("peek");
+  });
+
+  it("does not resize the map on every move: --hud-h is set once at the start and once after the release", () => {
+    render(hud());
+    const host = sheet().parentElement!.parentElement as HTMLElement;
+    const set = vi.spyOn(host.style, "setProperty");
+    fireEvent.pointerDown(header(), { clientY: 800 });
+    for (const y of [780, 740, 700, 660, 620]) {
+      now += 16;
+      fireEvent.pointerMove(header(), { clientY: y });
+    }
+    const during = set.mock.calls.filter(([name]) => name === "--hud-h");
+    expect(during).toEqual([["--hud-h", "200px"]]);
+    now += 200;
+    fireEvent.pointerUp(header(), { clientY: 620 });
+    act(() => void vi.advanceTimersByTime(250));
+    expect(set.mock.calls.filter(([name]) => name === "--hud-h").length).toBe(2);
+  });
+
+  it("a later tap opens at the remembered height", () => {
+    localStorage.setItem("traike.walkSheetFrac", "0.5");
+    render(hud());
+    fireEvent.click(handle());
+    expect(sheet().style.height).toBe("500px");
+  });
+
+  it("a tap on the deck does not toggle; only the handle does", () => {
+    render(<WalkHud alert={null} stats={stats} nextStop={{ name: "Bauhaus Center", minutes: 6 }} half={<p>half content</p>} onDetails={vi.fn()} onEndWalk={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("walk-turn-deck"));
+    expect(sheetState()).toBe("peek");
+    fireEvent.click(handle());
+    expect(sheetState()).toBe("half");
+  });
+
+  it("pulls the sheet down from its content only when the content is at the top", () => {
+    localStorage.setItem("traike.walkSheetFrac", "0.6");
+    render(hud());
+    fireEvent.click(handle());
+    const body = screen.getByTestId("walk-sheet-body");
+    const touch = (type: string, y: number) => {
+      const e = new Event(type, { bubbles: true, cancelable: true }) as TouchEvent;
+      Object.defineProperty(e, "touches", { value: type === "touchend" ? [] : [{ clientY: y }] });
+      Object.defineProperty(e, "changedTouches", { value: [{ clientY: y }] });
+      body.dispatchEvent(e);
+      return e;
+    };
+    body.scrollTop = 50;
+    touch("touchstart", 300);
+    now += 50;
+    const ignored = touch("touchmove", 400);
+    expect(ignored.defaultPrevented).toBe(false);
+    touch("touchend", 400);
+    expect(sheet().style.height).toBe("600px");
+
+    body.scrollTop = 0;
+    touch("touchstart", 300);
+    now += 50;
+    const claimed = touch("touchmove", 310);
+    expect(claimed.defaultPrevented).toBe(true);
+    now += 50;
+    touch("touchmove", 400);
+    expect(sheet().style.height).toBe("500px");
+  });
+});
