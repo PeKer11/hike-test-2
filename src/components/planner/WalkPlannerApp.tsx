@@ -183,6 +183,8 @@ import {
   buildOptionRebuildRequest,
   buildDropStopsRebuildRequest,
   buildPaceRebuildRequest,
+  buildShortenRebuildRequest,
+  pickShortenStop,
   MIN_REBUILD_MINUTES,
   buildAddPlaceRebuildRequest,
   buildRecallRebuildRequest,
@@ -2044,13 +2046,15 @@ export function WalkPlannerApp({
     const visited = visitTrackerRef.current?.visitedIds ?? new Set<string>();
     return (walkPlanRef.current?.orderedAttractions ?? []).filter((a) => !visited.has(a.id)).map((a) => a.id);
   };
-  const announcePaceRebuild = (reason: ReplanReason, plan: WalkPlan | null, beforeIds: string[]) => {
+  const announcePaceRebuild = (reason: ReplanReason, plan: WalkPlan | null, beforeIds: string[], removed?: { id: string; name: string; swapped: boolean }) => {
     if (!plan) return; // a failed or superseded rebuild has already said so
     const n = walkCopy.notice[uiLang === "he" ? "he" : "en"];
     const delta = plan.orderedAttractions.length - beforeIds.length;
     const minutes = Math.round(plan.totalMinutes);
     if (replanPaceDirection(reason) === "slow") {
-      if (delta < 0) showWalkNotice(n.shortened(-delta, minutes), "ok");
+      if (removed && !plan.orderedAttractions.some((a) => a.id === removed.id))
+        showWalkNotice(removed.swapped ? n.shortenedSwapped(removed.name, minutes) : n.shortenedWithout(removed.name, minutes), "ok");
+      else if (!removed && delta < 0) showWalkNotice(n.shortened(-delta, minutes), "ok");
       else showWalkNotice(n.noShorterRoute, "warn");
     } else if (delta > 0) {
       showWalkNotice(n.lengthened(delta, minutes), "ok");
@@ -2068,8 +2072,33 @@ export function WalkPlannerApp({
     const heading = lastFix
       ? headingMonitorRef.current?.recentHeading(lastFix.timestamp) ?? undefined
       : undefined;
-    const { input, options } = buildPaceRebuildRequest(reason, state, heading);
     const beforeIds = stopsAheadIds();
+    // The walker asked for less (not an automatic re-time): always take a stop away, or swap the last one for a nearer place.
+    if (!automatic && replanPaceDirection(reason) === "slow" && state.currentAttractions && state.currentPosition) {
+      const pace = state.sizingPaceMinPerKm ?? state.originalInput.walkingPaceMinPerKm;
+      const pick = pickShortenStop(
+        state.currentAttractions,
+        state.currentPosition,
+        state.originalInput.endAnchor ?? state.originalInput.origin,
+        state.pinnedIds,
+        pace,
+      );
+      if (pick) {
+        const shorten = buildShortenRebuildRequest(state, pick);
+        const options = pick.kind === "replace" && heading !== undefined ? { ...shorten.options, heading } : shorten.options;
+        void handleBuildWalk(shorten.input, options).then((plan) => {
+          // A failed swap keeps the old route (and the stop) as it was.
+          const gone = plan !== null && !plan.orderedAttractions.some((a) => a.id === pick.stop.id);
+          if (gone) {
+            droppedStopIdsRef.current.add(pick.stop.id);
+            pinnedAttractionIdsRef.current = pinnedAttractionIdsRef.current.filter((id) => id !== pick.stop.id);
+          }
+          announcePaceRebuild(reason, plan, beforeIds, { id: pick.stop.id, name: pick.stop.name, swapped: pick.kind === "replace" });
+        });
+        return;
+      }
+    }
+    const { input, options } = buildPaceRebuildRequest(reason, state, heading);
     void handleBuildWalk(input, automatic ? { ...options, automatic } : options).then((plan) => announcePaceRebuild(reason, plan, beforeIds));
   };
 

@@ -490,12 +490,14 @@ describe("P15: a pace rebuild says what it did", () => {
     await advance(50_000);
   }
 
-  it("'Show shorter route' that drops stops says how many, and how long is left", async () => {
+  it("'Show shorter route' always takes a stop away: three museums, the last museum goes", async () => {
     await slowWalkUntilCard();
-    planAnswer = () => planOf([MUSEUM], { totalMinutes: 38 });
+    planAnswer = () => planOf([MUSEUM, CATHEDRAL], { totalMinutes: 38 });
     fireEvent.click(screen.getByRole("button", { name: "Show shorter route" }));
     await flush();
-    expect(screen.getByTestId("walk-notice").textContent).toBe("Shortened: 2 stops fewer · about 38 min left");
+    const sent = walkPlanCalls[walkPlanCalls.length - 1];
+    expect(((sent.explicitAttractions ?? []) as Attraction[]).map((a) => a.id)).not.toContain("a3");
+    expect(screen.getByTestId("walk-notice").textContent).toBe("Shortened: without Covered Market · about 38 min left");
   });
 
   it("'Show shorter route' that comes back with the same stops says it could not shorten", async () => {
@@ -515,7 +517,7 @@ describe("P15: a pace rebuild says what it did", () => {
     planAnswer = () => planOf([MUSEUM, CATHEDRAL], { totalMinutes: 50 });
     fireEvent.click(screen.getByRole("button", { name: "להציג מסלול קצר יותר" }));
     await flush();
-    expect(screen.getByTestId("walk-notice").textContent).toBe("קוצר: עצירה אחת פחות · נשארו כ-50 דק׳");
+    expect(screen.getByTestId("walk-notice").textContent).toBe("קוצר: בלי Covered Market · נשארו כ-50 דק׳");
   });
 });
 

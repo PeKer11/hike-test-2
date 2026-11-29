@@ -701,3 +701,91 @@ export function setSimulatedPaceDrift(
   tracker.setPace(tracker.plannedPace * factor);
   return drift;
 }
+
+/**
+ * What an explicit "shorten" (the walker said yes to "walk less") should do with the stops still ahead. Re-timing alone
+ * dropped nothing whenever the stops still fitted the clock, so a walker who asked for less got "can't shorten". A
+ * shorten always takes something away:
+ * - 2+ stops ahead: drop one. A second stop of a kind already ahead goes first (two gardens: the later garden);
+ *   otherwise the stop whose removal saves the most walking. Unpinned stops before pinned ones.
+ * - 1 stop ahead: it cannot simply be dropped (an empty list makes the planner discover a fresh walk), so it is
+ *   swapped for a nearer place: discovery with a budget well under what reaching this stop costs.
+ * - nothing ahead: null.
+ */
+export type ShortenPick =
+  | { kind: "drop"; stop: Attraction }
+  | { kind: "replace"; stop: Attraction; targetMinutes: number }
+  | null;
+
+/** A replacement walk gets at most this share of what finishing via the current last stop costs. */
+export const SHORTEN_REPLACE_SHARE = 0.6;
+const SHORTEN_REPLACE_MIN_MINUTES = 8;
+
+export function pickShortenStop(
+  stops: Attraction[],
+  origin: Coordinates,
+  end: Coordinates | undefined,
+  pinnedIds: string[],
+  paceMinPerKm: number,
+): ShortenPick {
+  if (stops.length === 0) return null;
+  const legM = (a: Coordinates, b: Coordinates | undefined) => (b ? haversineDistance(a, b) : 0);
+  if (stops.length === 1) {
+    const stop = stops[0];
+    const costMin =
+      ((legM(origin, stop.coordinates) + legM(stop.coordinates, end)) / 1000) * paceMinPerKm + stop.avgVisitMinutes;
+    return { kind: "replace", stop, targetMinutes: Math.max(SHORTEN_REPLACE_MIN_MINUTES, Math.round(costMin * SHORTEN_REPLACE_SHARE)) };
+  }
+  const pinned = new Set(pinnedIds);
+  const unpinned = stops.filter((s) => !pinned.has(s.id));
+  const candidates = new Set((unpinned.length > 0 ? unpinned : stops).map((s) => s.id));
+
+  // A second stop of a kind already on the walk: the later one goes.
+  const seen = new Set<string>();
+  let repeat: Attraction | null = null;
+  for (const s of stops) {
+    if (seen.has(s.category) && candidates.has(s.id)) repeat = s;
+    seen.add(s.category);
+  }
+  if (repeat) return { kind: "drop", stop: repeat };
+
+  // Otherwise the detour that costs the most.
+  let best: Attraction | null = null;
+  let bestSaved = -Infinity;
+  stops.forEach((s, i) => {
+    if (!candidates.has(s.id)) return;
+    const prev = i === 0 ? origin : stops[i - 1].coordinates;
+    const next = i === stops.length - 1 ? end : stops[i + 1].coordinates;
+    const saved =
+      legM(prev, s.coordinates) + legM(s.coordinates, next) - legM(prev, next) + (s.avgVisitMinutes / paceMinPerKm) * 1000;
+    if (saved > bestSaved) {
+      bestSaved = saved;
+      best = s;
+    }
+  });
+  return best ? { kind: "drop", stop: best } : null;
+}
+
+/**
+ * The rebuild for an explicit shorten: the pace rebuild (sized at the walker's real pace) minus the stop
+ * `pickShortenStop` chose, or with that last stop swapped for discovery inside a smaller budget.
+ */
+export function buildShortenRebuildRequest<TInput extends RebuildInput>(
+  state: PaceRebuildState<TInput>,
+  pick: Exclude<ShortenPick, null>,
+): { input: TInput; options: BuildWalkOptions } {
+  const sizing = usableSizingPace(state.sizingPaceMinPerKm);
+  const built =
+    pick.kind === "drop"
+      ? buildDropStopsRebuildRequest(state, [pick.stop.id])
+      : buildMidWalkRebuildRequest(
+          {
+            ...state,
+            currentAttractions: [],
+            pinnedIds: state.pinnedIds.filter((id) => id !== pick.stop.id),
+            capMin: pick.targetMinutes,
+          },
+          { fillRemainingTime: false },
+        );
+  return sizing === null ? built : { ...built, input: { ...built.input, walkingPaceMinPerKm: sizing } };
+}
