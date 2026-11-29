@@ -96,7 +96,7 @@ export const ASSISTANT_TOOL_ARGS = {
     .strict(),
   ask_limits: z.object({}).strict(),
   offer_choices: z.object({ options: z.array(z.string().max(80)).min(1).max(10) }).strict(),
-  remember: z.object({ fact: z.string().max(300) }).strict(),
+  remember: z.object({ fact: z.string().max(300), replaces: z.string().max(300).optional() }).strict(),
   remember_walked_place: z.object({ candidate_id: id, walked_on: z.string().max(10).optional() }).strict(),
   estimate_walk: z.object({ stop_ids: z.array(id).max(20), ordered: z.boolean().optional() }).strict(),
   check_weather: z.object({ start_in_hours: hoursAhead.optional(), duration_minutes: walkMin.optional() }).strict(),
@@ -117,7 +117,7 @@ export const ASSISTANT_TOOL_ARGS = {
 } as const;
 
 export const WALK_TOOL_ARGS = {
-  remember: z.object({ fact: z.string().max(300) }).strict(),
+  remember: z.object({ fact: z.string().max(300), replaces: z.string().max(300).optional() }).strict(),
   find_places: z
     .object({
       query: z.string().max(200).optional(),

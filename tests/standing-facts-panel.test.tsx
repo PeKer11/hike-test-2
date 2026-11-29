@@ -273,3 +273,28 @@ describe("places already walked (R6-4)", () => {
     expect(screen.queryByText("גן מאיר")).toBeNull();
   });
 });
+
+describe("Google places are told apart (review S6)", () => {
+  it("shows each Google row's name, looked up when the list is opened and only then", async () => {
+    const resolve: string[][] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/memory") return { ok: true, json: async () => ({ walked: [{ id: "w1", source: "google", placeRef: "ChIJ1", label: null, walkedOn: null, createdAt: "2026-11-28T10:00:00Z" }, { id: "w2", source: "google", placeRef: "ChIJ2", label: null, walkedOn: null, createdAt: "2026-11-28T10:00:00Z" }] }) };
+        if (url === "/api/places/resolve") {
+          resolve.push(JSON.parse(String(init?.body)).ids);
+          return { ok: true, json: async () => ({ places: [{ placeId: "ChIJ1", name: "Gan Meir", coordinates: { lat: 32, lng: 34 } }, { placeId: "ChIJ2", name: "Port Cafe", coordinates: { lat: 32, lng: 34 } }] }) };
+        }
+        return { ok: true, json: async () => [] };
+      }),
+    );
+    renderPanel();
+    const toggle = await screen.findByRole("button", { name: /Things I remember about you/ });
+    expect(resolve).toEqual([]);
+    fireEvent.click(toggle);
+    await screen.findByText("Gan Meir");
+    expect(screen.getByText("Port Cafe")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete: Gan Meir" })).toBeTruthy();
+    expect(resolve).toEqual([["ChIJ1", "ChIJ2"]]);
+  });
+});

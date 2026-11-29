@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { CloseIcon } from "@/components/ui/icons";
 import type { StoredFact } from "@/lib/preferences/fact-extractor";
+import { resolvePlaces } from "@/lib/walks/friend-plan";
 
 /**
  * "Things I remember about you" — the standing facts the app has picked up from
@@ -20,6 +21,8 @@ interface WalkedRow {
   id: string;
   label: string | null;
   source: string;
+  /** Google rows only: the place id, to look the name up for display. */
+  placeRef?: string;
   walkedOn: string | null;
   createdAt: string;
 }
@@ -167,7 +170,24 @@ export function StandingFactsPanel({
     })();
   };
 
-  const placeName = (p: WalkedRow) => p.label ?? (he ? "מקום ממפות Google" : "A Google Maps place");
+  // A Google row is stored without a name (Google's terms): the name is looked up when the list is opened, kept only on
+  // this screen. Opened, not mounted: each lookup counts against the Places quota.
+  const [googleNames, setGoogleNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!isOpen) return;
+    const ids = walked.flatMap((p) => (p.source === "google" && p.placeRef ? [p.placeRef] : []));
+    if (ids.length === 0) return;
+    let cancelled = false;
+    void resolvePlaces(ids).then((found) => {
+      if (!cancelled) setGoogleNames(Object.fromEntries([...found].map(([id, place]) => [id, place.name])));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Once per opening: a row deleted while open needs no new lookup.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, walked.length > 0]);
+  const placeName = (p: WalkedRow) => p.label ?? (p.placeRef ? googleNames[p.placeRef] : undefined) ?? (he ? "מקום ממפות Google" : "A Google Maps place");
   const forgetPlace = (place: WalkedRow) => {
     setWalked((current) => current.filter((p) => p.id !== place.id));
     setForgetError(null);

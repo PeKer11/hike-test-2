@@ -140,3 +140,20 @@ describe("walk end: what is stored (review M4, S2, S3)", () => {
     expect(screen.queryByTestId("remember-places")).toBeNull();
   });
 });
+
+describe("a fact that replaces another (review S4)", () => {
+  const offered = { kind: "fact", text: "אוכל בשר", replaces: "צמחוני" };
+  it("the planner card says what it replaces, and the tap sends it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      return new Response(JSON.stringify(url === "/api/memory" ? { ok: true } : { chatId: "c1", reply: "הבנתי", state: { candidates: [], params: {} }, proposedMemory: [offered] }));
+    }));
+    render(<AssistantChat {...props} />);
+    await say("אני אוכל בשר עכשיו");
+    const card = await screen.findByRole("group", { name: "לזכור לפעם הבאה?" });
+    expect(card.textContent).toContain("במקום: «צמחוני»");
+    fireEvent.click(screen.getByRole("button", { name: "כן, לזכור" }));
+    await screen.findByText("✓ נשמר");
+    expect(calls.find((c) => c.url === "/api/memory")?.body).toEqual({ kind: "fact", text: "אוכל בשר", replaces: "צמחוני" });
+  });
+});

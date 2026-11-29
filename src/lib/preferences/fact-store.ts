@@ -319,22 +319,29 @@ export async function learnFactsFromText(
 
 /**
  * A fact the walker confirmed with a tap on "remember this?" (R6-4): stored as they saw it, no model in between.
- * A repeat counts as one more occurrence. Returns the row id, or null when it could not be written.
+ * A repeat counts as one more occurrence. `replaces` is the remembered fact the offer said it contradicts (shown on the
+ * card): it is retired by the same check a learned fact goes through. Returns the row id, or null when it could not be written.
  */
 export async function saveConfirmedFact(
   supabase: ServerClient,
   userId: string,
   text: string,
   now: Date = new Date(),
+  replaces: string | null = null,
 ): Promise<string | null> {
   try {
     const existing = await getStandingFacts(supabase, userId);
     const key = normalizeFactKey(text);
     const known = existing.find((fact) => fact.key === key);
-    const id = await upsertFact(supabase, userId, { text, importance: 2, replaces: null }, known, now);
-    if (id && !known) {
-      await evictToCap(supabase, userId, [...existing, { id, text, key, importance: 2, occurrenceCount: 1, lastSeenAt: now.getTime() }], now);
+    const fact: ExtractedFact = { text, importance: 2, replaces };
+    const id = await upsertFact(supabase, userId, fact, known, now);
+    if (!id) return null;
+    let current = known ? existing : [...existing, { id, text, key, importance: 2 as const, occurrenceCount: 1, lastSeenAt: now.getTime() }];
+    const contradicted = findContradicted(fact, existing);
+    if (contradicted && contradicted.id !== id && (await supersedeFact(supabase, userId, contradicted.id, id, now))) {
+      current = current.filter((entry) => entry.id !== contradicted.id);
     }
+    if (!known) await evictToCap(supabase, userId, current, now);
     return id;
   } catch {
     return null;

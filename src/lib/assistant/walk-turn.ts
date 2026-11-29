@@ -39,8 +39,8 @@ const TOOLS: ToolDef[] = [
     type: "function",
     function: {
       name: "remember",
-      description: "Save ONE lasting fact about the walker for all future chats (diet, mobility, who they walk with, strong like/dislike). Short phrase in their language. Never a one-off request or a place.",
-      parameters: { type: "object", properties: { fact: { type: "string" } }, required: ["fact"], additionalProperties: false },
+      description: "Save ONE lasting fact about the walker for all future chats (diet, mobility, who they walk with, strong like/dislike). Short phrase in their language. Never a one-off request or a place. When it contradicts something you already remember, set replaces to that remembered fact's exact text.",
+      parameters: { type: "object", properties: { fact: { type: "string" }, replaces: { type: "string" } }, required: ["fact"], additionalProperties: false },
     },
   },
   {
@@ -367,7 +367,8 @@ export async function runWalkTurn(
           const fact = typeof args.fact === "string" ? args.fact.trim().slice(0, 120) : "";
           if (fact.length < 3) output = { error: "fact too short" };
           else {
-            offered.push({ kind: "fact", text: cleanUntrustedText(fact, 120) });
+            const replaces = typeof args.replaces === "string" ? cleanUntrustedText(args.replaces, 120) : "";
+            offered.push({ kind: "fact", text: cleanUntrustedText(fact, 120), ...(replaces ? { replaces } : {}) });
             output = { ok: true, offered: fact, note: "the walker confirms it with a tap; do not say it is saved" };
           }
         } else if (name === "propose_plan") {

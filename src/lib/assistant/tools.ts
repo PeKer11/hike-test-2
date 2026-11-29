@@ -276,10 +276,10 @@ export const ASSISTANT_TOOLS: ToolDef[] = [
     function: {
       name: "remember",
       description:
-        "Offer to save ONE lasting fact about the walker for future chats: a diet, a mobility limit, who they walk with, a strong like or dislike, a habit. Short phrase in the walker's language using their own words, e.g. 'does not eat meat', 'walks with a stroller'. The app asks the walker to confirm with a tap: never say it is saved. Only things that stay true beyond this walk; never a one-off request, a place, or a limit for this walk.",
+        "Offer to save ONE lasting fact about the walker for future chats: a diet, a mobility limit, who they walk with, a strong like or dislike, a habit. Short phrase in the walker's language using their own words, e.g. 'does not eat meat', 'walks with a stroller'. The app asks the walker to confirm with a tap: never say it is saved. Only things that stay true beyond this walk; never a one-off request, a place, or a limit for this walk. When it contradicts something you already remember, set replaces to that remembered fact's exact text.",
       parameters: {
         type: "object",
-        properties: { fact: { type: "string" } },
+        properties: { fact: { type: "string" }, replaces: { type: "string" } },
         required: ["fact"],
         additionalProperties: false,
       },
@@ -984,7 +984,8 @@ export async function runTool(
     if (name === "remember") {
       const fact = typeof args.fact === "string" ? cleanUntrustedText(args.fact, 120) : "";
       if (fact.length < 3) return { output: JSON.stringify({ error: "fact too short" }), state };
-      return { output: JSON.stringify({ ok: true, offered: fact, note: "the walker confirms it with a tap; do not say it is saved" }), state, proposedMemory: { kind: "fact", text: fact } };
+      const replaces = typeof args.replaces === "string" ? cleanUntrustedText(args.replaces, 120) : "";
+      return { output: JSON.stringify({ ok: true, offered: fact, note: "the walker confirms it with a tap; do not say it is saved" }), state, proposedMemory: { kind: "fact", text: fact, ...(replaces ? { replaces } : {}) } };
     }
 
     if (name === "remember_walked_place") {

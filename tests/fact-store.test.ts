@@ -15,6 +15,7 @@ import {
   getStandingFacts,
   learnFactsFromText,
   restoreSupersededFact,
+  saveConfirmedFact,
 } from "@/lib/preferences/fact-store";
 
 type Row = Record<string, unknown>;
@@ -713,5 +714,22 @@ describe("restoreSupersededFact", () => {
       rows.find((row) => row.id === "fact-meat")?.superseded_at,
     ).toBeNull();
     expect(rows.find((row) => row.id === "fact-new")).toBeDefined();
+  });
+});
+
+describe("saveConfirmedFact retires what the new fact contradicts (review S4)", () => {
+  it("'eats meat' replacing 'vegetarian' leaves one active fact, and the old one can be restored", async () => {
+    const { client, rows } = fakeFactsTable();
+    await saveConfirmedFact(client, "user-1", "צמחוני", NOW);
+    const id = await saveConfirmedFact(client, "user-1", "אוכל בשר", NOW, "צמחוני");
+    expect((await getStandingFacts(client, "user-1")).map((f) => f.text)).toEqual(["אוכל בשר"]);
+    expect(rows.find((r) => r.fact_text === "צמחוני")).toMatchObject({ superseded_by: id });
+  });
+
+  it("a replaced fact that is not on record changes nothing else", async () => {
+    const { client } = fakeFactsTable();
+    await saveConfirmedFact(client, "user-1", "הולך עם כלב", NOW);
+    await saveConfirmedFact(client, "user-1", "אוכל בשר", NOW, "צמחוני");
+    expect(await getStandingFacts(client, "user-1")).toHaveLength(2);
   });
 });

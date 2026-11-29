@@ -41,3 +41,10 @@ describe("a place picked in What's around during a walk", () => {
     expect(action.adds[0].placeId).toBe("ChIJq1");
   });
 });
+
+describe("the remember tool can say what a fact replaces (review S4)", () => {
+  it("carries it on the offer", async () => {
+    const r = await runTool("remember", JSON.stringify({ fact: "אוכל בשר", replaces: "צמחוני" }), { ...EMPTY_STATE });
+    expect(r.proposedMemory).toEqual({ kind: "fact", text: "אוכל בשר", replaces: "צמחוני" });
+  });
+});

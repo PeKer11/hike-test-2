@@ -123,6 +123,11 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = f
                     <p>
                       «<bdi>{memory.memory.text}</bdi>»
                     </p>
+                    {memory.memory.kind === "fact" && memory.memory.replaces ? (
+                      <p className="text-[13px] text-charcoal/70">
+                        {mc.instead}: «<bdi>{memory.memory.replaces}</bdi>»
+                      </p>
+                    ) : null}
                     {closed ? (
                       <p className="text-[13px] text-charcoal/60">
                         {m.declined || (!m.used && m.superseded) ? mc.declined : m.outcome === "applied" ? mc.saved : m.outcome === "failed" ? [mc.notSaved, m.note].filter(Boolean).join(": ") : "…"}

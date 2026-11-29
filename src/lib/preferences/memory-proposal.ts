@@ -5,7 +5,7 @@
  */
 
 export type ProposedMemory =
-  | { kind: "fact"; text: string }
+  | { kind: "fact"; text: string; /** A remembered fact this one contradicts, in its exact words; shown on the card. */ replaces?: string }
   | { kind: "walked"; source: "google" | "osm" | "area"; placeRef: string; /** Shown on the card only; a Google name is never stored. */ text: string; walkedOn?: string };
 
 /** The shape of a real Google place id. Our own stand-ins ("via:…", "walk:…") carry a colon and never match. */
@@ -75,6 +75,7 @@ export const MEMORY_COPY = {
     saved: "✓ נשמר",
     notSaved: "לא נשמר",
     declined: "לא נשמר",
+    instead: "במקום",
     needConsent: "כדי לזכור צריך להפעיל 'לזכור את ההעדפות שלי'",
     enable: "להפעיל ולזכור",
     whatRemembered: "את מה שאני זוכר עליך אפשר לראות ולמחוק בהגדרות, תחת 'מה שאני זוכר עליכם'.",
@@ -87,6 +88,7 @@ export const MEMORY_COPY = {
     saved: "✓ Saved",
     notSaved: "Not saved",
     declined: "Not saved",
+    instead: "Instead of",
     needConsent: "To remember, turn on 'Remember my preferences'",
     enable: "Turn on and remember",
     whatRemembered: "You can see and delete what I remember about you in Settings, under 'Things I remember about you'.",

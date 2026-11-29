@@ -36,7 +36,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     const text = typeof body.text === "string" ? cleanUntrustedText(body.text, 120) : "";
     if (text.length < 3 || isUnsafeMemoryText(text)) return NextResponse.json({ error: "Not something to remember." }, { status: 400 });
     if (!(await hasLearningConsent(supabase, user.id))) return NextResponse.json({ code: "consent" }, { status: 403 });
-    const id = await saveConfirmedFact(supabase, user.id, text);
+    const replaces = typeof body.replaces === "string" ? cleanUntrustedText(body.replaces, 120) : "";
+    const id = replaces ? await saveConfirmedFact(supabase, user.id, text, new Date(), replaces) : await saveConfirmedFact(supabase, user.id, text);
     return id ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "Could not save." }, { status: 500 });
   }
 
@@ -68,7 +69,7 @@ export async function GET(): Promise<NextResponse> {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ walked: [] });
   const walked = await listWalkedPlaces(supabase, user.id, new Date(), { days: 3650, limit: 200 });
-  return NextResponse.json({ walked: walked.map(({ id, source, label, walkedOn, createdAt }) => ({ id, source, label, walkedOn, createdAt })) });
+  return NextResponse.json({ walked: walked.map(({ id, source, placeRef, label, walkedOn, createdAt }) => ({ id, source, label, walkedOn, createdAt, ...(source === "google" ? { placeRef } : {}) })) });
 }
 
 /** `?kind=walked&id=…` forgets one place; `?all=1` forgets every place and every fact. */

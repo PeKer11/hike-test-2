@@ -282,7 +282,7 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
         setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, used: true, outcome: "pending" } : m)));
         const mcopy = MEMORY_COPY[depsRef.current.lang];
         const m = action.memory;
-        const body = m.kind === "fact" ? { kind: "fact", text: m.text } : { kind: "walked", source: m.source, placeRef: m.placeRef, ...(m.source === "google" ? {} : { label: m.text }), ...(m.walkedOn ? { walkedOn: m.walkedOn } : {}), origin: "chat" };
+        const body = m.kind === "fact" ? { kind: "fact", text: m.text, ...(m.replaces ? { replaces: m.replaces } : {}) } : { kind: "walked", source: m.source, placeRef: m.placeRef, ...(m.source === "google" ? {} : { label: m.text }), ...(m.walkedOn ? { walkedOn: m.walkedOn } : {}), origin: "chat" };
         void (depsRef.current.doFetch ?? fetch)("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
           .then((res) => (res.ok ? { outcome: "applied" as const } : { outcome: "failed" as const, note: res.status === 403 ? mcopy.needConsent : undefined }))
           .catch(() => ({ outcome: "failed" as const, note: undefined }))

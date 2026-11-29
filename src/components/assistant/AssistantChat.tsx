@@ -482,7 +482,7 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
         onEnableLearning?.();
       }
       const m = card.memory;
-      const body = m.kind === "fact" ? { kind: "fact", text: m.text } : { kind: "walked", source: m.source, placeRef: m.placeRef, ...(m.source === "google" ? {} : { label: m.text }), ...(m.walkedOn ? { walkedOn: m.walkedOn } : {}), origin: "chat" };
+      const body = m.kind === "fact" ? { kind: "fact", text: m.text, ...(m.replaces ? { replaces: m.replaces } : {}) } : { kind: "walked", source: m.source, placeRef: m.placeRef, ...(m.source === "google" ? {} : { label: m.text }), ...(m.walkedOn ? { walkedOn: m.walkedOn } : {}), origin: "chat" };
       const res = await fetch("/api/memory", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (res.status === 403) return set("consent");
       set(res.ok ? "saved" : "failed");
@@ -892,6 +892,11 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
                 <p>
                   «<bdi>{card.memory.text}</bdi>»
                 </p>
+                {card.memory.kind === "fact" && card.memory.replaces ? (
+                  <p className="text-[13px] text-charcoal/70">
+                    {mc.instead}: «<bdi>{card.memory.replaces}</bdi>»
+                  </p>
+                ) : null}
                 {card.status === "open" || card.status === "saving" ? (
                   <div className="flex gap-2 pt-1">
                     <button type="button" disabled={card.status === "saving"} onClick={() => void saveMemory(i)} className="min-h-11 rounded-[10px] bg-tk-ink px-4 text-[14px] font-semibold text-tk-card disabled:opacity-60">
