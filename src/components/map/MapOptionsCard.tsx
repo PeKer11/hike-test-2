@@ -11,8 +11,8 @@ import { SEG_WRAP, chipCell, segCell } from "@/components/ui/panel-style";
 type Lang = "en" | "he";
 
 const COPY = {
-  en: { mapView: "Map view", baseMap: "Base map", map: "Map", satellite: "Satellite", dayNight: "Day / night", placesAround: "Places around", topRated: "Top rated", on: "On", off: "Off", account: "Account", changePassword: "Change password", logout: { idle: "Log out", busy: "Logging out…" } },
-  he: { mapView: "תצוגת מפה", baseMap: "מפת בסיס", map: "מפה", satellite: "לוויין", dayNight: "יום / לילה", placesAround: "מקומות בסביבה", topRated: "מדורגים גבוה", on: "פעיל", off: "כבוי", account: "חשבון", changePassword: "החלפת סיסמה", logout: { idle: "יציאה", busy: "יוצאים…" } },
+  en: { mapView: "Map view", baseMap: "Base map", map: "Map", satellite: "Satellite", dayNight: "Day / night", placesAround: "Places around", topRated: "Top-rated places on the map", on: "On", off: "Off", account: "Account", changePassword: "Change password", logout: { idle: "Log out", busy: "Logging out…" } },
+  he: { mapView: "תצוגת מפה", baseMap: "מפת בסיס", map: "מפה", satellite: "לוויין", dayNight: "יום / לילה", placesAround: "מקומות בסביבה", topRated: "מקומות מדורגים על המפה", on: "פעיל", off: "כבוי", account: "חשבון", changePassword: "החלפת סיסמה", logout: { idle: "יציאה", busy: "יוצאים…" } },
 } as const;
 
 const CARD = "mx-auto w-full max-w-[440px] space-y-3 border-b border-tk-hair bg-cream px-4 py-3 font-app-sans";

@@ -19,7 +19,7 @@ describe("map controls moved into Details", () => {
     render(<MapOptionsCard {...base} onMapType={onMapType} topRated={false} onTopRated={onTopRated} />);
     fireEvent.click(screen.getByRole("radio", { name: "Satellite" }));
     expect(onMapType).toHaveBeenCalledWith("satellite");
-    fireEvent.click(screen.getByRole("switch", { name: /Top rated/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Top-rated places/ }));
     expect(onTopRated).toHaveBeenCalledWith(true);
   });
 

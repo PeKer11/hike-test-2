@@ -123,6 +123,7 @@ export function PositionFollower({
   currentPosition,
   followPosition = false,
   onLayers,
+  onExplore,
   routeGeometry,
   walkedGeometry,
   hudInset = false,
@@ -132,6 +133,7 @@ export function PositionFollower({
   currentPosition?: Coordinates;
   followPosition?: boolean;
   onLayers?: () => void;
+  onExplore?: () => void;
   routeGeometry?: Coordinates[];
   walkedGeometry?: Coordinates[];
   hudInset?: boolean;
@@ -204,6 +206,7 @@ export function PositionFollower({
         onFitRoute={followPosition && (routeGeometry?.length ?? 0) > 1 ? fitWholeRoute : undefined}
         fitting={held}
         onLayers={onLayers}
+        onExplore={onExplore}
         lang={lang}
       />
     </>
@@ -233,6 +236,7 @@ export default function GoogleMapView({
   topRated = false,
   onTopRatedNote,
   onOpenDetails,
+  onExplore,
   callouts,
   onCalloutSelect,
   previewRoutes,
@@ -277,6 +281,7 @@ export default function GoogleMapView({
             currentPosition={currentPosition}
             followPosition={followPosition}
             onLayers={onOpenDetails}
+            onExplore={onExplore}
             routeGeometry={routeGeometry}
             walkedGeometry={walkedGeometry}
             hudInset={hudInset}
@@ -296,7 +301,7 @@ export default function GoogleMapView({
           ))}
           <GoogleStopMarkers waypoints={waypoints} pinnedIds={pinnedIds} onTogglePin={onTogglePin} nextStopId={nextStopId} lang={lang} />
           <GooglePreviewMarkers places={previewPlaces ?? []} />
-          <GoogleRecommendedLayer enabled={topRated} onNote={onTopRatedNote} onAddToWalk={onAddToWalk} addedIds={addedIds} />
+          <GoogleRecommendedLayer enabled={topRated} onNote={onTopRatedNote} onAddToWalk={onAddToWalk} addedIds={addedIds} lang={lang === "he" ? "he" : "en"} />
           {currentPosition ? <GoogleCurrentPosition position={currentPosition} accuracyM={currentAccuracyM} headingDeg={currentHeadingDeg} headingStore={headingStore} /> : null}
           {callouts && onCalloutSelect ? <GoogleCallouts announcements={callouts} onSelect={onCalloutSelect} /> : null}
         </Map>

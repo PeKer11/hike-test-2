@@ -65,6 +65,8 @@ export interface MapViewProps {
   onTopRatedNote?: (note: string) => void;
   /** The layers glyph: open the Details sheet at its display section. */
   onOpenDetails?: () => void;
+  /** During a walk: open "What's around" near the route (Google map only). */
+  onExplore?: () => void;
   /** Places the walker is being told about right now (walking only). */
   callouts?: Announcement[];
   onCalloutSelect?: (announcement: Announcement) => void;

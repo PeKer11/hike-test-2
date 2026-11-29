@@ -7,6 +7,7 @@ import { GROUPS, type Group } from "@/components/map/top-rated-groups";
 import { GooglePlaceCard } from "@/components/map/GooglePlaceCard";
 import { CheckIcon, PlusIcon, StarIcon } from "@/components/ui/icons";
 import { distanceM, namesOverlap } from "@/lib/places/match";
+import { searchAround } from "@/lib/places/nearby-search";
 import { notableEnabled, socialEnabled } from "@/lib/social/flag";
 import type { Attraction, AttractionCategory } from "@/lib/types";
 
@@ -71,32 +72,18 @@ const MIN_RATINGS = 25;
 const PER_GROUP = 5;
 /** Rating x log(reviews), halved at radius/5 of distance: near places beat slightly better far ones. */
 const placeScore = (rating: number, count: number, distM: number, radius: number) => (rating * Math.log10(count + 1)) / (1 + distM / (radius / 5));
-// TODO(pricing): effectively unlimited while Ariel tests; set from the plan once packages exist.
-const SEARCHES_PER_SESSION = 100000;
-const SEARCH_COUNT_KEY = "traike-top-rated-searches";
+const COPY = {
+  en: { loading: "Loading…", none: "No highly rated place found around here", failed: "Could not load top-rated places", add: "Add to walk", added: "Added to walk", reviews: (n: number) => `${n.toLocaleString("en")} Google reviews`, seeReviews: "See reviews", signIn: "Sign in to see recommendations", noneExtra: "No recommended or notable place found in this area yet", failedExtra: "Could not load recommendations", notable: "Notable place", source: "Source: Wikidata", byOne: "Recommended by a Traike user", byMany: (n: number) => `Recommended by ${n} Traike users`, aUser: "a Traike user", data: "Data: Google Maps" },
+  he: { loading: "טוען…", none: "לא נמצאו כאן מקומות עם דירוג גבוה", failed: "לא הצלחתי לטעון מקומות מדורגים", add: "הוספה להליכה", added: "נוסף להליכה", reviews: (n: number) => `${n.toLocaleString("he")} ביקורות בגוגל`, seeReviews: "לביקורות", signIn: "צריך להתחבר כדי לראות המלצות", noneExtra: "עוד אין כאן מקומות מומלצים או מיוחדים", failedExtra: "לא הצלחתי לטעון המלצות", notable: "מקום מיוחד", source: "מקור: Wikidata", byOne: "הומלץ על ידי מטייל/ת ב-Traike", byMany: (n: number) => `הומלץ על ידי ${n} מטיילים ב-Traike`, aUser: "מטייל/ת ב-Traike", data: "נתונים: Google Maps" },
+} as const;
+type Lang = keyof typeof COPY;
 
-function searchesLeft(): boolean {
-  try {
-    return Number(sessionStorage.getItem(SEARCH_COUNT_KEY) ?? 0) < SEARCHES_PER_SESSION;
-  } catch {
-    return true;
-  }
-}
-
-function countSearch() {
-  try {
-    sessionStorage.setItem(SEARCH_COUNT_KEY, String(Number(sessionStorage.getItem(SEARCH_COUNT_KEY) ?? 0) + 1));
-  } catch {
-    // Storage blocked: the Cloud Console quota is the real cap.
-  }
-}
-
-function AddToWalkButton({ attraction, onAdd, added }: { attraction: Attraction; onAdd?: (a: Attraction) => void; added: boolean }) {
+function AddToWalkButton({ attraction, onAdd, added, lang }: { attraction: Attraction; onAdd?: (a: Attraction) => void; added: boolean; lang: Lang }) {
   if (!onAdd) return null;
   return (
     <button type="button" disabled={added} onClick={() => onAdd(attraction)} className="mt-1 inline-flex items-center gap-1 rounded-full bg-terra px-3 py-1 text-[13px] font-medium text-on-accent disabled:bg-forest/70">
       {added ? <CheckIcon className="h-4 w-4" /> : <PlusIcon className="h-4 w-4" />}
-      {added ? "Added to walk" : "Add to walk"}
+      {added ? COPY[lang].added : COPY[lang].add}
     </button>
   );
 }
@@ -123,7 +110,8 @@ const goldStar = (
  * places around the map centre (rating + number of reviews), with Wikidata notable places and Traike-user
  * recommendations as the secondary "Recommended" layer. Google data is shown only on this Google map.
  */
-export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds = [] }: { enabled: boolean; onNote?: (note: string) => void; onAddToWalk?: (place: Attraction) => void; addedIds?: string[] }) {
+export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds = [], lang = "en" }: { enabled: boolean; onNote?: (note: string) => void; onAddToWalk?: (place: Attraction) => void; addedIds?: string[]; lang?: Lang }) {
+  const t = COPY[lang];
   const map = useMap();
   const placesLib = useMapsLibrary("places");
   const [top, setTop] = useState<Item[]>([]);
@@ -134,63 +122,35 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
 
   const showTop = async () => {
     if (!map || !placesLib) return;
-    if (!searchesLeft()) return setNote("Top-rated search limit reached for this session");
     const c = map.getCenter();
     if (!c) return;
-    setNote("Loading…");
-    countSearch();
-    try {
-      const perGroup = await Promise.all(
-        (Object.keys(GROUPS) as Group[]).map(async (group) => {
-          const g = GROUPS[group];
-          const { places } = await placesLib.Place.searchNearby({
-            locationRestriction: { center: c, radius: g.radius },
-            includedPrimaryTypes: g.types,
-            fields: ["id", "displayName", "location", "rating", "userRatingCount", "primaryType"],
-            rankPreference: placesLib.SearchNearbyRankPreference.POPULARITY,
-            maxResultCount: 12,
-          });
-          return places
-            .filter((p) => p.location && p.id && (p.rating ?? 0) >= MIN_RATING && (p.userRatingCount ?? 0) >= MIN_RATINGS)
-            .map((p) => ({ p, score: placeScore(p.rating ?? 0, p.userRatingCount ?? 0, distanceM(c.lat(), c.lng(), p.location!.lat(), p.location!.lng()), g.radius) }))
-            .sort((a, z) => z.score - a.score)
-            .map(({ p }) => p)
-            .slice(0, PER_GROUP)
-            .map((p): Item => {
-              const name = p.displayName ?? "Place";
-              const lat = p.location!.lat();
-              const lng = p.location!.lng();
-              return {
-                key: `g-${p.id}`,
-                source: "google",
-                group,
-                name,
-                lat,
-                lng,
-                rating: p.rating ?? undefined,
-                ratingCount: p.userRatingCount ?? undefined,
-                placeId: p.id,
-                // Only the place id is kept as the stop's identity; the Google card re-fetches name/rating when shown.
-                attraction: {
-                  id: `google-${p.id}`,
-                  name,
-                  coordinates: { lat, lng },
-                  category: GOOGLE_CATEGORY.find(([re]) => re.test(p.primaryType ?? ""))?.[1] ?? GROUP_CATEGORY[group],
-                  avgVisitMinutes: 20,
-                  tags: { source: "google" },
-                },
-              };
-            });
-        }),
-      );
-      const seen = new Set<string>();
-      const items = perGroup.flat().filter((i) => !seen.has(i.key) && seen.add(i.key));
-      setNote(items.length ? "" : "No highly rated place found around here");
-      setTop(items);
-    } catch (error) {
-      console.error("GoogleRecommendedLayer", error);
-      setNote("Could not load top-rated places");
-    }
+    setNote(t.loading);
+    // One search for every kind of place (R6-5), grouped here: a food-heavy area still shows a few of each group.
+    const radius = Math.max(...(Object.values(GROUPS).map((g) => g.radius)));
+    const found = await searchAround(placesLib as never, { lat: c.lat(), lng: c.lng() }, { lang, radius });
+    if (!found.ok) return setNote(found.message);
+    const items = (Object.keys(GROUPS) as Group[]).flatMap((group) =>
+      found.places
+        .filter((p) => p.group === group && (p.rating ?? 0) >= MIN_RATING && (p.ratingCount ?? 0) >= MIN_RATINGS)
+        .map((p) => ({ p, score: placeScore(p.rating ?? 0, p.ratingCount ?? 0, p.distM, GROUPS[group].radius) }))
+        .sort((a, z) => z.score - a.score)
+        .slice(0, PER_GROUP)
+        .map(({ p }): Item => ({
+          key: `g-${p.placeId}`,
+          source: "google",
+          group,
+          name: p.name || "Place",
+          lat: p.lat,
+          lng: p.lng,
+          rating: p.rating,
+          ratingCount: p.ratingCount,
+          placeId: p.placeId,
+          // Only the place id is kept as the stop's identity; the Google card re-fetches name/rating when shown.
+          attraction: { id: `google-${p.placeId}`, name: p.name, coordinates: { lat: p.lat, lng: p.lng }, category: GOOGLE_CATEGORY.find(([re]) => re.test(p.primaryType ?? ""))?.[1] ?? GROUP_CATEGORY[group], avgVisitMinutes: 20, tags: { source: "google" } },
+        })),
+    );
+    setNote(items.length ? "" : t.none);
+    setTop(items);
   };
 
   const showExtra = async () => {
@@ -206,13 +166,13 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
     const [west, east] = clamp(sw.lng(), ne.lng(), c.lng(), half);
     const [nSouth, nNorth] = clamp(sw.lat(), ne.lat(), c.lat(), 0.05);
     const [nWest, nEast] = clamp(sw.lng(), ne.lng(), c.lng(), 0.05);
-    setNote("Loading…");
+    setNote(t.loading);
     try {
       const [community, wiki] = await Promise.all([
         socialEnabled() ? fetch(`/api/places/recommended?south=${south}&west=${west}&north=${north}&east=${east}`) : null,
         notableEnabled() ? fetch(`/api/places/notable?south=${nSouth}&west=${nWest}&north=${nNorth}&east=${nEast}`) : null,
       ]);
-      if (community?.status === 401 && !wiki) return setNote("Sign in to see recommendations");
+      if (community?.status === 401 && !wiki) return setNote(t.signIn);
       const found = community?.ok ? ((await community.json()) as { places: RecommendedApi[] }).places : [];
       const around = wiki?.ok ? ((await wiki.json()) as { places: NotableApi[] }).places : [];
       const items: Item[] = [
@@ -239,9 +199,9 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
         })),
       ];
       setExtra(items);
-      setNote(items.length ? "" : "No recommended or notable place found in this area yet");
+      setNote(items.length ? "" : t.noneExtra);
     } catch {
-      setNote("Could not load recommendations");
+      setNote(t.failedExtra);
     }
   };
 
@@ -259,8 +219,6 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
       return;
     }
     if (!map || !placesLib) return;
-    // Say so here: showExtra finishing would otherwise wipe the limit note and the toggle would look on but empty.
-    if (!searchesLeft()) return setNote("Top-rated search limit reached for this session");
     void showTop();
     if (withExtra) void showExtra();
     // Search once per switch-on (or when the map and Places library become ready), never on every re-render.
@@ -287,19 +245,19 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
       ))}
       {open ? (
         <InfoWindow position={{ lat: open.lat, lng: open.lng }} pixelOffset={[0, -16]} onCloseClick={() => { setOpenKey(null); setReviewsFor(null); }}>
-          <div className="space-y-1" style={{ minWidth: 240 }}>
+          <div dir={lang === "he" ? "rtl" : "ltr"} className="space-y-1" style={{ minWidth: 240 }}>
             <div className="text-sm font-semibold">{open.name}</div>
             {open.source === "google" ? (
               <>
                 <div className="text-[13px] text-charcoal/80">
-                  {GROUPS[open.group ?? "sights"].label} · <StarIcon filled className="inline h-3.5 w-3.5 align-[-2px]" /> {open.rating?.toFixed(1)} · {open.ratingCount} Google reviews
+                  {GROUPS[open.group ?? "sights"].label} · <StarIcon filled className="inline h-3.5 w-3.5 align-[-2px]" /> <bdi>{open.rating?.toFixed(1)}</bdi> · <bdi>{t.reviews(open.ratingCount ?? 0)}</bdi>
                 </div>
                 {reviewsFor === open.key ? (
                   <GooglePlaceCard name={open.name} lat={open.lat} lng={open.lng} placeId={open.placeId} startWithReviews />
                 ) : (
                   <div>
                     <button type="button" className="text-[13px] underline" onClick={() => setReviewsFor(open.key)}>
-                      See reviews
+                      {t.seeReviews}
                     </button>
                   </div>
                 )}
@@ -307,27 +265,27 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
             ) : null}
             {open.source === "notable" ? (
               <>
-                <div className="text-[13px] text-charcoal/80">Notable place · {open.kind}</div>
+                <div className="text-[13px] text-charcoal/80">{t.notable} · {open.kind}</div>
                 <a className="text-[13px] underline" href={`https://www.wikidata.org/wiki/${open.wikidataId}`} target="_blank" rel="noreferrer">
-                  Source: Wikidata
+                  {t.source}
                 </a>
                 <GooglePlaceCard name={open.name} lat={open.lat} lng={open.lng} />
               </>
             ) : null}
             {open.source === "community" ? (
               <>
-                <div className="text-[13px] text-charcoal/80">{open.supporters === 1 ? "Recommended by a Traike user" : `Recommended by ${open.supporters} Traike users`}</div>
+                <div className="text-[13px] text-charcoal/80">{open.supporters === 1 ? t.byOne : t.byMany(open.supporters ?? 0)}</div>
                 {open.tags?.length ? <div className="text-[13px] text-charcoal/80">{open.tags.join(" · ")}</div> : null}
                 {open.reviews?.map((r, n) => (
                   <blockquote key={n} className="border-l-2 border-terra/50 pl-2 text-[13px] text-charcoal/80">
-                    {r} <span className="text-charcoal/80">— a Traike user</span>
+                    {r} <span className="text-charcoal/80">— {t.aUser}</span>
                   </blockquote>
                 ))}
                 <GooglePlaceCard name={open.name} lat={open.lat} lng={open.lng} />
               </>
             ) : null}
             <div>
-              <AddToWalkButton attraction={open.attraction} onAdd={onAddToWalk} added={addedIds.includes(open.attraction.id)} />
+              <AddToWalkButton attraction={open.attraction} onAdd={onAddToWalk} added={addedIds.includes(open.attraction.id)} lang={lang} />
             </div>
           </div>
         </InfoWindow>

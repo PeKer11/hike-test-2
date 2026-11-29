@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { Button, Card } from "@/components/ui";
-import { CloseIcon, StarIcon, ThumbDownIcon, ThumbUpIcon } from "@/components/ui/icons";
+import { CheckIcon, CloseIcon, StarIcon, ThumbDownIcon, ThumbUpIcon } from "@/components/ui/icons";
 import { CATEGORY_EMOJI } from "@/lib/constants/categories";
 import { socialEnabled } from "@/lib/social/flag";
 import type { Attraction } from "@/lib/types";
@@ -35,7 +35,7 @@ const COPY = {
     rememberPlaces: "Remember that you were at these places?",
     yes: "Yes",
     no: "No",
-    placesSaved: "✓ Saved: later walks will not suggest them unless you ask.",
+    placesSaved: "Saved: later walks will not suggest them unless you ask.",
     placesNotSaved: "Not saved.",
   },
   he: {
@@ -63,7 +63,7 @@ const COPY = {
     rememberPlaces: "לזכור שהייתי במקומות האלה?",
     yes: "כן",
     no: "לא",
-    placesSaved: "✓ נשמר: לא אציע אותם שוב אלא אם תבקשו.",
+    placesSaved: "נשמר: לא אציע אותם שוב אלא אם תבקשו.",
     placesNotSaved: "לא נשמר.",
   },
 } as const;
@@ -348,7 +348,10 @@ export function WalkFeedbackCard({
           ) : placesMemory === "consent" ? (
             <p className="text-[13px] text-charcoal/70">{t.needLearning}</p>
           ) : (
-            <p className="text-[13px] text-charcoal/70">{placesMemory === "saved" ? t.placesSaved : t.placesNotSaved}</p>
+            <p className="flex items-center gap-1.5 text-[13px] text-charcoal/70">
+              {placesMemory === "saved" ? <CheckIcon className="h-4 w-4 shrink-0 text-forest" /> : null}
+              {placesMemory === "saved" ? t.placesSaved : t.placesNotSaved}
+            </p>
           )}
         </div>
       )}

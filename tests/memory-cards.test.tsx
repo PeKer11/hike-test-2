@@ -101,7 +101,7 @@ describe("walk end: remember the places", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "כן" }));
-    await screen.findByText(/✓ נשמר/);
+    await screen.findByText(/^נשמר:/);
     expect(calls.find((c) => c.url === "/api/memory")?.body).toEqual({ kind: "walked", source: "google", placeRef: "ChIJabc", origin: "walk_end" });
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { FitRouteIcon, LayersIcon, NavArrowIcon } from "@/components/ui/icons";
+import { FitRouteIcon, LayersIcon, NavArrowIcon, StarIcon } from "@/components/ui/icons";
 
 /**
  * The controls drawn on the live-walk map: follow me, the whole route, and layers
@@ -10,8 +10,8 @@ const BASE =
   "pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full shadow-tk-card transition-colors";
 
 const LABELS = {
-  en: { follow: "Re-centre on me", route: "Show whole route", layers: "Map layers" },
-  he: { follow: "מרכזו אותי במפה", route: "הצגת כל המסלול", layers: "שכבות מפה" },
+  en: { follow: "Re-centre on me", route: "Show whole route", layers: "Map layers", explore: "What's around" },
+  he: { follow: "מרכזו אותי במפה", route: "הצגת כל המסלול", layers: "שכבות מפה", explore: "מה יש סביבי" },
 } as const;
 
 export function MapGlyphs({
@@ -21,6 +21,7 @@ export function MapGlyphs({
   onFitRoute,
   fitting = false,
   onLayers,
+  onExplore,
   lang = "en",
 }: {
   showFollow: boolean;
@@ -32,6 +33,8 @@ export function MapGlyphs({
   /** The whole-route view is up (it holds the map off the walker until it is tapped again). */
   fitting?: boolean;
   onLayers?: () => void;
+  /** During a walk: "What's around" near the route (R6-5). */
+  onExplore?: () => void;
   lang?: "he" | "en";
 }) {
   const t = LABELS[lang];
@@ -64,6 +67,11 @@ export function MapGlyphs({
       {onLayers ? (
         <button type="button" onClick={onLayers} aria-label={t.layers} className={`${BASE} bg-paper text-forest`}>
           <LayersIcon />
+        </button>
+      ) : null}
+      {onExplore ? (
+        <button type="button" onClick={onExplore} aria-label={t.explore} className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full bg-terra text-on-accent shadow-tk-card">
+          <StarIcon filled className="h-6 w-6" />
         </button>
       ) : null}
     </div>

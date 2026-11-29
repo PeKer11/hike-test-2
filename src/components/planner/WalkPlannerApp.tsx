@@ -10,6 +10,7 @@ import { DynamicMap } from "@/components/map";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ScreenBoundary } from "@/components/ui/ScreenBoundary";
 import { usesGoogleMap } from "@/components/map/DynamicMap";
+import { ExploreScreen } from "@/components/explore/ExploreScreen";
 import { MapCredits } from "@/components/map/MapCredits";
 import { WORLDCOVER_ATTRIBUTION } from "@/lib/types/landcover";
 import { AccountRows, DisplaySection, MapOptionsCard, PlacesSection } from "@/components/map/MapOptionsCard";
@@ -633,6 +634,8 @@ export function WalkPlannerApp({
   const asideRef = useRef<HTMLElement>(null);
   const [mapType, setMapTypeState] = useState<"map" | "satellite">("map");
   const [topRated, setTopRated] = useState(false);
+  // "What's around" (R6-5): the full screen over the planner, or over the walk (places near the route, sheet at peek).
+  const [exploreOpen, setExploreOpen] = useState<false | "plan" | "walk">(false);
   const [topRatedNote, setTopRatedNote] = useState("");
   useEffect(() => {
     try {
@@ -4793,7 +4796,7 @@ export function WalkPlannerApp({
         ...(walkMode && companion.attribution ? [companion.attribution] : []),
       ]
     : [];
-  const planMapHidden = !walkMode && !mapFull && !isAdvancedOpen && !walkPlan && !walkPreview && previewPlaces.length === 0 && !route?.geometry?.length && waypoints.length === 0;
+  const planMapHidden = !walkMode && !mapFull && !isAdvancedOpen && !walkPlan && !walkPreview && previewPlaces.length === 0 && !route?.geometry?.length && waypoints.length === 0 && !topRated && !exploreOpen;
   // On a phone the Plan map is the top block, above the chat and the form, once there is something to show (and never in the live walk).
   const mapTop = !walkMode && !mapFull && !planMapHidden && !hubTab;
   // The Plan map's "my location" dot follows the phone while that map is on screen (the walk tracker takes over in a walk).
@@ -4957,6 +4960,18 @@ export function WalkPlannerApp({
           </button>
         ) : null}
         <div className={`relative z-10 ${walksScreen ? "tk-page" : "mx-auto max-w-[440px]"} ${hubTab && !isSignedIn ? "hidden " : ""}${walkMode ? "flex flex-col gap-[15px]" : `space-y-[15px] px-4 pb-6 ${walksScreen ? "pt-1" : bandScreen ? "pt-0" : ""}`}`}>
+          {!walkMode && !hubTab && !isAdvancedOpen && usesGoogleMap && (!view || view === "plan") ? (
+            <button
+              type="button"
+              onClick={() => setExploreOpen("plan")}
+              className="tk-shadow-card flex h-16 w-full items-center gap-3 rounded-[10px] bg-terra px-3 text-start text-[#FFF7EC] shadow-[0_2px_0_var(--tk-lip)]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/images/traike/accessories/binoculars.png" alt="" aria-hidden className="h-12 w-12 flex-none object-contain [filter:drop-shadow(0_3px_5px_rgba(40,15,5,.35))]" />
+              <span className="flex-1 font-app-serif text-[19px] font-semibold">{uiLang === "he" ? "מה יש סביבי" : "What's around"}</span>
+              <span aria-hidden className="text-[22px] leading-none">{uiLang === "he" ? "‹" : "›"}</span>
+            </button>
+          ) : null}
           {isAdvancedOpen && (
             <Card className="space-y-2">
               <div className="text-sm font-semibold text-forest">Planning mode</div>
@@ -6021,6 +6036,7 @@ export function WalkPlannerApp({
           topRated={topRated}
           onTopRatedNote={setTopRatedNote}
           onOpenDetails={walkMode ? openDetailsAtDisplay : undefined}
+          onExplore={walkMode && usesGoogleMap ? () => { setTopRated(true); setExploreOpen("walk"); } : undefined}
           extraAttribution={walkMode && companion.attribution ? [companion.attribution] : undefined}
           callouts={walkMode ? callouts : undefined}
           onCalloutSelect={walkMode ? setSelectedCallout : undefined}
@@ -6032,6 +6048,22 @@ export function WalkPlannerApp({
                 highlighted: i === collapseFlow.highlight,
               }))}
         /></ScreenBoundary>
+        {exploreOpen ? (
+          <ExploreScreen
+            lang={uiLang === "he" ? "he" : "en"}
+            center={currentPosition ?? mapClickedCoords ?? center}
+            route={exploreOpen === "walk" ? remainingGeometry : undefined}
+            addedIds={wishlist.map((w) => w.id)}
+            onClose={() => setExploreOpen(false)}
+            onAddToWalk={(place) => {
+              if (exploreOpen === "walk") {
+                // Mid-walk a place is a change to the walk: one card in the chat, approved or not there.
+                setExploreOpen(false);
+                walkChat.propose(place);
+              } else addMapPlaceToWalk(place);
+            }}
+          />
+        ) : null}
         {walkPreview && (
           <div className="pointer-events-none absolute inset-x-0 bottom-10 z-[800] flex justify-center gap-2 px-4">
             {walkPreview.walk && (
