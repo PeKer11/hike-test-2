@@ -134,3 +134,26 @@ describe("how far the way out may be bent", () => {
     expect(r.geometry.some((p) => p.lat > NORTH + 0.0005)).toBe(true);
   });
 });
+
+describe("the way out of a loop does not walk a street twice either (review S7)", () => {
+  const a = { lat: NORTH, lng: 34.9476 };
+  const line = (lng: number): Coordinates => ({ lat: NORTH, lng });
+  // Out to the far stop and back along the same 600 m to the near one; told to avoid it, the way back goes south.
+  const doubled = [START, line(34.949), line(34.9525), line(34.949), a];
+  const clean = [START, line(34.949), line(34.9525), { lat: SOUTH, lng: 34.9525 }, { lat: SOUTH, lng: 34.9476 }, a];
+  const router = (steer: (out: boolean) => Coordinates[]) =>
+    vi.fn(async (w: Coordinates[], avoid: AvoidPolygons | null) => (w.length === 3 ? steer(!avoid) : w));
+
+  it("takes the steered way out when it exists", async () => {
+    const route = router((plain) => (plain ? doubled : clean));
+    const r = await buildLoopRoute({ origin: START, stops: [line(34.9525), a], returnTo: START, route });
+    expect(r.geometry.some((p) => p.lat === SOUTH)).toBe(true);
+  });
+
+  it("keeps the plain way out when avoiding the repeat bends it far longer", async () => {
+    const far = [START, { lat: NORTH + 0.02, lng: 34.949 }, line(34.9525), a];
+    const route = router((plain) => (plain ? doubled : far));
+    const r = await buildLoopRoute({ origin: START, stops: [line(34.9525), a], returnTo: START, route });
+    expect(r.geometry.some((p) => p.lat > NORTH + 0.01)).toBe(false);
+  });
+});

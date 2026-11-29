@@ -115,8 +115,9 @@ export async function buildLoopRoute(opts: {
   };
   // The walker and each stop keep their surroundings open: a route has to be able to start and arrive there.
   const walkedStrips = buildAvoidPolygons(thinPath(avoidTrack, AVOID_MAX_POINTS), [origin, ...stops]);
-  const wayOut = (strips: AvoidPolygons | null) =>
-    buildCleanRoute({ waypoints: [origin, ...stops], route: (w, a) => call(w, merged(strips, a)), noRepeat: false, forbiddenWays, maxAttempts: 2 });
+  // With several stops the way out can double back on itself, so it too is first asked for with no street twice.
+  const wayOut = (strips: AvoidPolygons | null, noRepeat = true) =>
+    buildCleanRoute({ waypoints: [origin, ...stops], route: (w, a) => call(w, merged(strips, a)), noRepeat, forbiddenWays, maxAttempts: 2 });
   let out: CleanRouteResult;
   try {
     out = await wayOut(walkedStrips);
@@ -126,9 +127,9 @@ export async function buildLoopRoute(opts: {
   }
   // A long way round just to get there is worse than the walked street. No route is shorter than the straight lines,
   // so the plain one is only asked for when the steered one is long even against those.
-  if (walkedStrips && pathM(out.geometry) > OUT_MAX_LENGTH * pathM([origin, ...stops])) {
+  if ((walkedStrips || out.attempts > 1) && pathM(out.geometry) > OUT_MAX_LENGTH * pathM([origin, ...stops])) {
     try {
-      const plain = await wayOut(null);
+      const plain = await wayOut(null, false);
       if (pathM(out.geometry) > OUT_MAX_LENGTH * pathM(plain.geometry)) out = plain;
     } catch {
       // nothing plainer to compare with
