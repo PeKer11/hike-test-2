@@ -1,12 +1,14 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type CSSProperties } from "react";
+
+import { useBackToClose } from "@/lib/hooks/useBackToClose";
 
 import { recognitionLang, textLang, useSpeechInput } from "@/lib/speech/recognition";
 import { speak, stopSpeaking, ttsSupported } from "@/lib/walk/tts";
 
 import { Button } from "@/components/ui";
-import { ChevronDownIcon, CloseIcon, ImageIcon, MicIcon, PlanIcon, SlidersIcon, SpeakerIcon, StopIcon, WarnIcon } from "@/components/ui/icons";
+import { ChevronDownIcon, CloseIcon, ImageIcon, MicIcon, PlanIcon, SlidersIcon, SpeakerIcon, StopIcon, WarnIcon, CollapseIcon, ExpandIcon } from "@/components/ui/icons";
 import {
   DEFAULT_PACE_MIN_PER_KM,
   type AssistantState,
@@ -90,6 +92,10 @@ interface AssistantChatProps {
   walking?: boolean;
   /** A place name in the chat was tapped: bring it into view on the map. */
   onFocusPlace: (coordinates: Coordinates) => void;
+  /** The chat covers the screen. The planner owns this (it also lifts the sidebar and hides the tab bar). */
+  fullScreen?: boolean;
+  /** Absent: the chat offers no full-screen button. */
+  onFullScreenChange?: (full: boolean) => void;
   /** A walk has been built and can be started. */
   walkReady: boolean;
   onStart: (simulate: boolean) => void;
@@ -112,6 +118,7 @@ interface AssistantChatProps {
 const CHAT_KEY = "traike-assistant-chat";
 const NEAR_BOTTOM_PX = 48;
 const REVEAL_AFTER_MS = 200;
+const FULL_LABEL = { he: { enter: "צ׳אט במסך מלא", exit: "יציאה ממסך מלא" }, en: { enter: "Full-screen chat", exit: "Leave full screen" } } as const;
 
 /** The chat's own labels. What is sent to the assistant (theme messages, the limits summary) stays in the walker's language or English. */
 const COPY = {
@@ -423,7 +430,7 @@ function toAttraction(c: Candidate, params?: WalkParams): Attraction {
   };
 }
 
-export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, onClear, onEnableLearning, lang = "en" }: AssistantChatProps) {
+export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, onClear, onEnableLearning, lang = "en", fullScreen = false, onFullScreenChange }: AssistantChatProps) {
   const t = COPY[lang];
   const getCurrentWalkRef = useRef(getCurrentWalk);
   getCurrentWalkRef.current = getCurrentWalk;
@@ -558,6 +565,8 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
   // Restarted by every scroll event, so momentum has finished before the page moves.
   const revealWhenStill = () => {
     window.clearTimeout(revealTimer.current);
+    // Full screen has no page behind it to bring into view.
+    if (fullScreen) return;
     revealTimer.current = window.setTimeout(() => {
       swipeRef.current.moved = false;
       const box = boxRef.current;
@@ -570,6 +579,52 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
       if (below > 1) page.scrollBy({ top: below, behavior: "smooth" });
     }, REVEAL_AFTER_MS);
   };
+
+  // Full screen is a CSS switch in place: nothing remounts, so the draft, a pending reply and dictation carry on.
+  const fullButtonRef = useRef<HTMLButtonElement>(null);
+  const sidebarScrollRef = useRef(0);
+  const wasFullRef = useRef(false);
+  const setFull = (full: boolean) => {
+    if (full) sidebarScrollRef.current = boxRef.current?.closest("aside")?.scrollTop ?? 0;
+    onFullScreenChange?.(full);
+  };
+  useBackToClose(fullScreen, () => onFullScreenChange?.(false), "traikeChatFull");
+  useLayoutEffect(() => {
+    if (fullScreen) {
+      wasFullRef.current = true;
+      window.clearTimeout(revealTimer.current);
+      return;
+    }
+    if (!wasFullRef.current) return;
+    wasFullRef.current = false;
+    const side = boxRef.current?.closest("aside");
+    if (side) side.scrollTop = sidebarScrollRef.current;
+    const list = listRef.current;
+    if (list && atBottomRef.current) list.scrollTop = list.scrollHeight;
+    fullButtonRef.current?.focus({ preventScroll: true });
+  }, [fullScreen]);
+  // The keyboard covers part of the screen without resizing it in some browsers: follow what is really visible.
+  const [visible, setVisible] = useState<{ top: number; height: number } | null>(null);
+  useEffect(() => {
+    if (!fullScreen) return;
+    const vv = window.visualViewport;
+    const read = () => setVisible(vv ? { top: vv.offsetTop, height: vv.height } : null);
+    read();
+    vv?.addEventListener("resize", read);
+    vv?.addEventListener("scroll", read);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onFullScreenChange?.(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      vv?.removeEventListener("resize", read);
+      vv?.removeEventListener("scroll", read);
+      window.removeEventListener("keydown", onKey, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fullScreen]);
 
   const endSwipe = () => {
     swipeRef.current.touching = false;
@@ -793,7 +848,11 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
   };
 
   return (
-    <div className={`@container relative overflow-clip bg-cream font-app-sans ${walking ? "rounded-[14px] shadow-tk-soft" : "-mx-4 border-b border-tk-hair"}`}>
+    <div
+      className={`@container overflow-clip bg-cream font-app-sans ${fullScreen ? "tk-chat-full" : `relative ${walking ? "rounded-[14px] shadow-tk-soft" : "-mx-4 border-b border-tk-hair"}`}`}
+      {...(fullScreen ? { role: "dialog", "aria-modal": true, "aria-label": t.title } : {})}
+      style={fullScreen && visible ? ({ "--tk-vv-top": `${visible.top}px`, "--tk-vv-h": `${visible.height}px` } as CSSProperties) : undefined}
+    >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-y border-tk-hair bg-tk-bar px-4 py-2">
         <span className="whitespace-nowrap text-[15px] font-semibold text-tk-ink">
           {t.title}
@@ -831,10 +890,22 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
             <SlidersIcon className="h-[18px] w-[18px]" />
             {t.settingsTitle}
           </button>
+          {onFullScreenChange ? (
+            <button
+              ref={fullButtonRef}
+              type="button"
+              aria-label={fullScreen ? FULL_LABEL[lang].exit : FULL_LABEL[lang].enter}
+              title={fullScreen ? FULL_LABEL[lang].exit : FULL_LABEL[lang].enter}
+              className="-my-2 -me-2 flex h-11 w-11 shrink-0 items-center justify-center text-tk-body hover:text-tk-send"
+              onClick={() => setFull(!fullScreen)}
+            >
+              {fullScreen ? <CollapseIcon className="h-5 w-5" /> : <ExpandIcon className="h-5 w-5" />}
+            </button>
+          ) : null}
         </div>
       </div>
 
-      <div className="pb-[13px]">
+      <div className={fullScreen ? "tk-chat-full-body" : "pb-[13px]"}>
         <StartLocationPicker origin={origin} onPick={onSetOrigin} onApproximate={onFocusArea} lang={lang} />
         {settingsOpen && (
           <div className="mx-[17px] mt-[8px]">

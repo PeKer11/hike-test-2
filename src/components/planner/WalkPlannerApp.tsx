@@ -670,6 +670,7 @@ export function WalkPlannerApp({
     if (on) setRatedTap((n) => n + 1);
   };
   // "What's around" (R6-5): the full screen over the planner, or over the walk (places near the route, sheet at peek).
+  const [chatFull, setChatFull] = useState(false);
   const [exploreOpen, setExploreOpen] = useState<false | "plan" | "walk">(false);
   const [topRatedNote, setTopRatedNote] = useState("");
   useEffect(() => {
@@ -687,6 +688,10 @@ export function WalkPlannerApp({
       // Storage blocked: the choice just won't persist.
     }
   };
+  // Full-screen chat never outlives the screen it was opened on.
+  useEffect(() => {
+    setChatFull(false);
+  }, [walkMode, view, exploreOpen, isDetailsOpen]);
   // Details always open at the top, whatever the panel was scrolled to before.
   useEffect(() => {
     if (isDetailsOpen && asideRef.current) asideRef.current.scrollTop = 0;
@@ -1226,6 +1231,7 @@ export function WalkPlannerApp({
     bridge?.publish(
       {
         walkLive: walkMode,
+        chatFull,
         settings: walkSettings,
         signedIn: isSignedIn,
         // The Social tab badge counts friend requests and walk requests waiting for an answer.
@@ -4901,7 +4907,7 @@ export function WalkPlannerApp({
           walkMode && isDetailsOpen
             ? "absolute inset-x-0 bottom-0 z-[700] max-h-[70%] flex-none rounded-t-2xl shadow-[0_-4px_20px_rgba(30,61,47,0.18)] @4xl:static @4xl:max-h-none @4xl:flex-1 @4xl:rounded-none @4xl:shadow-none"
             : "relative"
-        } planner-sidebar ${bandScreen ? "tk-band-screen p-0 pb-6" : "p-[14px] pb-[26px] @4xl:p-[12px] @4xl:pb-[20px] @6xl:p-[14px] @6xl:pb-[26px]"}`}
+        } ${chatFull ? "!z-[860]" : ""} planner-sidebar ${bandScreen ? "tk-band-screen p-0 pb-6" : "p-[14px] pb-[26px] @4xl:p-[12px] @4xl:pb-[20px] @6xl:p-[14px] @6xl:pb-[26px]"}`}
         style={{
           width: hubTab ? "100%" : undefined,
           backgroundColor: bandScreen ? "var(--tk-cream)" : "var(--tk-sidebar-bg)",
@@ -5178,6 +5184,8 @@ export function WalkPlannerApp({
                   onToggle={(e) => { if (walkMode) setChatOpen(e.currentTarget.open); }}>
                 <summary className="cursor-pointer px-4 py-2.5 font-brand text-sm font-semibold text-tk-ink">{uiLang === "he" ? "צ׳אט עם Traike · תכנון מחדש" : "Chat with Traike · re-plan"}</summary>
                 <ScreenBoundary name="assistant-chat" {...guard}><AssistantChat
+                  fullScreen={chatFull}
+                  onFullScreenChange={setChatFull}
                   lang={uiLang === "he" ? "he" : "en"}
                   prefill={chatPrefill}
                   resetTick={chatResetTick}
@@ -5196,7 +5204,11 @@ export function WalkPlannerApp({
                       : wishlist.map((w) => ({ name: w.name, coordinates: w.coordinates }))
                   }
                   walking={walkMode}
-                  onFocusPlace={(coordinates) => focusOn(coordinates, 17)}
+                  onFocusPlace={(coordinates) => {
+                    // A tapped place is shown on the map, so full screen gets out of the way first.
+                    setChatFull(false);
+                    focusOn(coordinates, 17);
+                  }}
                   walkReady={walkPhase === "planned"}
                   onSetOrigin={(coordinates, source) => {
                     setOriginIsHere(source === "here");

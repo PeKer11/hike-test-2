@@ -33,6 +33,8 @@ export interface PlannerActions {
 
 interface BridgeState {
   walkLive: boolean;
+  /** The planner chat covers the screen: the tab bar steps aside. */
+  chatFull: boolean;
   settings: WalkSettings | null;
   signedIn: boolean;
   friendRequests: number;
@@ -46,7 +48,7 @@ interface BridgeState {
  * The planner owns all walk state; the shell only reads this and calls `actions`.
  */
 export class PlannerBridge {
-  private state: BridgeState = { walkLive: false, settings: null, signedIn: false, friendRequests: 0, walkRequests: [], requestsAvailable: false };
+  private state: BridgeState = { walkLive: false, chatFull: false, settings: null, signedIn: false, friendRequests: 0, walkRequests: [], requestsAvailable: false };
   private listeners = new Set<() => void>();
   /** Rebuilt by the planner every render and read only on a tap, so it never notifies. */
   actions: PlannerActions | null = null;

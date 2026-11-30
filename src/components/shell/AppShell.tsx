@@ -100,7 +100,7 @@ function Shell({ greetingName, suggestedPace, suggestedCategories }: AppShellPro
         </ScreenBoundary>
       ) : null}
 
-      <TabBar view={view} lang={lang} friendBadge={live.friendRequests} walkLive={live.walkLive} onNavigate={navigate} />
+      {live.chatFull ? null : <TabBar view={view} lang={lang} friendBadge={live.friendRequests} walkLive={live.walkLive} onNavigate={navigate} />}
       <Rail view={view} lang={lang} friendBadge={live.friendRequests} walkLive={live.walkLive} onNavigate={navigate} />
     </div>
   );
