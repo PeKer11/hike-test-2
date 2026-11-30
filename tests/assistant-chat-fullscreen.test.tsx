@@ -43,7 +43,10 @@ describe("full-screen chat", () => {
     expect(dialog.classList.contains("tk-chat-full")).toBe(true);
     expect(screen.getByTestId("assistant-chat-box")).toBe(box);
     expect(push).toHaveBeenCalledWith(expect.objectContaining({ traikeChatFull: true }), "");
-    fireEvent.click(screen.getByRole("button", { name: "יציאה ממסך מלא" }));
+    const exit = screen.getByRole("button", { name: "יציאה ממסך מלא" });
+    // The exit lives in the chat box itself, not in the title bar.
+    expect(box.contains(exit)).toBe(true);
+    fireEvent.click(exit);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByTestId("assistant-chat-box")).toBe(box);
     expect(input.value).toBe("טיוטה");

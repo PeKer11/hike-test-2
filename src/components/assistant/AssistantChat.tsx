@@ -862,18 +862,6 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
             <SlidersIcon className="h-[18px] w-[18px]" />
             {t.settingsTitle}
           </button>
-          {onFullScreenChange && fullScreen ? (
-            <button
-              ref={fullButtonRef}
-              type="button"
-              aria-label={FULL_LABEL[lang].exit}
-              title={FULL_LABEL[lang].exit}
-              className="-my-2 -me-2 flex h-11 w-11 shrink-0 items-center justify-center text-tk-body hover:text-tk-send"
-              onClick={() => setFull(false)}
-            >
-              <CollapseIcon className="h-5 w-5" />
-            </button>
-          ) : null}
         </div>
       </div>
 
@@ -914,17 +902,17 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
         <div className="tk-chat-box mx-[12px] mt-[10px] flex flex-col rounded-[12px] border-[1.5px] border-[var(--tk-ctl)]" data-testid="assistant-chat-box"
           ref={boxRef}
         >
-        {onFullScreenChange && !fullScreen ? (
-          // Inside the box, so it is on screen whenever the box is (the title bar can scroll away under the map).
+        {onFullScreenChange ? (
+          // Inside the box in both states, so entering and leaving full screen happen from the chat itself.
           <button
             ref={fullButtonRef}
             type="button"
-            aria-label={FULL_LABEL[lang].enter}
+            aria-label={fullScreen ? FULL_LABEL[lang].exit : FULL_LABEL[lang].enter}
             className="mx-[8px] mt-[6px] flex min-h-9 shrink-0 items-center gap-1.5 self-end rounded-full border border-tk-line bg-tk-bubble px-3 text-[14px] font-semibold text-tk-ink"
-            onClick={() => setFull(true)}
+            onClick={() => setFull(!fullScreen)}
           >
-            <ExpandIcon className="h-4 w-4" />
-            {FULL_LABEL[lang].short}
+            {fullScreen ? <CollapseIcon className="h-4 w-4" /> : <ExpandIcon className="h-4 w-4" />}
+            {fullScreen ? FULL_LABEL[lang].exit : FULL_LABEL[lang].short}
           </button>
         ) : null}
         <div className="relative min-h-[120px] flex-1">

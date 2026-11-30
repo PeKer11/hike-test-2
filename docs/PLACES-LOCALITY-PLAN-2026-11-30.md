@@ -1,0 +1,10 @@
+# Plan (Opus, 2026-11-30): stop point-in-polygon on Google coordinates (Terms 3.2.3(c)(iv)). Owner approved, but only if locality is good enough: CHECK FIRST (~8 places; if locality is often missing, stop and report).
+Check places: Jaffa cafe; Caesarea harbour restaurant; Giv'at Ada shop; Ramat Gan side of Bursa; Old City shop; kibbutz cafe; beach kiosk; Modi'in Illit place.
+Sites: tools.ts findThemePlaces allowed; find_nearby filter; find_clean_walk pool; set_start with area; set_start current-start-inside; rule-verdict.ts startOutside (use route line first point, ORS); check_safety -> meteoalarm warningsAt on state.origin.
+1. google-places-client FIELD_MASK + places.addressComponents -> GooglePlace.area {locality[], sub[], country?} (Pro tier, no cost change).
+2. town-boundary.ts: namedetails=1 on same Nominatim request; keep names + kind (town|suburb); export fetchTownNames.
+3. new src/lib/places/area-match.ts: areaKey (NFKC, strip niqqud/geresh/quotes, cut at first comma, יי->י, וו->ו); inArea(area,town): true|false|"unknown"; full-name equality or one part of hyphenated name equals other name; never substring (Modi'in Illit != Modi'in); suburb town compares sub only; no components = unknown.
+4. Candidate.area?, stripped after 24h in expireCandidates, validated in asState (cleanUntrustedText, short arrays), never shown to model.
+5. For Google candidates (GOOGLE_PLACE_ID) keep only inArea===true; unknown left out and counted in note; others keep insideBoundary. set_start stores state.originPlaceId (route.ts clears when body.origin moves). check_safety with Google-place start: coverage by country IL, list every active Israel warning.
+6. rule-verdict startOutside = !inside[0] of route line. 7. comment on insideBoundary: never pass Places coords.
+Tests: area-match.test.ts (TLV-Yafo+Jaffa match "Tel Aviv"; Ramat Gan no; בנימינה-גבעת עדה matches בנימינה; Modi'in Illit no; קרית=קריית; Jaffa suburb city-only no; none=unknown); assistant-area-places.test.ts (3 filters; insideBoundary never called with Google coords); update assistant-area-start fixtures; namedetails; route first point; TTL strip.
