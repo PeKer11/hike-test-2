@@ -690,6 +690,8 @@ export async function acceptOffer(index: number, input: AssistantState, budget: 
     ...input,
     params,
     noRepeatFromLoop,
+    // Accepting a checked route is an answer to the limits too: the chip showed what will be built.
+    limitsSettled: true,
     // The tapped stops are the walk now (rough ground accepted for them stays accepted).
     chosen: option.stopIds,
     ...(set.weatherAnswered ? { weatherAnswer: localDay(params, Date.now()) } : {}),

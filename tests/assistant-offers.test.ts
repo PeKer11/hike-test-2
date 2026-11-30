@@ -61,6 +61,12 @@ describe("server-owned offers", () => {
     expect(r.reply.startsWith("המסלול שבדקתי לא עומד בכללים שלך")).toBe(true);
   });
 
+  it("an offer made before the limits were discussed still builds on a tap", async () => {
+    const first = await ask({ ...state({ endDistanceKm: 0, timeMinutes: 60 }), limitsSettled: false }, "כמה זה ייקח", script(tool("estimate_walk", BOTH), say("מה תרצה?")) as never);
+    const r = await runOfferTurn({ state: first.state, message: first.choices![0] });
+    expect(r!.action).toBeDefined();
+  });
+
   it("the server's chips replace chips the model offers in the same turn", async () => {
     const call = script(tool("build_walk", BOTH), tool("offer_choices", { options: ["משהו אחר", "עוד משהו"] }), say("בחר"));
     const r = await ask(state({ endDistanceKm: 0, timeMinutes: 60 }), "תבנה", call as never);
