@@ -114,18 +114,71 @@ describe("planner chat scrolling (R6-3)", () => {
   });
 });
 
-describe("the input stays reachable on a short phone (review M5)", () => {
-  it("the box is pinned to the bottom of the screen's scroller and the list is capped at 40% of the screen", async () => {
+describe("the chat box: the composer never covers the messages", () => {
+  const thirty = () => Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `הודעה ${i}` }));
+
+  it("holds the list and the composer, with nothing pinned over the list and no screen-height cap", async () => {
     store.set("traike-assistant-chat", "c1");
-    rows = Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `הודעה ${i}` }));
+    rows = thirty();
     const { container } = render(<AssistantChat {...props} />);
     await screen.findByText("הודעה 29");
-    expect(screen.getByTestId("assistant-messages").className).toContain("max-h-[min(40dvh,520px)]");
+    const box = screen.getByTestId("assistant-chat-box");
+    const list = screen.getByTestId("assistant-messages");
     const form = screen.getByPlaceholderText(/הבימה/).closest("form")!;
-    expect(form.className).toContain("sticky");
-    expect(form.className).toContain("bottom-0");
-    // overflow-hidden would make the chat its own scroll box and the pin would do nothing.
-    expect((container.firstChild as HTMLElement).className).toContain("overflow-clip");
+    expect(box.contains(list)).toBe(true);
+    expect(box.contains(form)).toBe(true);
+    expect(list.contains(form)).toBe(false);
+    expect(form.className).not.toContain("sticky");
+    expect(list.className).not.toContain("max-h-");
     expect((container.firstChild as HTMLElement).className).not.toContain("overflow-hidden");
+  });
+
+  it("theme chips show only in an empty chat, inside the list", async () => {
+    render(<AssistantChat {...props} />);
+    const chip = () => screen.queryByRole("button", { name: "הליכה משלי" });
+    expect(screen.getByTestId("assistant-messages").contains(chip())).toBe(true);
+    await sendText("קפה");
+    await act(async () => answer({ chatId: "c1", reply: "בסדר", state: { candidates: [], params: {} } }));
+    await screen.findByText("בסדר");
+    expect(chip()).toBeNull();
+  });
+
+  it("the composer is one line, in a row with Send", () => {
+    render(<AssistantChat {...props} />);
+    const input = screen.getByPlaceholderText(/הבימה/);
+    expect(input.getAttribute("rows")).toBe("1");
+    expect(input.parentElement!.contains(screen.getByRole("button", { name: "שליחה" }))).toBe(true);
+  });
+
+  it("a reply taller than the list opens at its first line, and stays there", async () => {
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return { top: this.hasAttribute("data-last-message") ? 400 : 100 } as DOMRect;
+    });
+    const view = render(<AssistantChat {...props} />);
+    const s = geometry(screen.getByTestId("assistant-messages"));
+    await sendText("קפה");
+    await act(async () => answer({ chatId: "c1", reply: "תשובה ארוכה", state: { candidates: [], params: {} } }));
+    await screen.findByText("תשובה ארוכה");
+    expect(s.get()).toBe(900 + 300);
+    view.rerender(<AssistantChat {...props} walkReady />);
+    expect(s.get()).toBe(900 + 300);
+    height.mockRestore();
+    rect.mockRestore();
+  });
+
+  it("Start walk is scrolled into view only when the walker is at the bottom", async () => {
+    store.set("traike-assistant-chat", "c1");
+    rows = thirty();
+    const view = render(<AssistantChat {...props} />);
+    await screen.findByText("הודעה 29");
+    const s = geometry(screen.getByTestId("assistant-messages"));
+    s.set(0);
+    view.rerender(<AssistantChat {...props} walkReady />);
+    expect(s.get()).toBe(0);
+    view.rerender(<AssistantChat {...props} />);
+    s.set(612);
+    view.rerender(<AssistantChat {...props} walkReady />);
+    expect(s.get()).toBe(900);
   });
 });

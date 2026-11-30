@@ -553,3 +553,12 @@ body {
   border-radius: 999px;
   background: #c4673a;
 }
+
+/* Planner chat box: the message list scrolls inside it, the composer sits below the list and never over it. */
+.tk-chat-box { position: relative; height: clamp(260px, calc(60dvh - 126px), 560px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+/* One extra pixel makes the box its own scroll container, so a swipe on the composer does not move the page. */
+.tk-chat-box::after { content: ""; position: absolute; top: 100%; inset-inline-start: 0; width: 1px; height: 1px; }
+@media (min-width: 768px) { .tk-chat-box { height: clamp(320px, calc(100dvh - 240px), 640px); } }
+@media (max-height: 500px) { .tk-chat-box { height: clamp(220px, calc(100dvh - 150px), 300px); } }
+/* A keyboard that shrinks the page: while typing, the map gives its room to the box. */
+@media (max-width: 767px) and (max-height: 500px) { .tk-planner:has(.tk-chat-box:focus-within) .tk-plan-map:not(.tk-walk-map) { display: none; } }

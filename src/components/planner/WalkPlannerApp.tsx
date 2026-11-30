@@ -4838,7 +4838,7 @@ export function WalkPlannerApp({
        window's, so the embedded planner stacks and the expanded one splits.
        The flex row lives on the child, not here — an element can't match its
        own container query, so `@4xl:flex-row` would silently never fire. */
-    <div className="@container relative h-full w-full overflow-hidden bg-cream font-brand text-charcoal">
+    <div className="tk-planner @container relative h-full w-full overflow-hidden bg-cream font-brand text-charcoal">
       {walkSettingsLoaded && consentChecked && walkSettings.learningConsent === "unset" ? (
         <ConsentGate
           lang={uiLang}
@@ -5944,7 +5944,7 @@ export function WalkPlannerApp({
       {/* The wrapper is the flex item the map section used to be. Our routing credit sits in flow right under the map
           (Plan) or at the bottom of the walk sheet (Live Walk), never on the map's edge. */}
       <div
-        className={`flex-col ${walkMode ? "@4xl:order-2 @4xl:h-full @4xl:min-h-0 @4xl:flex-1" : "@3xl:order-2 @3xl:h-full @3xl:min-h-0 @3xl:flex-1"} ${
+        className={`tk-plan-map ${walkMode || mapFull ? "tk-walk-map " : ""}flex-col ${walkMode ? "@4xl:order-2 @4xl:h-full @4xl:min-h-0 @4xl:flex-1" : "@3xl:order-2 @3xl:h-full @3xl:min-h-0 @3xl:flex-1"} ${
           walkMode || mapFull
             ? "order-1 h-full min-h-0 flex-1"
             : "order-1 h-[40%] min-h-[200px] shrink-0 border-b-[1.5px] border-[var(--tk-ctl)] @3xl:border-b-0"

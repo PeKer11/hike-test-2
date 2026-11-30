@@ -51,7 +51,7 @@ describe("the assistant chat icons", () => {
     render(<AssistantChat {...props} />);
     const add = screen.getByRole("button", { name: "Add image" });
     expect(add.querySelector("svg")).not.toBeNull();
-    expect(add.textContent).toBe("Add image");
+    expect(add.textContent).toBe("");
     const custom = screen.getByRole("button", { name: "Custom Walk" });
     expect(custom.querySelector("svg")).not.toBeNull();
     expect(custom.textContent).toBe("Custom Walk");

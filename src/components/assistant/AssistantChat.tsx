@@ -24,7 +24,7 @@ import { AssistantSettings, PACE_PRESETS, paceLabel, useAssistantDefaults, type 
 import { StartLocationPicker } from "./StartLocationPicker";
 import type { Attraction, AttractionCategory, Coordinates } from "@/lib/types";
 import { ACCESS_PROFILES } from "@/lib/walk/access";
-import { BTN_ALT, BTN_ALT_SM, chipCell } from "@/components/ui/panel-style";
+import { BTN_ALT_SM, chipCell } from "@/components/ui/panel-style";
 import { isExploreRequest } from "@/lib/walk/chat/explore";
 import { asksWhatRemembered, MEMORY_COPY, type ProposedMemory } from "@/lib/preferences/memory-proposal";
 
@@ -131,7 +131,7 @@ const COPY = {
     startWalk: "Start walk",
     simulate: "Simulate (10×)",
     thinking: "Thinking…",
-    placeholder: "I want to see Habima Square, the Jaffa port, and a good market",
+    placeholder: "Habima, a market, Jaffa…",
     addImage: "Add image",
     removeImage: "Remove image",
     customWalk: "Custom Walk",
@@ -179,7 +179,7 @@ const COPY = {
     startWalk: "התחלת הליכה",
     simulate: "הדמיה (פי 10)",
     thinking: "חושב…",
-    placeholder: "אני רוצה לעבור בכיכר הבימה, שוק טוב ולסיים בנמל יפו לקראת שקיעה",
+    placeholder: "כיכר הבימה, שוק, נמל יפו…",
     addImage: "הוספת תמונה",
     removeImage: "הסרת תמונה",
     customWalk: "הליכה משלי",
@@ -496,6 +496,7 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const [copiedAt, setCopiedAt] = useState<number | null>(null);
   const refreshChats = useCallback(async () => {
@@ -515,15 +516,38 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
   const atBottomRef = useRef(true);
   const [showNewest, setShowNewest] = useState(false);
   const lastRole = messages[messages.length - 1]?.role;
+  const seenRef = useRef<{ count: number; role?: string }>({ count: 0 });
+  // The message count whose long reply was opened at its first line: later renders must not pull it to the end.
+  const openedAtStartRef = useRef(0);
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return;
+    const seen = seenRef.current;
+    seenRef.current = { count: messages.length, role: lastRole };
+    if (messages.length === 0) {
+      list.scrollTop = 0;
+      openedAtStartRef.current = 0;
+      atBottomRef.current = true;
+      setShowNewest(false);
+      return;
+    }
+    if (openedAtStartRef.current === messages.length) return;
+    openedAtStartRef.current = 0;
     if (lastRole === "user" || atBottomRef.current) {
+      const isReply = lastRole === "assistant" && seen.role === "user" && messages.length === seen.count + 1;
+      const reply = isReply ? list.querySelector<HTMLElement>("[data-last-message]") : null;
+      if (reply && reply.offsetHeight > list.clientHeight) {
+        list.scrollTop += reply.getBoundingClientRect().top - list.getBoundingClientRect().top;
+        openedAtStartRef.current = messages.length;
+        atBottomRef.current = false;
+        setShowNewest(true);
+        return;
+      }
       list.scrollTop = list.scrollHeight;
       atBottomRef.current = true;
       setShowNewest(false);
     } else if (lastRole === "assistant") setShowNewest(true);
-  }, [messages.length, lastRole, pending]);
+  }, [messages.length, lastRole, pending, walkReady, isBuilding]);
 
   // The open chat survives a reload or a discarded tab: its id is kept on this device until New chat / Clear.
   const rememberChat = (id: string | null) => {
@@ -817,7 +841,8 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
           </ul>
         )}
 
-        <div className="relative">
+        <div className="tk-chat-box mx-[12px] mt-[10px] flex flex-col rounded-[12px] border-[1.5px] border-[var(--tk-ctl)]" data-testid="assistant-chat-box">
+        <div className="relative min-h-0 flex-1">
         <div
           ref={listRef}
           data-testid="assistant-messages"
@@ -827,12 +852,15 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
             atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
             if (atBottomRef.current) setShowNewest(false);
           }}
-          className={`mx-[17px] mt-[10px] touch-pan-y overscroll-contain empty:hidden ${messages.length > 0 ? "max-h-[min(40dvh,520px)] space-y-2 overflow-y-auto" : "space-y-2"}`}
+          className="h-full touch-pan-y overflow-y-auto overscroll-contain px-[8px]"
         >
+          {/* Always one pixel taller than the list, so a swipe inside the box never chains to the page. */}
+          <div className="min-h-[calc(100%+1px)] space-y-2 py-[8px]">
           {messages.map((m, i) => (
             <div
               key={i}
               dir="auto"
+              data-last-message={i === messages.length - 1 ? "" : undefined}
               title={copiedAt === i ? undefined : t.clickToCopy}
               onClick={(e) => {
                 // A drag-selection or a click on a place link keeps its own meaning; a plain click copies the message.
@@ -941,6 +969,31 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
             </div>
           )}
           {pending && <p className="text-[13px] text-charcoal/60">{t.thinking}</p>}
+          {messages.length === 0 && !pending && !isBuilding && (
+            // Theme shortcuts, only in an empty chat; typing still works.
+            <div className="grid grid-cols-2 gap-[7px]">
+              {THEMES.map((th) => (
+                <button
+                  key={th.id}
+                  type="button"
+                  aria-pressed={themes.includes(th.id)}
+                  onClick={() => setThemes((cur) => (cur.includes(th.id) ? cur.filter((l) => l !== th.id) : [...cur, th.id]))}
+                  className={`${chipCell(themes.includes(th.id))} min-w-0 !justify-start gap-2 pe-2 ps-1.5 text-[15px]`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={th.image} alt="" aria-hidden className="h-[30px] w-[30px] shrink-0 rounded-[6px] object-cover" />
+                  {th.label[lang]}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => inputRef.current?.focus()}
+                className={`${chipCell(false)} min-w-0 !justify-start gap-2 !border-dashed bg-transparent text-[15px]`}
+              >
+                <PlanIcon className="h-5 w-5 shrink-0" />{t.customWalk}
+              </button>
+            </div>
+          )}
+          </div>
         </div>
         {showNewest && (
           <button
@@ -959,33 +1012,9 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
         )}
         </div>
 
-        {(error || mic.error) && <p className="mx-[17px] mt-2 text-[13px] text-red-700">{error ?? mic.error}</p>}
+        {(error || mic.error) && <p className="px-[8px] pt-1 text-[13px] text-red-700">{error ?? mic.error}</p>}
 
-        {/* Pinned to the bottom of the screen's scroller: after a long chat on a short phone the box is still there. */}
-        <form onSubmit={(e) => void send(e)} className="sticky bottom-0 z-20 mt-[12px] space-y-[11px] bg-cream px-[17px] pb-[6px] pt-[6px]">
-          <textarea
-            ref={inputRef}
-            dir="auto"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onPaste={(e) => {
-              const files = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
-              if (files.length) {
-                e.preventDefault();
-                void addImages(files);
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                e.currentTarget.form?.requestSubmit();
-              }
-            }}
-            rows={2}
-            disabled={!hydrated}
-            placeholder={t.placeholder}
-            className="block min-h-[76px] w-full resize-y rounded-[10px] border-[1.5px] border-[var(--tk-ctl)] bg-cream px-3 py-2 text-[16px] leading-[1.5] text-tk-ink placeholder:text-charcoal/50 focus:outline-2 focus:outline-offset-1 focus:outline-forest"
-          />
+        <form ref={formRef} onSubmit={(e) => void send(e)} className="shrink-0 space-y-[6px] border-t border-tk-hair bg-cream px-[8px] pb-[8px] pt-[6px]">
           <div className="flex flex-wrap items-center gap-[7px]">
             <input
               ref={fileInputRef}
@@ -1002,10 +1031,11 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
               type="button"
               disabled={images.length >= MAX_IMAGES}
               onClick={() => fileInputRef.current?.click()}
-              className={BTN_ALT_SM}
+              aria-label={t.addImage}
+              title={t.addImage}
+              className={`${BTN_ALT_SM} !w-11 shrink-0 !px-0`}
             >
               <ImageIcon />
-              {t.addImage}
             </button>
             {images.map((src, i) => (
               <span key={i} className="relative">
@@ -1021,59 +1051,6 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
                 </button>
               </span>
             ))}
-          </div>
-          {!pending && !isBuilding && (
-            // Theme shortcuts: one scrollable row between the input and Send; typing still works.
-            <div
-              onWheel={(e) => {
-                if (e.deltaY) e.currentTarget.scrollLeft += e.deltaY;
-              }}
-              onMouseDown={(e) => {
-                // Click-and-drag scrolling; a drag must not fire the pill under the cursor.
-                const row = e.currentTarget;
-                const startX = e.clientX;
-                const startLeft = row.scrollLeft;
-                let moved = false;
-                const onMove = (ev: MouseEvent) => {
-                  if (Math.abs(ev.clientX - startX) > 4) moved = true;
-                  row.scrollLeft = startLeft - (ev.clientX - startX);
-                };
-                const onUp = () => {
-                  window.removeEventListener("mousemove", onMove);
-                  window.removeEventListener("mouseup", onUp);
-                  if (moved) {
-                    const block = (ev: MouseEvent) => ev.stopPropagation();
-                    row.addEventListener("click", block, { capture: true, once: true });
-                    setTimeout(() => row.removeEventListener("click", block, true), 0);
-                  }
-                };
-                window.addEventListener("mousemove", onMove);
-                window.addEventListener("mouseup", onUp);
-              }}
-              className="-mx-[17px] flex cursor-grab select-none gap-[7px] active:cursor-grabbing overflow-x-auto px-[17px] pb-[6px] [&::-webkit-scrollbar]:h-[6px] [&::-webkit-scrollbar-track]:mx-[17px] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-paper [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-tk-send"
-            >
-              {THEMES.map((th) => (
-                <button
-                  key={th.id}
-                  type="button"
-                  aria-pressed={themes.includes(th.id)}
-                  onClick={() => setThemes((cur) => (cur.includes(th.id) ? cur.filter((l) => l !== th.id) : [...cur, th.id]))}
-                  className={`${chipCell(themes.includes(th.id))} shrink-0 gap-2 whitespace-nowrap pe-3 ps-1.5 text-[15px]`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={th.image} alt="" aria-hidden className="h-[30px] w-[30px] rounded-[6px] object-cover" />
-                  {th.label[lang]}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => inputRef.current?.focus()}
-                className={`${chipCell(false)} shrink-0 gap-2 whitespace-nowrap !border-dashed bg-transparent text-[15px]`}
-              >
-                <PlanIcon className="h-5 w-5" />{t.customWalk}
-              </button>
-            </div>
-          )}
-          <div className="flex items-center gap-[8px]">
             {mic.supported && (
               <button
                 type="button"
@@ -1085,7 +1062,7 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
                 aria-label={mic.listening ? t.stopDictation : t.dictate}
                 aria-pressed={mic.listening}
                 title={mic.listening ? t.stopDictation : t.dictate}
-                className={`${BTN_ALT} w-12 shrink-0 !px-0 ${mic.listening ? "animate-pulse !border-terra !bg-terra !text-on-accent" : ""}`}
+                className={`${BTN_ALT_SM} !w-11 shrink-0 !px-0 ${mic.listening ? "animate-pulse !border-terra !bg-terra !text-on-accent" : ""}`}
               >
                 <MicIcon />
               </button>
@@ -1097,15 +1074,40 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
                 onClick={() => setMicLang(shownMicLang === "he" ? "en" : "he")}
                 aria-label={shownMicLang === "he" ? t.dictHe : t.dictEn}
                 title={shownMicLang === "he" ? t.dictHe : t.dictEn}
-                className={`${BTN_ALT} shrink-0 !px-3 !text-[14px]`}
+                className={`${BTN_ALT_SM} !w-auto shrink-0 !px-3 !text-[14px]`}
               >
                 {shownMicLang === "he" ? "עב" : "EN"}
               </button>
             )}
+          </div>
+          <div className="flex items-end gap-[8px]">
+            <textarea
+              ref={inputRef}
+              dir="auto"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onPaste={(e) => {
+                const files = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
+                if (files.length) {
+                  e.preventDefault();
+                  void addImages(files);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
+              rows={1}
+              disabled={!hydrated}
+              placeholder={t.placeholder}
+              className="block max-h-[92px] min-h-12 min-w-0 flex-1 resize-none [field-sizing:content] rounded-[10px] border-[1.5px] border-[var(--tk-ctl)] bg-cream px-3 py-[10px] text-[16px] leading-[1.5] text-tk-ink placeholder:text-charcoal/50 focus:outline-2 focus:outline-offset-1 focus:outline-forest"
+            />
             <button
               type="submit"
               disabled={!hydrated || pending || isBuilding || (!text.trim() && images.length === 0 && themes.length === 0)}
-              className="block h-12 min-w-0 flex-1 rounded-full bg-terra text-[16px] font-semibold leading-none text-on-accent shadow-[0_3px_0_var(--tk-lip)] transition-colors hover:bg-terra/90 active:translate-y-[2px] active:shadow-[0_1px_0_var(--tk-lip)] disabled:cursor-not-allowed disabled:bg-terra/40 disabled:shadow-none"
+              className="block h-12 shrink-0 rounded-full px-5 bg-terra text-[16px] font-semibold leading-none text-on-accent shadow-[0_3px_0_var(--tk-lip)] transition-colors hover:bg-terra/90 active:translate-y-[2px] active:shadow-[0_1px_0_var(--tk-lip)] disabled:cursor-not-allowed disabled:bg-terra/40 disabled:shadow-none"
             >
               {isBuilding ? t.building : !hydrated ? t.loading : t.send}
             </button>
@@ -1122,6 +1124,7 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
             )}
           </div>
         </form>
+        </div>
 
       </div>
     </div>
