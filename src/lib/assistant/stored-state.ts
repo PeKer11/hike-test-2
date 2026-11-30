@@ -65,6 +65,12 @@ export function cleanOffer(raw: unknown): Offer | undefined {
   return options.length ? { origin, options } : undefined;
 }
 
+const cleanNames = (v: unknown): string[] => (Array.isArray(v) ? v.slice(0, 4).map((n) => cleanText(n, MAX_STORED_AREA)).filter(Boolean) : []);
+const cleanArea = (a: NonNullable<Candidate["area"]>): NonNullable<Candidate["area"]> => {
+  const country = cleanText(a.country, 40);
+  return { locality: cleanNames(a.locality), sub: cleanNames(a.sub), ...(country ? { country } : {}) };
+};
+
 export function asState(raw: unknown): AssistantState {
   const s = (raw ?? {}) as Partial<AssistantState>;
   const params = { ...(s.params ?? {}) } as Record<string, unknown>;
@@ -99,7 +105,7 @@ export function asState(raw: unknown): AssistantState {
   return {
     origin: parseOrigin(s.origin),
     params: params as AssistantState["params"],
-    candidates: candidates.map(({ themeKind, ...c }) => ({ ...c, ...(THEME_KINDS.includes(themeKind as ThemeKind) ? { themeKind } : {}), name: cleanText(c.name, MAX_STORED_NAME) })),
+    candidates: candidates.map(({ themeKind, area, ...c }) => ({ ...c, ...(area ? { area: cleanArea(area) } : {}), ...(THEME_KINDS.includes(themeKind as ThemeKind) ? { themeKind } : {}), name: cleanText(c.name, MAX_STORED_NAME) })),
     chosen: Array.isArray(s.chosen) ? s.chosen.filter((x): x is string => typeof x === "string").slice(0, MAX_STORED_CANDIDATES) : [],
     limitsSettled: s.limitsSettled === true,
     ...(offer ? { offer } : {}),

@@ -47,6 +47,8 @@ describe("google-places-client", () => {
         coordinates: { lat: 32.07, lng: 34.77 },
         primaryType: "performing_arts_theater",
         types: ["performing_arts_theater"],
+        // Every Google place carries its address marker, empty when Google named no town.
+        area: { locality: [], sub: [] },
       },
     ]);
     const init = fetchMock.mock.calls[0][1] as RequestInit;

@@ -124,6 +124,7 @@ function metresToRing(p: Coordinates, ring: number[][]): number {
   return best;
 }
 
+// Never pass Google Places coordinates here (Maps Platform Terms 3.2.3(c)(iv)): use inArea on the place's address.
 export function insideBoundary(p: Coordinates, boundary: Boundary, slackM = BOUNDARY_SLACK_M): boolean {
   return boundary.some((ring) => inRing(p, ring) || (slackM > 0 && metresToRing(p, ring) <= slackM));
 }

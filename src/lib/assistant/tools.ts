@@ -9,7 +9,7 @@ import type { ToolDef } from "@/lib/llm/providers/openai-tools";
 import type { AttractionCategory, Coordinates } from "@/lib/types";
 import { appUserAgent } from "@/lib/api/http-identity";
 import { HAZARD_ATTRIBUTION, HAZARD_RADIUS_KM, hazardUrl, parseHazardCounts, seasonalNotes } from "@/lib/safety/nature-hazards";
-import { inSafetyCoverage, parseWarnings, SAFETY_ATTRIBUTION, SAFETY_FEED_URL, warningsAt } from "@/lib/safety/meteoalarm";
+import { activeWarnings, inSafetyCoverage, parseWarnings, SAFETY_ATTRIBUTION, SAFETY_FEED_URL, warningsAt } from "@/lib/safety/meteoalarm";
 import { assessWalkWindow, endsAfterDark, FORECAST_ATTRIBUTION, forecastUrl, nextDryStart, parseForecast, parseSunrises, parseSunsets, suggestStart } from "@/lib/weather/forecast";
 import { getMatrix } from "@/lib/api/ors-client";
 import { haversineDistance, toOrsCoord } from "@/lib/utils/geo";
@@ -17,7 +17,8 @@ import { ACCESS_PROFILES, isAccess, routeModeFor } from "@/lib/walk/access";
 import { formatClock, localTimeOnDay, nextLocalTime, parseHHMM, tzOffsetMin } from "@/lib/walk/clock";
 import { bestOrderWithRules, type StopOrder } from "@/lib/walk/stop-order";
 import { bestOrder, insideBoundary, pickSpread } from "@/lib/walk/loop-search";
-import { fetchTownBoundary, fetchTownFootprint } from "@/lib/walk/town-boundary";
+import { fetchTownArea, fetchTownBoundary, fetchTownFootprint } from "@/lib/walk/town-boundary";
+import { inArea, type PlaceArea, type TownArea } from "@/lib/places/area-match";
 import { searchPlaces } from "@/lib/api/nominatim-client";
 import { fetchForbiddenWays } from "@/lib/walk/forbidden-ways";
 import { makeBudget, matrixCoolingDown, noteMatrixError, type RoutingBudget } from "@/lib/walk/routing-budget";
@@ -615,6 +616,7 @@ function addCandidates(state: AssistantState, found: Candidate[]): Candidate[] {
         existing.ratingCount = c.ratingCount;
       }
       if (c.themeKind) existing.themeKind = c.themeKind;
+      if (c.area) existing.area = c.area;
       result.push(existing);
       continue;
     }
@@ -670,10 +672,10 @@ async function findThemePlaces(state: AssistantState, radiusArg: number | undefi
   const origin = state.origin;
   if (!origin) return { output: JSON.stringify({ error: "no start point yet: ask where they are" }), state };
   const radius = Math.min(MAX_NEARBY_RADIUS_M, radiusArg ?? (state.params.radiusKm ? state.params.radiusKm * 1000 : DEFAULT_NEARBY_RADIUS_M));
-  const boundary = state.params.stayInArea ? await fetchTownBoundary(state.params.stayInArea) : null;
+  const town = await townOf(state.params.stayInArea);
   const dist = (p: GooglePlace) => haversineDistance(origin, p.coordinates);
   const allowed = (p: GooglePlace) =>
-    !state.avoid?.placeIds.includes(p.placeId) && !state.avoid?.spots.some((s) => haversineDistance(s, p.coordinates) <= 40) && !state.exclude?.placeIds.includes(p.placeId) && (!boundary || insideBoundary(p.coordinates, boundary));
+    !state.avoid?.placeIds.includes(p.placeId) && !state.avoid?.spots.some((s) => haversineDistance(s, p.coordinates) <= 40) && !state.exclude?.placeIds.includes(p.placeId) && placedIn(p, town) === true;
   // With no start time the walk starts now, so a place closed now is not a stop.
   const open = (p: GooglePlace) => state.params.startAt !== undefined || p.openNow !== false;
   const found = new Map<string, { place: GooglePlace; kind: ThemeKind }>();
@@ -720,6 +722,7 @@ async function findThemePlaces(state: AssistantState, radiusArg: number | undefi
       category: kind === "market" ? ("shopping" as const) : ("food" as const),
       themeKind: kind,
       placeId: p.placeId,
+      ...(p.area ? { area: p.area } : {}),
       distanceMeters: Math.round(dist(p)),
       ...(p.rating !== undefined ? { rating: p.rating, ratingCount: p.ratingCount } : {}),
       ...(p.openNow === false ? { openNow: false } : {}),
@@ -768,6 +771,29 @@ const offTheme = (c: Candidate, state: AssistantState): boolean =>
 
 /** Places that may stand in for a stop in an offered alternative. */
 const sparesFor = (list: Candidate[], state: AssistantState): Candidate[] => list.filter((c) => !saidNo(c, state) && !(state.params.theme?.only && offTheme(c, state)));
+
+/** The town the walker asked to stay in: its outline for map data, its names for Google places. */
+async function townOf(name: string | undefined): Promise<TownFilter> {
+  if (!name) return { boundary: null, area: null };
+  const boundary = await fetchTownBoundary(name);
+  return { boundary, area: await fetchTownArea(name) };
+}
+interface TownFilter {
+  boundary: Awaited<ReturnType<typeof fetchTownBoundary>>;
+  area: TownArea | null;
+}
+
+/**
+ * A Google place (it carries its address) is judged by the town in that address, never by its coordinates against an
+ * outline; anything else by the outline. "unknown": Google named no town, so the place is left out and counted.
+ */
+function placedIn(c: { coordinates: Coordinates; area?: PlaceArea }, town: TownFilter): boolean | "unknown" {
+  if (c.area) return town.area ? inArea(c.area, town.area, c.coordinates) : true;
+  return !town.boundary || insideBoundary(c.coordinates, town.boundary);
+}
+
+/** The Google place a point was taken from, when it was (set_start copies a candidate's coordinates). */
+const googlePlaceAt = (state: AssistantState, point: Coordinates): Candidate | undefined => state.candidates.find((c) => c.area && haversineDistance(c.coordinates, point) < 1);
 
 /** A themed walk with no themed place found yet: the server searches itself, whatever the model did. */
 const needsThemeSearch = (state: AssistantState): boolean =>
@@ -976,6 +1002,7 @@ export async function runTool(
           category: "other" as const,
           ...themeTag(p),
           placeId: p.placeId,
+          ...(p.area ? { area: p.area } : {}),
           ...(p.hours ? { hours: p.hours } : {}),
           ...(p.wheelchairEntrance !== undefined ? { wheelchairEntrance: p.wheelchairEntrance } : {}),
           distanceMeters: state.origin
@@ -1019,10 +1046,12 @@ export async function runTool(
       const places = (await searchNearbyPlaces(category, anchor, radius, 20, true)).filter(
         (p) => !avoid?.placeIds.includes(p.placeId) && !avoid?.spots.some((s) => haversineDistance(s, p.coordinates) <= 40) && !state.exclude?.placeIds.includes(p.placeId),
       );
-      const boundary = state.params.stayInArea ? await fetchTownBoundary(state.params.stayInArea) : null;
-      const inTown = boundary ? places.filter((p) => insideBoundary(p.coordinates, boundary)) : places;
+      const town = await townOf(state.params.stayInArea);
+      const judgedTown = places.map((p) => ({ p, in: state.params.stayInArea ? placedIn(p, town) : true }));
+      const inTown = judgedTown.filter((x) => x.in === true).map((x) => x.p);
+      const unplaced = judgedTown.filter((x) => x.in === "unknown").length;
       // Never quietly hand back places outside the town the walker asked to stay in.
-      if (boundary && inTown.length === 0 && places.length > 0) {
+      if (state.params.stayInArea && inTown.length === 0 && places.length > 0) {
         return { output: JSON.stringify({ error: `no ${category} places found inside ${state.params.stayInArea}: tell the walker, do not use places outside it` }), state };
       }
       const ranked = inTown
@@ -1038,12 +1067,20 @@ export async function runTool(
           ...(p.openNow === false ? { openNow: false } : {}),
           ...(p.hours ? { hours: p.hours } : {}),
           ...(p.wheelchairEntrance !== undefined ? { wheelchairEntrance: p.wheelchairEntrance } : {}),
+          ...(p.area ? { area: p.area } : {}),
         }))
         // Near first; a better-rated place may edge ahead (one star is worth about 400 m), but only inside the radius that was asked for.
         .sort((a, b) => a.distanceMeters - (placeScore(a) - RATING_PRIOR_SCORE) * RATING_M_PER_STAR - (b.distanceMeters - (placeScore(b) - RATING_PRIOR_SCORE) * RATING_M_PER_STAR));
       const picked = args.spread === true ? pickSpread(ranked, wanted, anchor) : ranked.slice(0, wanted);
       const found = addCandidates(state, picked);
-      const unchecked = state.params.stayInArea && !boundary ? `\nNOTE: the outline of ${state.params.stayInArea} could not be found, so these places were not checked against it: tell the walker.` : "";
+      const checked = Boolean(town.boundary || town.area);
+      const unchecked = !state.params.stayInArea
+        ? ""
+        : !checked
+          ? `\nNOTE: ${state.params.stayInArea} could not be looked up, so these places were not checked against it: tell the walker.`
+          : unplaced
+            ? `\nNOTE: ${unplaced} places with no town in their address were left out.`
+            : "";
       return { output: found.length ? compact(found) + unchecked : JSON.stringify({ error: "nothing found" }), state };
     }
 
@@ -1180,7 +1217,10 @@ export async function runTool(
       if (!c) return { output: JSON.stringify({ error: "unknown candidate id" }), state };
       if (typeof args.area === "string") {
         const footprint = await fetchTownFootprint(args.area);
-        const inside = state.origin && footprint ? insideBoundary(state.origin, footprint, 0) : null;
+        const town = await fetchTownArea(args.area);
+        const from = state.origin ? googlePlaceAt(state, state.origin) : undefined;
+        const known = from ? (town ? inArea(from.area!, town, from.coordinates) : "unknown") : undefined;
+        const inside = known !== undefined ? (known === "unknown" ? null : known) : state.origin && footprint ? insideBoundary(state.origin, footprint, 0) : null;
         if (state.origin && inside !== false) {
           return {
             output: JSON.stringify({
@@ -1192,7 +1232,8 @@ export async function runTool(
             state,
           };
         }
-        if (footprint && !insideBoundary(c.coordinates, footprint, 0)) {
+        const outside = c.area ? Boolean(town) && inArea(c.area, town!, c.coordinates) === false : Boolean(footprint) && !insideBoundary(c.coordinates, footprint!, 0);
+        if (outside) {
           return { output: JSON.stringify({ error: "the candidate is outside the requested town: search for a start in that town; keep the area rule" }), state };
         }
         state.origin = c.coordinates;
@@ -1401,7 +1442,6 @@ export async function runTool(
         must.push(point);
       }
       const env = await loadEnv(origin, state.params);
-      const boundary = env.boundary;
       const loop = state.params.endDistanceKm === 0;
       const theme = state.params.theme;
       const themed = (c: Candidate) => c.themeKind !== undefined && Boolean(theme?.kinds.includes(c.themeKind));
@@ -1409,9 +1449,10 @@ export async function runTool(
       if (offMust.length) {
         return { output: JSON.stringify({ error: `${offMust.map((c) => c.id).join(", ")} is not part of the walk's theme: leave it out` }), state };
       }
+      const poolTown = await townOf(state.params.stayInArea);
       const pool = state.candidates
         .filter((c) => !theme?.only || themed(c))
-        .filter((c) => c.category !== "area" && !must.includes(c) && haversineDistance(origin, c.coordinates) > 150 && (!boundary || insideBoundary(c.coordinates, boundary)))
+        .filter((c) => c.category !== "area" && !must.includes(c) && haversineDistance(origin, c.coordinates) > 150 && ((state.current?.ids ?? []).includes(c.id) || placedIn(c, poolTown) === true))
         .sort((a, b) => haversineDistance(origin, a.coordinates) - haversineDistance(origin, b.coordinates))
         .slice(0, SEARCH_POOL_MAX);
       let need = count - realMust; // via points are not stops the walker counts
@@ -1607,16 +1648,21 @@ export async function runTool(
 
     if (name === "check_safety") {
       if (!state.origin) return { output: JSON.stringify({ error: "no start point yet: ask where they are" }), state };
-      if (!inSafetyCoverage(state.origin.lat, state.origin.lng)) return { output: JSON.stringify({ error: "no warning source for this region: say safety warnings were not checked" }), state };
+      // A start taken from a Google place: its coordinates are not tested against areas. The country in its address says
+      // whether the feed covers it, and every active warning there is listed (more than needed, never less).
+      const startPlace = googlePlaceAt(state, state.origin);
+      const covered = startPlace ? ["ישראל", "Israel"].includes(startPlace.area?.country ?? "") : inSafetyCoverage(state.origin.lat, state.origin.lng);
+      if (!covered) return { output: JSON.stringify({ error: "no warning source for this region: say safety warnings were not checked" }), state };
       const startIn = typeof args.start_in_hours === "number" && args.start_in_hours >= 0 ? Math.min(args.start_in_hours, 60) : 0;
       const minutes = typeof args.duration_minutes === "number" && args.duration_minutes > 0 ? args.duration_minutes : (state.params.timeMinutes ?? 120);
       try {
         const res = await fetch(SAFETY_FEED_URL, { headers: { "User-Agent": appUserAgent() }, signal: AbortSignal.timeout(6_000) });
         if (!res.ok) return { output: JSON.stringify({ error: "warnings unavailable: say safety warnings were not checked" }), state };
         const now = new Date(Date.now() + startIn * 3_600_000);
-        const found = warningsAt(parseWarnings(await res.text()), state.origin.lat, state.origin.lng, now, minutes / 60);
+        const all = parseWarnings(await res.text());
+        const found = startPlace ? activeWarnings(all, now, minutes / 60).slice(0, 12) : warningsAt(all, state.origin.lat, state.origin.lng, now, minutes / 60);
         const warnings = found.map(({ event, severity, area, onset, expires }) => ({ event: cleanUntrustedText(String(event), 80), severity, area: cleanUntrustedText(String(area), 120), onset, expires }));
-        return { output: JSON.stringify({ ok: warnings.length === 0, warnings, attribution: SAFETY_ATTRIBUTION }), state };
+        return { output: JSON.stringify({ ok: warnings.length === 0, warnings, ...(startPlace && warnings.length ? { scope: "the whole country, not only this spot: name each with its area" } : {}), attribution: SAFETY_ATTRIBUTION }), state };
       } catch {
         return { output: JSON.stringify({ error: "warnings unavailable: say safety warnings were not checked" }), state };
       }

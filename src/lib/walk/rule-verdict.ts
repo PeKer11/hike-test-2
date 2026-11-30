@@ -197,7 +197,8 @@ export function evaluateRoute(input: VerdictInput): Verdict {
       const inside = geometry.map((p) => insideBoundary(p, boundary));
       const first = inside.indexOf(true);
       const last = inside.lastIndexOf(true);
-      const startOutside = !insideBoundary(origin, boundary);
+      // Judged on the route's own first point (router data): the start may be a Google place, whose coordinates may not be.
+      const startOutside = !inside[0];
       if (first === -1) {
         rules.push({ rule: "stay_in_area", status: "not_met", value: round1(walkKm), detail: `the route never enters ${params.stayInArea}` });
       } else {

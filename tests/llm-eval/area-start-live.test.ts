@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/walk/town-boundary", () => ({
+  fetchTownArea: vi.fn(async () => null),
   fetchTownFootprint: vi.fn(async () => [[[34.92, 32.49], [35.02, 32.49], [35.02, 32.56], [34.92, 32.56], [34.92, 32.49]]]),
   fetchTownBoundary: vi.fn(async () => null),
 }));

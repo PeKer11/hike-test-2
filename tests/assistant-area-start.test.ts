@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api/ors-client", () => ({ getMatrix: vi.fn() }));
 vi.mock("@/lib/api/google-places-client", () => ({ searchTextPlaces: vi.fn(), searchNearbyPlaces: vi.fn(async () => []) }));
-vi.mock("@/lib/walk/town-boundary", () => ({ fetchTownBoundary: vi.fn(), fetchTownFootprint: vi.fn() }));
+vi.mock("@/lib/walk/town-boundary", () => ({ fetchTownBoundary: vi.fn(), fetchTownFootprint: vi.fn(), fetchTownArea: vi.fn(async () => null) }));
 
 import { searchNearbyPlaces } from "@/lib/api/google-places-client";
 import { EMPTY_STATE, type AssistantState } from "@/lib/assistant/state";

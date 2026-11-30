@@ -41,12 +41,18 @@ export function pointInPolygon(lat: number, lng: number, polygon: [number, numbe
   return inside;
 }
 
+const activeWithin = (w: SafetyWarning, now: Date, withinHours: number): boolean => {
+  const from = Date.parse(w.onset);
+  const to = Date.parse(w.expires);
+  return Number.isFinite(from) && Number.isFinite(to) && to > now.getTime() && from <= now.getTime() + withinHours * 3_600_000;
+};
+
+/** Every warning in the feed that is active, wherever it is: for a start whose coordinates may not be tested. */
+export function activeWarnings(warnings: SafetyWarning[], now: Date, withinHours: number): SafetyWarning[] {
+  return warnings.filter((w) => activeWithin(w, now, withinHours));
+}
+
 /** Warnings that cover the point and are active now or start within the next `withinHours`. */
 export function warningsAt(warnings: SafetyWarning[], lat: number, lng: number, now: Date, withinHours: number): SafetyWarning[] {
-  const end = now.getTime() + withinHours * 3_600_000;
-  return warnings.filter((w) => {
-    const from = Date.parse(w.onset);
-    const to = Date.parse(w.expires);
-    return Number.isFinite(from) && Number.isFinite(to) && to > now.getTime() && from <= end && pointInPolygon(lat, lng, w.polygon);
-  });
+  return activeWarnings(warnings, now, withinHours).filter((w) => pointInPolygon(lat, lng, w.polygon));
 }

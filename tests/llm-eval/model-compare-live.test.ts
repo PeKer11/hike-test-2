@@ -2,6 +2,7 @@ import { describe, it, vi } from "vitest";
 import { writeFileSync } from "node:fs";
 
 vi.mock("@/lib/walk/town-boundary", () => ({
+  fetchTownArea: vi.fn(async () => null),
   fetchTownFootprint: vi.fn(async () => null),
   fetchTownBoundary: vi.fn(async () => null),
 }));

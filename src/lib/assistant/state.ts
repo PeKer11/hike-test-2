@@ -1,3 +1,4 @@
+import type { PlaceArea } from "@/lib/places/area-match";
 import type { AttractionCategory, Coordinates } from "@/lib/types";
 import type { WeeklyHours } from "@/lib/walk/opening-hours";
 import type { Verdict } from "@/lib/walk/rule-verdict";
@@ -85,6 +86,8 @@ export interface Candidate {
   hours?: WeeklyHours;
   /** Google says the entrance is step-free (true) or not (false); absent when unknown. */
   wheelchairEntrance?: boolean;
+  /** Set for every Google place: the town in its address (emptied after a day, never shown to the model). */
+  area?: PlaceArea;
   /** When the Google data above was fetched (epoch ms); see expireCandidates. */
   fetchedAt?: number;
 }
@@ -102,7 +105,8 @@ export function expireCandidates(candidates: Candidate[], now: number): Candidat
     .map((c) => {
       if (c.fetchedAt === undefined || now - c.fetchedAt < GOOGLE_CONTENT_TTL_MS) return c;
       const { rating, ratingCount, openNow, hours, wheelchairEntrance, ...rest } = c;
-      return rest;
+      // The marker stays, empty: a Google place is never tested against a town outline instead.
+      return rest.area ? { ...rest, area: { locality: [], sub: [] } } : rest;
     });
 }
 

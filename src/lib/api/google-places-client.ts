@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { AttractionCategory, Coordinates } from "@/lib/types";
+import type { PlaceArea } from "@/lib/places/area-match";
 import { hoursFromGoogle, type WeeklyHours } from "@/lib/walk/opening-hours";
 
 const SEARCH_TEXT_URL = "https://places.googleapis.com/v1/places:searchText";
@@ -12,7 +13,7 @@ const SEARCH_NEARBY_URL = "https://places.googleapis.com/v1/places:searchNearby"
 // GOOGLE_PLACES_RATINGS=0 turns them off. They only ever order results: Google's
 // terms keep ratings off a non-Google map and forbid storing them.
 // businessStatus is Pro-tier: permanently/temporarily closed places are dropped. openNow is Enterprise like the ratings, so it rides with them.
-const FIELD_MASK = "places.id,places.displayName,places.location,places.primaryType,places.types,places.businessStatus,places.utcOffsetMinutes,places.accessibilityOptions.wheelchairAccessibleEntrance";
+const FIELD_MASK = "places.id,places.displayName,places.location,places.primaryType,places.types,places.businessStatus,places.utcOffsetMinutes,places.accessibilityOptions.wheelchairAccessibleEntrance,places.addressComponents";
 const RATING_FIELDS = ",places.rating,places.userRatingCount,places.currentOpeningHours";
 
 function ratingsEnabled(): boolean {
@@ -53,9 +54,12 @@ export interface GooglePlace {
   hours?: WeeklyHours;
   /** Google's flag for a step-free entrance; absent when unknown. */
   wheelchairEntrance?: boolean;
+  /** The town in Google's own address of the place (Pro tier, no change of price). */
+  area?: PlaceArea;
 }
 
 interface RawPlace {
+  addressComponents?: Array<{ longText?: string; types?: string[] }>;
   id?: string;
   displayName?: { text?: string };
   location?: { latitude?: number; longitude?: number };
@@ -86,6 +90,12 @@ export function googlePlacesAvailable(): boolean {
     usageCount = 0;
   }
   return usageCount < dailyCap();
+}
+
+function areaOf(components: RawPlace["addressComponents"]): PlaceArea {
+  const named = (...types: string[]) => (components ?? []).filter((c) => c.longText && c.types?.some((t) => types.includes(t))).map((c) => c.longText!).slice(0, 4);
+  const country = named("country")[0];
+  return { locality: named("locality", "postal_town"), sub: named("sublocality", "sublocality_level_1", "neighborhood"), ...(country ? { country } : {}) };
 }
 
 export function categoryTypes(category: AttractionCategory): string[] {
@@ -124,6 +134,7 @@ async function post(url: string, body: unknown, withRatings = false): Promise<Go
       coordinates: { lat, lng },
       primaryType: p.primaryType ?? null,
       types: p.types ?? [],
+      area: areaOf(p.addressComponents),
       ...(typeof p.rating === "number" && typeof p.userRatingCount === "number" ? { rating: p.rating, ratingCount: p.userRatingCount } : {}),
       ...(typeof p.currentOpeningHours?.openNow === "boolean" ? { openNow: p.currentOpeningHours.openNow } : {}),
       ...(typeof p.accessibilityOptions?.wheelchairAccessibleEntrance === "boolean" ? { wheelchairEntrance: p.accessibilityOptions.wheelchairAccessibleEntrance } : {}),
