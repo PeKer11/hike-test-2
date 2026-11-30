@@ -37,7 +37,7 @@ const withChat = (chat: WalkChat) => (
     openTick={chat.openTick}
     onDetails={vi.fn()}
     onEndWalk={vi.fn()}
-    chat={(c) => <WalkChatBox chat={chat} lang="en" open={c.open} onOpenChange={c.setOpen} />}
+    chat={(c) => <WalkChatBox chat={chat} lang="en" open={c.open} onOpenChange={c.setOpen} fill={c.fill} draft={c.draft} />}
   />
 );
 const sheetState = () => screen.getByTestId("walk-hud").getAttribute("data-sheet");
@@ -47,39 +47,62 @@ const drag = (el: Element, from: number, to: number) => {
   fireEvent.pointerUp(el, { clientY: to });
 };
 
-// One owner holds the sheet's state, and the chat's open state is derived from it.
+/** What a real Back does: the browser is on the older entry first, and only then says so. */
+const pressBack = () =>
+  act(() => {
+    window.history.replaceState(null, "");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+const back = () => screen.getByRole("button", { name: "Back to map" });
+
+// The chat is full screen or closed; the sheet keeps its own state under it.
 describe("the three sheet states", () => {
-  it("opens the chat (full) from Ask, and the chevron goes back to half with the chat hidden", () => {
+  it("opens the chat over the whole screen from Ask, and Back to map closes it", () => {
     render(withChat(chatWith()));
     fireEvent.click(handle());
-    expect(sheetState()).toBe("half");
     fireEvent.click(screen.getByRole("button", { name: "Ask" }));
-    expect(sheetState()).toBe("full");
-    expect(screen.getByTestId("walk-chat")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Minimize" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.contains(screen.getByTestId("walk-chat"))).toBe(true);
+    expect(screen.getByTestId("walk-hud").contains(dialog)).toBe(false);
     expect(sheetState()).toBe("half");
+    fireEvent.click(back());
     expect(screen.queryByTestId("walk-chat")).toBeNull();
+    expect(sheetState()).toBe("half");
   });
 
-  it("drags down one step at a time: full, half, peek", () => {
+  it("the phone's Back closes the chat, and what was typed is still there next time", () => {
     render(withChat(chatWith()));
     fireEvent.click(handle());
     fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "is there shade" } });
+    pressBack();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("is there shade");
+  });
+
+  it("an empty chat offers quick commands, with the input pinned under them", () => {
+    const chat = chatWith();
+    render(withChat(chat));
+    fireEvent.click(handle());
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    expect(screen.getByTestId("walk-chat").lastElementChild!.tagName).toBe("FORM");
+    fireEvent.click(screen.getByRole("button", { name: "Water" }));
+    expect(chat.send).toHaveBeenCalledWith("Water");
+  });
+
+  it("drags up one step at a time: peek, half, full; and down the same way", () => {
+    render(withChat(chatWith()));
+    drag(handle(), 400, 330);
+    expect(sheetState()).toBe("half");
+    drag(handle(), 400, 330);
     expect(sheetState()).toBe("full");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "End walk" })).toBeTruthy();
     drag(handle(), 300, 380);
     expect(sheetState()).toBe("half");
-    expect(screen.queryByTestId("walk-chat")).toBeNull();
     drag(handle(), 300, 380);
     expect(sheetState()).toBe("peek");
-  });
-
-  it("drags up one step at a time: peek, half, full", () => {
-    render(withChat(chatWith()));
-    drag(handle(), 400, 330);
-    expect(sheetState()).toBe("half");
-    drag(handle(), 400, 330);
-    expect(sheetState()).toBe("full");
-    expect(screen.getByTestId("walk-chat")).toBeTruthy();
   });
 
   it("a tap on the handle toggles peek and half, and steps full back to half", () => {
@@ -89,18 +112,18 @@ describe("the three sheet states", () => {
     expect(sheetState()).toBe("half");
     fireEvent.click(handle());
     expect(sheetState()).toBe("peek");
-    fireEvent.click(handle());
-    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    drag(handle(), 400, 330);
+    drag(handle(), 400, 330);
+    fireEvent.click(handle()); // the click that follows a drag is not a tap
     fireEvent.click(handle());
     expect(sheetState()).toBe("half");
   });
 
-  it("goes to full when the chat is opened from outside (openTick), even from peek", () => {
+  it("opens the chat when asked from outside (openTick), even from peek", () => {
     const view = render(withChat(chatWith()));
     expect(sheetState()).toBe("peek");
     view.rerender(withChat(chatWith({ openTick: 1 })));
-    expect(sheetState()).toBe("full");
-    expect(screen.getByTestId("walk-chat")).toBeTruthy();
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
   it("does not reopen the chat on its own when the sheet comes back up after an earlier open", () => {
@@ -144,6 +167,9 @@ describe("the three sheet states", () => {
     const capture = vi.fn();
     (header as unknown as { setPointerCapture: typeof capture }).setPointerCapture = capture;
     fireEvent.pointerDown(header, { clientY: 400, pointerId: 7 });
+    // A tap is not captured, so its click still reaches the handle button.
+    expect(capture).not.toHaveBeenCalled();
+    fireEvent.pointerMove(header, { clientY: 380, pointerId: 7 });
     expect(capture).toHaveBeenCalledWith(7);
   });
 
@@ -160,13 +186,13 @@ describe("the three sheet states", () => {
     expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
   });
 
-  it("caps the sheet by state: half at 45%, peek at 62%, the open chat at 88% of the walk section (R6-3 chat mode, review S9)", () => {
+  it("caps the sheet by state: peek at 62%, half at 45%, full at 88% of the walk section", () => {
     render(withChat(chatWith()));
     const cap = () => screen.getByTestId("walk-hud").className.split(/\s+/).filter((c) => /^max-h-\[\d+(%|dvh)\]$/.test(c));
     expect(cap()).toEqual(["max-h-[62%]"]);
     fireEvent.click(handle());
     expect(cap()).toEqual(["max-h-[45%]"]);
-    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+    drag(handle(), 400, 330);
     expect(cap()).toEqual(["max-h-[88%]"]);
   });
 
@@ -379,8 +405,8 @@ describe("a direction offer", () => {
   });
 });
 
-// Round 2026-11-29: the sheet follows the finger and keeps the height the walker leaves it at.
-describe("the walk sheet: free drag", () => {
+// The sheet follows the finger and rests at peek, half or full.
+describe("the walk sheet: drag and snap", () => {
   let now = 0;
   beforeEach(() => {
     const store = new Map<string, string>();
@@ -416,25 +442,28 @@ describe("the walk sheet: free drag", () => {
   };
   const hud = () => <WalkHud alert={null} stats={stats} half={<p>half content</p>} onDetails={vi.fn()} onEndWalk={vi.fn()} />;
 
-  it("follows the finger during the drag and expands the content", () => {
+  it("follows the finger during the drag; the rest of the content comes when the finger lifts", () => {
     render(hud());
     fireEvent.pointerDown(header(), { clientY: 800 });
     now += 50;
     fireEvent.pointerMove(header(), { clientY: 700 });
     expect(sheet().style.height).toBe("300px");
-    expect(sheetState()).toBe("half");
+    expect(sheetState()).toBe("peek");
     now += 50;
     fireEvent.pointerMove(header(), { clientY: 500 });
     expect(sheet().style.height).toBe("500px");
   });
 
-  it("keeps exactly the height it is released at, and remembers it as a share of the section", () => {
+  it("released in between, it rests at the nearest of half and full", () => {
     render(hud());
     slowDrag([800, 700, 600, 550]);
     act(() => void vi.advanceTimersByTime(250));
     expect(sheet().style.height).toBe("450px");
     expect(sheetState()).toBe("half");
-    expect(Number(localStorage.getItem("traike.walkSheetFrac"))).toBeCloseTo(0.45, 2);
+    slowDrag([800, 700, 600, 500]);
+    act(() => void vi.advanceTimersByTime(250));
+    expect(sheet().style.height).toBe("880px");
+    expect(sheetState()).toBe("full");
   });
 
   it("never goes past the top (88% of the section)", () => {
@@ -454,7 +483,7 @@ describe("the walk sheet: free drag", () => {
 
   it("a fast flick down collapses even from high up", () => {
     render(hud());
-    slowDrag([800, 400, 300]);
+    slowDrag([800, 600, 550]);
     act(() => void vi.advanceTimersByTime(250));
     expect(sheetState()).toBe("half");
     fireEvent.pointerDown(header(), { clientY: 300 });
@@ -484,11 +513,10 @@ describe("the walk sheet: free drag", () => {
     expect(set.mock.calls.filter(([name]) => name === "--hud-h").length).toBe(2);
   });
 
-  it("a later tap opens at the remembered height", () => {
-    localStorage.setItem("traike.walkSheetFrac", "0.5");
+  it("a tap opens at half of the section", () => {
     render(hud());
     fireEvent.click(handle());
-    expect(sheet().style.height).toBe("500px");
+    expect(sheet().style.height).toBe("450px");
   });
 
   it("a tap on the deck does not toggle; only the handle does", () => {
@@ -499,25 +527,25 @@ describe("the walk sheet: free drag", () => {
     expect(sheetState()).toBe("half");
   });
 
+  const touch = (type: string, y: number) => {
+    const e = new Event(type, { bubbles: true, cancelable: true }) as TouchEvent;
+    Object.defineProperty(e, "touches", { value: type === "touchend" ? [] : [{ clientY: y }] });
+    Object.defineProperty(e, "changedTouches", { value: [{ clientY: y }] });
+    act(() => void screen.getByTestId("walk-sheet-body").dispatchEvent(e));
+    return e;
+  };
+
   it("pulls the sheet down from its content only when the content is at the top", () => {
-    localStorage.setItem("traike.walkSheetFrac", "0.6");
     render(hud());
     fireEvent.click(handle());
     const body = screen.getByTestId("walk-sheet-body");
-    const touch = (type: string, y: number) => {
-      const e = new Event(type, { bubbles: true, cancelable: true }) as TouchEvent;
-      Object.defineProperty(e, "touches", { value: type === "touchend" ? [] : [{ clientY: y }] });
-      Object.defineProperty(e, "changedTouches", { value: [{ clientY: y }] });
-      body.dispatchEvent(e);
-      return e;
-    };
     body.scrollTop = 50;
     touch("touchstart", 300);
     now += 50;
     const ignored = touch("touchmove", 400);
     expect(ignored.defaultPrevented).toBe(false);
     touch("touchend", 400);
-    expect(sheet().style.height).toBe("600px");
+    expect(sheet().style.height).toBe("450px");
 
     body.scrollTop = 0;
     touch("touchstart", 300);
@@ -526,6 +554,19 @@ describe("the walk sheet: free drag", () => {
     expect(claimed.defaultPrevented).toBe(true);
     now += 50;
     touch("touchmove", 400);
-    expect(sheet().style.height).toBe("500px");
+    expect(sheet().style.height).toBe("350px");
+  });
+
+  it("drags the sheet up from its content when there is nothing left to scroll", () => {
+    render(hud());
+    touch("touchstart", 700);
+    now += 500;
+    const claimed = touch("touchmove", 690);
+    expect(claimed.defaultPrevented).toBe(true);
+    now += 500;
+    touch("touchmove", 480);
+    touch("touchend", 480);
+    act(() => void vi.advanceTimersByTime(250));
+    expect(sheetState()).toBe("half");
   });
 });

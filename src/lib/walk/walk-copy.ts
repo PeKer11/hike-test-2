@@ -45,6 +45,7 @@ export const walkCopy = {
         sections: { walk: "The walk", conditions: "Conditions", places: "Places around", display: "Display", about: "About the map" },
         backToPlan: "Back to previous plan",
         backToWalk: "Back to walk",
+        backToMap: "Back to map",
       },
       he: {
         details: "פרטים",
@@ -59,6 +60,7 @@ export const walkCopy = {
         sections: { walk: "ההליכה", conditions: "תנאים", places: "מקומות סביבי", display: "תצוגה", about: "על המפה" },
         backToPlan: "חזרה לתכנון הקודם",
         backToWalk: "חזרה להליכה",
+        backToMap: "חזרה למפה",
       },
     },
     /** The GPS chip: shown only while the position is still being found or is weak. */

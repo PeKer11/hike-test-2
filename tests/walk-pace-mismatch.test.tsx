@@ -74,11 +74,13 @@ async function startSimulatedWalk() {
 async function planAtOnePointFiveKmh() {
   const hud = within(screen.getByTestId("walk-hud"));
   fireEvent.click(hud.getByRole("button", { name: "Ask" }));
-  fireEvent.change(hud.getByRole("textbox"), { target: { value: "I walk 1.5 km/h" } });
-  fireEvent.click(hud.getByRole("button", { name: "Send" }));
+  const chat = within(screen.getByTestId("walk-chat"));
+  fireEvent.change(chat.getByRole("textbox"), { target: { value: "I walk 1.5 km/h" } });
+  fireEvent.click(chat.getByRole("button", { name: "Send" }));
   await flush();
   fireEvent.click(screen.getByRole("button", { name: "Plan at 1.5 km/h" }));
   await flush();
+  fireEvent.click(screen.getByRole("button", { name: "Back to map" }));
 }
 
 beforeEach(() => {

@@ -19,16 +19,20 @@ function Isolated({ text }: { text: string }) {
 }
 
 /**
- * The in-walk "Ask" pill: expands to one input and the last few replies. Lives in the HUD stack. With `open` / `onOpenChange`
- * the sheet owns the open state (open = the sheet's full state); without them the box keeps its own.
+ * The in-walk "Ask" pill: expands to one input and the replies. With `open` / `onOpenChange` the HUD owns the open state
+ * and draws the open chat full screen (`fill`); without them the box keeps its own.
  */
-export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = false }: { chat: WalkChat; lang: ChatLang; open?: boolean; onOpenChange?: (open: boolean) => void; /** Chat mode: the box takes the sheet's whole body and its list is the one scroller, with the input pinned below. */ fill?: boolean }) {
+export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = false, draft }: { chat: WalkChat; lang: ChatLang; open?: boolean; onOpenChange?: (open: boolean) => void; /** Full screen: the box takes all of it, the list is the one scroller and the input is pinned below. */ fill?: boolean; draft?: { current: string } }) {
   const copy = CHAT_COPY[lang];
   const [localOpen, setLocalOpen] = useState(false);
   const controlled = openProp !== undefined;
   const open = controlled ? openProp : localOpen;
   const setOpen = (next: boolean) => (controlled ? onOpenChange?.(next) : setLocalOpen(next));
-  const [text, setText] = useState("");
+  const [text, setTextState] = useState(draft?.current ?? "");
+  const setText = (next: string) => {
+    if (draft) draft.current = next;
+    setTextState(next);
+  };
   // A controlled box is mounted fresh each time the sheet comes up, so only a tick that arrives while it is mounted counts.
   const seenTick = useRef(chat.openTick);
   useEffect(() => {
@@ -87,9 +91,9 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = f
   return (
     <div
       data-testid="walk-chat"
-      className={`basis-full rounded-2xl bg-forest/5 p-3 ${fill ? "flex min-h-0 flex-1 flex-col gap-2" : "space-y-2"}`}
+      className={fill ? "flex min-h-0 flex-1 flex-col gap-2" : "basis-full space-y-2 rounded-2xl bg-forest/5 p-3"}
     >
-      <div className="flex flex-none justify-end">
+      {fill ? null : <div className="flex flex-none justify-end">
         <button
           type="button"
           onClick={() => setOpen(false)}
@@ -98,7 +102,19 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = f
         >
           <ChevronDownIcon />
         </button>
-      </div>
+      </div>}
+      {fill && !hasList && (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-end gap-3 pb-2 text-center">
+          <p className="text-[15px] text-charcoal/70">{copy.empty}</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {copy.quick.map((word) => (
+              <Button key={word} type="button" variant="secondary" disabled={chat.pending} onClick={() => chat.send(word)} className="min-h-11 px-4 text-[15px]">
+                {word}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
       {chat.messages.length > 0 && (
         <div className={`relative ${fill ? "flex min-h-0 flex-1 flex-col" : ""}`}>
         <ul

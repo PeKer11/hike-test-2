@@ -56,21 +56,15 @@ test("the open walk chat never covers the whole map, and minimizing it gives the
     await expect(chat.locator("li").last()).toBeVisible();
   }
 
-  const open = await hud.boundingBox();
-  expect(open).not.toBeNull();
-  // The map keeps at least a third of the walk screen above the sheet, and the sheet's top is on screen.
-  expect(open!.y).toBeGreaterThanOrEqual(0.3 * 600 - 1);
+  // The open chat is the whole screen.
+  const screenBox = (await page.getByTestId("walk-chat-screen").boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(screenBox.y).toBeLessThanOrEqual(1);
+  expect(screenBox.height).toBeGreaterThanOrEqual(viewport.height - 2);
 
-  // The handle never scrolls out of view inside the sheet (it was 226 against a sheet top of 297 before the header was split off).
-  const handleBox = await page.getByTestId("walk-sheet-header").boundingBox();
-  expect(handleBox!.y).toBeGreaterThanOrEqual(open!.y - 1);
-  expect(handleBox!.y).toBeLessThan(open!.y + open!.height);
-
-  await chat.getByRole("button", { name: "Minimize" }).click();
+  await page.getByRole("button", { name: "Back to map" }).click();
   await expect(chat).toBeHidden();
-  const closed = await hud.boundingBox();
-  expect(closed!.height).toBeLessThan(open!.height);
-  expect(closed!.y).toBeGreaterThan(open!.y);
+  await expect(hud).toBeVisible();
 
   expect(appErrors(watch)).toEqual([]);
 

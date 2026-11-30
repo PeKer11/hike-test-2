@@ -15,6 +15,9 @@ export const CHAT_COPY: Record<
     noWalk: string;
     ask: string;
     placeholder: string;
+    /** The empty full-screen chat: one line and the quick commands, which work without the AI. */
+    empty: string;
+    quick: string[];
     send: string;
     newest: string;
     approve: string;
@@ -38,6 +41,8 @@ export const CHAT_COPY: Record<
     noWalk: "Start a walk first, then ask me here.",
     ask: "Ask",
     placeholder: "cafe, water, skip, shorter…",
+    empty: "Ask about the walk, or tap one:",
+    quick: ["Coffee", "Water", "Toilet", "Shorter"],
     send: "Send",
     newest: "Newest messages",
     approve: "Approve",
@@ -60,6 +65,8 @@ export const CHAT_COPY: Record<
     noWalk: "התחילו הליכה ואז שאלו אותי כאן.",
     ask: "שאלו",
     placeholder: "קפה, מים, דלג, קצר יותר…",
+    empty: "שאלו על ההליכה, או לחצו:",
+    quick: ["קפה", "מים", "שירותים", "קצר יותר"],
     send: "שלחו",
     newest: "להודעות החדשות",
     approve: "אשר",

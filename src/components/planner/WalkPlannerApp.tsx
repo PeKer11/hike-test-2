@@ -6218,7 +6218,7 @@ export function WalkPlannerApp({
                   }
                 : null
             }
-            chat={(c) => <WalkChatBox chat={walkChat} lang={uiLang === "he" ? "he" : "en"} open={c.open} onOpenChange={c.setOpen} fill={c.fill} />}
+            chat={(c) => <WalkChatBox chat={walkChat} lang={uiLang === "he" ? "he" : "en"} open={c.open} onOpenChange={c.setOpen} fill={c.fill} draft={c.draft} />}
             openTick={walkChat.openTick}
             sheet={directionSheet}
             stats={walkStats}

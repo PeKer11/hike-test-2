@@ -817,7 +817,7 @@ describe("ending the walk (walk feedback 2026-11)", () => {
 describe("chat mode (R6-3)", () => {
   const stats = { kmh: 4.5, speedState: "ok", plannedPaceMinPerKm: 13, timeToFinishMin: 20, elapsedMin: 10, overBudget: false, distanceToFinishKm: 1.4, walkedM: 800, remainingM: 1400 } as unknown as WalkStatsData;
   const chat = { messages: Array.from({ length: 25 }, (_, i) => ({ id: i + 1, role: i % 2 ? ("app" as const) : ("user" as const), text: `line ${i + 1}`, actions: [], used: false })), pending: false, llmUsed: 0, send: vi.fn(), openTick: 0, openWith: vi.fn(), runAction: vi.fn(), decline: vi.fn(), repair: vi.fn(), approveOver: vi.fn(), settle: vi.fn(), reset: vi.fn(), propose: vi.fn() };
-  it("with the chat open the list is the only scroller: no stats, a one-line deck, no End walk", () => {
+  it("the open chat covers the whole screen, with the list as its one scroller, and goes back to the map", () => {
     render(
       <WalkHud
         alert={null}
@@ -826,25 +826,20 @@ describe("chat mode (R6-3)", () => {
         nextStop={{ name: "מצפה ארז", minutes: 7 }}
         onDetails={() => {}}
         onEndWalk={() => {}}
-        chat={(c) => <WalkChatBox chat={chat} lang="he" open={c.open} onOpenChange={c.setOpen} fill={c.fill} />}
+        chat={(c) => <WalkChatBox chat={chat} lang="he" open={c.open} onOpenChange={c.setOpen} fill={c.fill} draft={c.draft} />}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "הרחבה או כיווץ" }));
     fireEvent.click(screen.getByRole("button", { name: "שאלו" }));
-    expect(screen.getByTestId("walk-hud").getAttribute("data-sheet")).toBe("full");
-    expect(screen.queryByTestId("walk-stats")).toBeNull();
-    expect(screen.getByTestId("walk-turn-deck").getAttribute("data-variant")).toBe("compact");
-    expect(screen.queryByRole("button", { name: "סיום הליכה" })).toBeNull();
-    const body = screen.getByTestId("walk-sheet-body");
-    expect(body.className).toContain("overflow-hidden");
-    expect(body.className).not.toContain("overflow-y-auto");
-    const scrollers = [...screen.getByTestId("walk-hud").querySelectorAll("*")].filter((el) => el.className && typeof el.className === "string" && el.className.includes("overflow-y-auto"));
+    const dialog = screen.getByRole("dialog");
+    expect(screen.getByTestId("walk-hud").contains(dialog)).toBe(false);
+    expect(screen.getByTestId("walk-hud").getAttribute("data-sheet")).toBe("half");
+    const scrollers = [...dialog.querySelectorAll("*")].filter((el) => typeof el.className === "string" && el.className.includes("overflow-y-auto"));
     expect(scrollers).toHaveLength(1);
     expect(scrollers[0].tagName).toBe("UL");
     expect(screen.getByText("line 1")).toBeTruthy(); // every line is there to scroll back to
-    // The chevron brings the stats and End walk back.
-    fireEvent.click(screen.getByRole("button", { name: "Minimize" }));
-    expect(screen.getByTestId("walk-stats")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "חזרה למפה" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("button", { name: "סיום הליכה" })).toBeTruthy();
   });
 });

@@ -12,26 +12,11 @@ export type SheetState = "peek" | "half" | "full";
 const FLOAT =
   "md:inset-x-0 md:bottom-8 md:mx-auto md:max-h-[calc(100%-96px)] md:w-[560px] md:max-w-[calc(100%-32px)] md:rounded-[6px] md:border-[1.5px] md:shadow-[0_8px_24px_rgba(30,20,10,0.28)] lg:inset-x-auto lg:start-4 lg:mx-0 lg:w-[400px]";
 
-const FRAC_KEY = "traike.walkSheetFrac";
-/** Within this many px of the collapsed height (or of the top), a release snaps there. */
-const SNAP_PX = 36;
+/** Share of the map section the half sheet takes. */
+const HALF_SHARE = 0.45;
 /** A release faster than this (px/ms) is a flick: it goes all the way in its direction. */
 const FLICK = 0.8;
 const MOVE_PX = 6;
-
-function readFrac(): number | null {
-  try {
-    const v = Number(localStorage.getItem(FRAC_KEY));
-    return Number.isFinite(v) && v > 0 && v <= 1 ? v : null;
-  } catch {
-    return null;
-  }
-}
-function writeFrac(v: number) {
-  try {
-    localStorage.setItem(FRAC_KEY, v.toFixed(3));
-  } catch {}
-}
 
 interface Drag {
   startY: number;
@@ -48,11 +33,10 @@ interface Drag {
 
 /**
  * The walk's bottom sheet: one opaque surface with a drag handle. The owner (WalkHud) holds which content shows: PEEK
- * (deck and numbers), HALF (adds Ask, End walk, "coming up") or FULL (the chat open). The height is free: the sheet follows
- * the finger (one rAF write per frame, no React render), and on release it keeps exactly that height, snapping only near
- * the collapsed height or the top, or all the way on a flick. The chosen height is remembered as a share of the map
- * section. Drag from the handle or the deck; from the body only when its content is at the top and the finger moves
- * down (native non-passive touch listeners, so the browser's own scroll is not fought). Tap toggles on the handle only.
+ * (deck and numbers), HALF (adds Ask, End walk, "coming up") or FULL (the same, as tall as it goes). The sheet follows
+ * the finger (one rAF write per frame, no React render) and on release snaps to the nearest of the three, or all the way
+ * on a flick. Drag from the handle or the deck; from the body when it cannot scroll any further that way (native
+ * non-passive touch listeners, so the browser's own scroll is not fought). Tap toggles on the handle only.
  */
 export function WalkSheet({
   sheetRef,
@@ -61,12 +45,9 @@ export function WalkSheet({
   onDragChange,
   label,
   deck,
-  chatMode = false,
   children,
 }: {
   sheetRef?: Ref<HTMLDivElement>;
-  /** The chat is open: a taller sheet whose body does not scroll (the chat list inside it is the one scroller). */
-  chatMode?: boolean;
   state: SheetState;
   onState: (next: SheetState) => void;
   /** True while the finger holds the sheet: the owner stops resizing the map until the release. */
@@ -114,32 +95,30 @@ export function WalkSheet({
     }
   };
 
-  /** The remembered height for an expanded sheet, or null (content height, as before). */
-  const savedHeight = (forState: SheetState): number | null => {
+  /** Where an expanded sheet rests, or null (content height) when there is no layout to measure. */
+  const restHeight = (forState: SheetState): number | null => {
     const sec = sectionH();
-    const frac = readFrac();
-    if (!sec || frac === null) return null;
-    let h = Math.min(Math.max(frac * sec, minHRef.current), maxHeight());
-    if (forState === "full") h = Math.max(h, Math.min(sec * 0.6, maxHeight()));
-    return h;
+    if (!sec || forState === "peek") return null;
+    if (forState === "full") return maxHeight();
+    return Math.min(Math.max(Math.round(sec * HALF_SHARE), minHRef.current), maxHeight());
   };
 
-  // A state change from outside a drag (a tap, Ask, the off-route card): collapsed is content height, expanded uses the remembered height.
+  // A state change from outside a drag (a tap, the off-route card): collapsed is content height, expanded its resting height.
   useLayoutEffect(() => {
     if (drag.current || settleTimer.current !== null) return;
     if (state === "peek") {
       setHeight(null, false);
       const node = el.current;
       if (node && node.offsetHeight > 0) minHRef.current = node.offsetHeight;
-    } else setHeight(savedHeight(state), false);
+    } else setHeight(restHeight(state), false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
-  // The URL bar or a rotation changes the section: clamp the remembered height again.
+  // The URL bar or a rotation changes the section: measure the resting height again.
   useEffect(() => {
     const refit = () => {
       if (drag.current || stateRef.current === "peek") return;
-      const h = savedHeight(stateRef.current);
+      const h = restHeight(stateRef.current);
       if (h !== null) setHeight(h, false);
     };
     window.addEventListener("resize", refit);
@@ -191,7 +170,6 @@ export function WalkSheet({
     d.lastY = y;
     d.lastT = now;
     const h = Math.min(Math.max(d.startH - dy, d.minH), d.maxH);
-    if (stateRef.current === "peek" && h > d.minH + 8) onStateRef.current("half");
     pendingH.current = h;
     if (frame.current === null) {
       frame.current = -1;
@@ -231,25 +209,25 @@ export function WalkSheet({
         onDragRef.current?.(false, d.minH);
       }, 200);
     };
-    if (flickDown || (!flickUp && h <= d.minH + SNAP_PX)) {
-      setHeight(d.minH, true);
+    const halfH = Math.min(Math.max(Math.round(sectionH() * HALF_SHARE), d.minH), d.maxH);
+    const rests: [SheetState, number][] = [["peek", d.minH], ["half", halfH], ["full", d.maxH]];
+    const [target, final] = flickDown ? rests[0] : flickUp ? rests[2] : rests.reduce((best, next) => (Math.abs(next[1] - h) < Math.abs(best[1] - h) ? next : best));
+    setHeight(final, true);
+    if (target === "peek") {
       finish(() => {
         setHeight(null, false);
         onStateRef.current("peek");
       });
       return;
     }
-    const final = flickUp || h >= d.maxH - SNAP_PX ? d.maxH : h;
-    const sec = sectionH();
-    if (sec > 0) writeFrac(final / sec);
-    if (cur === "peek") onStateRef.current("half");
-    setHeight(final, true);
     finish(() => {
       if (el.current) el.current.style.transition = "";
     });
+    if (cur !== target) onStateRef.current(target);
   };
 
-  // Pull the sheet down from its content: only at the top of the scroll, only downward, never from a nested scroller.
+  // Drag from the content: down only from the top of its scroll, up only from the bottom of it while the sheet can
+  // still grow, and never from a nested scroller.
   useEffect(() => {
     const node = body.current;
     if (!node) return;
@@ -258,7 +236,7 @@ export function WalkSheet({
     const onStart = (e: TouchEvent) => {
       claimed = false;
       startY = null;
-      if (e.touches.length !== 1 || node.scrollTop > 0) return;
+      if (e.touches.length !== 1) return;
       if ((e.target as Element | null)?.closest?.("[data-sheet-scroll]")) return;
       startY = e.touches[0].clientY;
     };
@@ -268,8 +246,10 @@ export function WalkSheet({
       if (!claimed) {
         const dy = y - startY;
         if (dy === 0) return;
-        if (dy < 0 || node.scrollTop > 0 || !e.cancelable) {
-          startY = null; // an upward swipe or a scrolled list: the browser scrolls
+        const grows = stateRef.current !== "full" && (el.current?.offsetHeight ?? 0) < maxHeight() - 1;
+        const ours = dy > 0 ? node.scrollTop <= 0 : grows && node.scrollHeight - node.clientHeight - node.scrollTop < 1;
+        if (!ours || !e.cancelable) {
+          startY = null; // the browser scrolls
           return;
         }
         claimed = true;
@@ -303,22 +283,28 @@ export function WalkSheet({
       ref={setRef}
       data-testid="walk-hud"
       data-sheet={state}
-      className={`${FLOAT} pointer-events-auto absolute inset-x-0 bottom-0 flex ${state === "half" ? "max-h-[45%]" : chatMode ? "max-h-[88%]" : "max-h-[62%]"} flex-col overflow-hidden rounded-t-[6px] border-t-[1.5px] border-[var(--tk-lip)] bg-paper shadow-[0_-6px_18px_rgba(30,20,10,0.16)] dark:shadow-[0_-8px_30px_rgba(0,0,0,0.5)]`}
+      className={`${FLOAT} pointer-events-auto absolute inset-x-0 bottom-0 flex ${state === "half" ? "max-h-[45%]" : state === "full" ? "max-h-[88%]" : "max-h-[62%]"} flex-col overflow-hidden rounded-t-[6px] border-t-[1.5px] border-[var(--tk-lip)] bg-paper shadow-[0_-6px_18px_rgba(30,20,10,0.16)] dark:shadow-[0_-8px_30px_rgba(0,0,0,0.5)]`}
     >
-      {/* The header (deck + handle) never scrolls: an open chat scrolls the body, so the handle is always on screen. */}
+      {/* The header (deck + handle) never scrolls, so the handle is always on screen. */}
       <div
         data-testid="walk-sheet-header"
         className={`relative flex-none touch-none px-4 ${deck ? "" : "pt-1"}`}
         onPointerDown={(e) => {
           dragged.current = false;
           begin(e.clientY);
-          try {
-            e.currentTarget.setPointerCapture?.(e.pointerId);
-          } catch {
-            // A pointer that is already gone cannot be captured; the drag simply does not start.
-          }
         }}
-        onPointerMove={(e) => move(e.clientY)}
+        onPointerMove={(e) => {
+          // Held only once it is a drag: a capture from the first touch sends a tap's click to the header, past the handle
+          // button. Held by the header, which stays: the deck's own text can be replaced in the middle of a drag.
+          if (drag.current && Math.abs(e.clientY - drag.current.startY) >= MOVE_PX && !e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+            try {
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+            } catch {
+              // A pointer that is already gone cannot be captured.
+            }
+          }
+          move(e.clientY);
+        }}
         onPointerUp={(e) => end(e.clientY)}
         onPointerCancel={() => end(null)}
       >
@@ -338,7 +324,7 @@ export function WalkSheet({
           <span aria-hidden className={`h-1 w-9 rounded-full ${deck ? "bg-[rgba(255,247,236,0.5)]" : "bg-charcoal/25"}`} />
         </button>
       </div>
-      <div ref={body} data-testid="walk-sheet-body" className={`flex min-h-0 flex-1 flex-col gap-2 px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 ${chatMode ? "overflow-hidden" : "touch-pan-y overflow-y-auto overscroll-contain"}`}>
+      <div ref={body} data-testid="walk-sheet-body" className="flex min-h-0 flex-1 touch-pan-y flex-col gap-2 overflow-y-auto overscroll-contain px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-2">
         {children}
       </div>
     </div>

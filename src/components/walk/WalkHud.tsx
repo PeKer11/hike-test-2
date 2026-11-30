@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { MapCredits } from "@/components/map/MapCredits";
 import { WalkAlertCard, type WalkAlert } from "@/components/walk/WalkAlertCard";
+import { WalkChatScreen } from "@/components/walk/WalkChatScreen";
 import { CheckIcon, StopIcon, WarnIcon } from "@/components/ui/icons";
 import { TraikeLockup } from "@/components/ui/TraikeMark";
 import { WalkSheet, type SheetState } from "@/components/walk/WalkSheet";
@@ -29,9 +30,9 @@ interface WalkHudProps {
   center?: ReactNode;
   /** The direction options after a collapse; takes the alert's slot (one card, never two). */
   sheet?: ReactNode;
-  /** The in-walk chat (the "Ask" pill); shares the bottom row with End walk. A function gets the sheet's say: the chat is open exactly when the sheet is full. */
-  chat?: ReactNode | ((sheet: { open: boolean; setOpen: (open: boolean) => void; /** Chat mode: fill the sheet. */ fill?: boolean }) => ReactNode);
-  /** Bumps when the chat is opened from outside the sheet (the off-route card's Talk): the sheet goes to full. */
+  /** The in-walk chat (the "Ask" pill); shares the bottom row with End walk. A function is told whether to draw the pill or the open, full-screen chat. */
+  chat?: ReactNode | ((chat: { open: boolean; setOpen: (open: boolean) => void; /** Full screen: fill it. */ fill?: boolean; /** What was typed and not sent; it outlives a close. */ draft?: { current: string } }) => ReactNode);
+  /** Bumps when the chat is opened from outside the sheet (the off-route card's Talk). */
   openTick?: number;
   stats: WalkStatsData | null;
   /** Lock-on state of the real GPS; the chip shows while it is searching or weak, and is hidden once good. */
@@ -62,17 +63,24 @@ interface WalkHudProps {
  */
 export function WalkHud({ alert, notice = null, sharing = null, center, sheet, chat, stats, gpsState = "idle", lang = "en", nextStop, stopProgress = null, half, openTick = 0, onDetails, onEndWalk, creditExtras }: WalkHudProps) {
   const [sheetState, setSheetState] = useState<SheetState>("peek");
-  // A direction offer (inside the sheet) and the off-route card (over the map) both need room: when one appears, a half sheet steps down to peek.
+  // A direction offer (inside the sheet) and the off-route card (over the map) both need room: when one appears, a raised sheet steps down to peek.
   const needsRoom = Boolean(sheet) || Boolean(center);
   useEffect(() => {
-    if (needsRoom) setSheetState((state) => (state === "half" ? "peek" : state));
+    if (needsRoom) setSheetState("peek");
   }, [needsRoom]);
+  const [chatOpen, setChatOpen] = useState(false);
   const seenTick = useRef(openTick);
   useEffect(() => {
     if (openTick === seenTick.current) return;
     seenTick.current = openTick;
-    setSheetState("full");
+    setChatOpen(true);
   }, [openTick]);
+  const chatDraft = useRef("");
+  // An off-route card that goes up while the chat covers the map must be seen. (Its own Talk button opens the chat later.)
+  const offRoute = Boolean(center);
+  useEffect(() => {
+    if (offRoute) setChatOpen(false);
+  }, [offRoute]);
   const outerRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
   // While the finger holds the sheet the map is not resized every frame: once at the start, once on release.
@@ -87,8 +95,6 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
     } else publishRef.current?.();
   };
   const [confirmEnd, setConfirmEnd] = useState(false);
-  // Chat mode: the sheet is full only while the chat is open. The chat gets the room; the stats and End walk wait behind the chevron.
-  const chatMode = sheetState === "full" && typeof chat === "function";
   const t = walkCopy.hud.sheet[lang];
   const gpsCopy = walkCopy.hud.gps[lang];
   const gpsLabel =
@@ -165,8 +171,7 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
         onState={setSheetState}
         onDragChange={onDragChange}
         label={t.handle}
-        chatMode={chatMode}
-        deck={nextStop ? <WalkTurnDeck label={t.nextStop} name={nextStop.name} minutes={nextStop.minutes} minUnit={t.minUnit} compact={chatMode} /> : undefined}
+        deck={nextStop ? <WalkTurnDeck label={t.nextStop} name={nextStop.name} minutes={nextStop.minutes} minUnit={t.minUnit} /> : undefined}
       >
         {sheet ?? (alert ? <WalkAlertCard key={alert.id} alert={alert} /> : null)}
         {gpsLabel ? (
@@ -209,12 +214,10 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
             ) : null}
           </div>
         ) : null}
-        {stats && !chatMode ? <WalkStatsBar stats={stats} lang={lang} /> : null}
-        {chatMode && typeof chat === "function" ? (
-          <div className="flex min-h-0 flex-1 flex-col">{chat({ open: true, setOpen: (open) => setSheetState(open ? "full" : "half"), fill: true })}</div>
-        ) : sheetState !== "peek" ? (
+        {stats ? <WalkStatsBar stats={stats} lang={lang} /> : null}
+        {sheetState !== "peek" ? (
           <div className="flex flex-wrap items-center gap-2">
-            {typeof chat === "function" ? chat({ open: sheetState === "full", setOpen: (open) => setSheetState(open ? "full" : "half") }) : chat}
+            {typeof chat === "function" ? chat({ open: false, setOpen: setChatOpen }) : chat}
             <button
               type="button"
               onClick={() => {
@@ -234,7 +237,7 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
         ) : null}
         {/* The route line is openrouteservice's: its credit is always on screen, here rather than on the map's edge. */}
         <MapCredits extra={creditExtras} />
-        {sheetState === "half" ? (
+        {sheetState !== "peek" ? (
           <>
             {half}
             <button type="button" onClick={onDetails} className="tk-btn tk-btn-secondary min-h-[44px] self-start">
@@ -243,6 +246,11 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
           </>
         ) : null}
       </WalkSheet>
+      {chatOpen && typeof chat === "function" ? (
+        <WalkChatScreen lang={lang} title={nextStop ? `${t.nextStop}: ${nextStop.name}` : ""} backLabel={t.backToMap} onClose={() => setChatOpen(false)}>
+          {chat({ open: true, setOpen: setChatOpen, fill: true, draft: chatDraft })}
+        </WalkChatScreen>
+      ) : null}
     </div>
   );
 }

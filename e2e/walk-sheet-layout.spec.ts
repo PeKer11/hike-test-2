@@ -2,12 +2,14 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { appErrors, watchConsole } from "./support/console-watch";
 import { openMore } from "./support/open-more";
+import { openWalkDetails } from "./support/open-walk-details";
 import { STUBBED_PLAN } from "./support/stub-plan";
 
 /**
  * Phone feedback 2026-11-25 (docs/WALK-SHEET-COLLAPSE-PLAN-2026-11-25.md): with the chat open the sheet took most of the
  * screen and could not be dragged down. The sheet has three states: peek (deck, numbers, credits: the map keeps the
- * screen), half (Ask, End walk, coming up, at most 45% of the map section), full (the chat open, at most 62%).
+ * screen), half (Ask, End walk, coming up, at most 45% of the map section), full (the same, as tall as it goes).
+ * The chat is separate from the sheet: it covers the screen or it is closed.
  */
 
 async function startWalk(page: Page) {
@@ -57,22 +59,21 @@ for (const viewport of [
     expect(half.sheet).toBeGreaterThan(peek.sheet);
 
     await page.getByRole("button", { name: /^Ask/ }).click();
-    await expect(hud).toHaveAttribute("data-sheet", "full");
-    const chat = page.getByTestId("walk-chat");
-    const input = chat.locator("input");
-    for (const q of ["I need a coffee", "toilet", "how long left", "water", "restroom"]) {
-      await input.fill(q);
-      await input.press("Enter");
-      await expect(chat.locator("li").last()).toBeVisible();
-    }
-    const full = await share(page);
-    expect(full.sheet / full.section).toBeLessThanOrEqual(0.62 + 0.01);
-    // The handle never scrolls out of view.
-    const sheetBox = (await hud.boundingBox())!;
-    const header = (await page.getByTestId("walk-sheet-header").boundingBox())!;
-    expect(header.y).toBeGreaterThanOrEqual(sheetBox.y - 1);
+    const screenBox = (await page.getByTestId("walk-chat-screen").boundingBox())!;
+    expect(Math.abs(screenBox.height - viewport.height)).toBeLessThanOrEqual(2);
+    expect(Math.abs(screenBox.width - viewport.width)).toBeLessThanOrEqual(2);
+    // The phone's Back returns to the walk's map, not to an earlier page.
+    await page.goBack();
+    await expect(page.getByTestId("walk-chat")).toHaveCount(0);
+    await expect(hud).toBeVisible();
 
-    console.log(`MEASURE ${viewport.width}x${viewport.height} section=${Math.round(full.section)} peek=${Math.round((100 * peek.sheet) / peek.section)}% half=${Math.round((100 * half.sheet) / half.section)}% full=${Math.round((100 * full.sheet) / full.section)}%`);
+    await openWalkDetails(page);
+    await expect(page.getByRole("button", { name: "Back to walk" })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("button", { name: "Back to walk" })).toBeHidden();
+    await expect(hud).toBeVisible();
+
+    console.log(`MEASURE ${viewport.width}x${viewport.height} section=${Math.round(half.section)} peek=${Math.round((100 * peek.sheet) / peek.section)}% half=${Math.round((100 * half.sheet) / half.section)}%`);
     expect(appErrors(watch)).toEqual([]);
   });
 }
@@ -80,33 +81,37 @@ for (const viewport of [
 test.describe("touch", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
-  test("dragging the header down with a finger steps full, half, peek; dragging up steps back", async ({ page }) => {
+  test("a finger on the header or on the numbers drags the sheet between peek, half and full", async ({ page }) => {
     await startWalk(page);
     const hud = page.getByTestId("walk-hud");
     const cdp = await page.context().newCDPSession(page);
 
-    /** One finger down on the sunset deck (not the handle), moved `dy` px, lifted. */
-    async function swipe(dy: number) {
-      const box = (await page.getByTestId("walk-turn-deck").boundingBox())!;
+    /** One finger down on the given part of the sheet, moved `dy` px slowly, lifted. */
+    async function swipe(testId: string, dy: number) {
+      const box = (await page.getByTestId(testId).boundingBox())!;
       const x = box.x + box.width / 2;
       const y = box.y + box.height / 2;
       await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-      for (let i = 1; i <= 6; i += 1) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + (dy * i) / 6 }] });
+      for (let i = 1; i <= 10; i += 1) {
+        await page.waitForTimeout(60);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + (dy * i) / 10 }] });
+      }
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForTimeout(400);
     }
 
-    await swipe(-90);
+    const section = (await share(page)).section;
+    const peek = (await share(page)).sheet;
+    const toHalf = Math.round(section * 0.45 - peek);
+
+    // The numbers were a dead zone: an upward drag from them did nothing.
+    await swipe("walk-stats", -toHalf);
     await expect(hud).toHaveAttribute("data-sheet", "half");
-    await swipe(-90);
+    await swipe("walk-turn-deck", -Math.round(section * 0.4));
     await expect(hud).toHaveAttribute("data-sheet", "full");
-    const heights: number[] = [(await hud.boundingBox())!.height];
-    await swipe(90);
+    await swipe("walk-turn-deck", Math.round(section * 0.4));
     await expect(hud).toHaveAttribute("data-sheet", "half");
-    heights.push((await hud.boundingBox())!.height);
-    await swipe(90);
+    await swipe("walk-turn-deck", Math.round(section * 0.35));
     await expect(hud).toHaveAttribute("data-sheet", "peek");
-    heights.push((await hud.boundingBox())!.height);
-    // An empty chat is shorter than half's list of stops; what must hold is that half is taller than peek.
-    expect(heights[1]).toBeGreaterThan(heights[2]);
   });
 });
