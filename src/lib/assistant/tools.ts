@@ -1,4 +1,7 @@
+import { areaKey } from "@/lib/places/area-match";
+import { fetchLittleKnown, type NotablePlace } from "@/lib/places/notable";
 import { GOOGLE_PLACE_ID, storedFact, type ProposedMemory } from "@/lib/preferences/memory-proposal";
+import { activeFocus, FOCUS_TYPES, cleanFocusTypes, FOCUS_RATING_BONUS, FOCUS_SEARCH, focusCategory, focusOfPlace, isGem, matchedTypes, minFocus, type FocusType } from "./focus";
 import { searchNearbyPlaces, searchNearbyTypes, searchTextPlaces, type GooglePlace } from "@/lib/api/google-places-client";
 import type { PlacesGate } from "@/lib/api/places-quota";
 import { cleanUntrustedText, coarseCoords } from "@/lib/llm/sanitize";
@@ -46,7 +49,7 @@ import {
   type WalkParams,
   zoneOf,
 } from "./state";
-import { cleanTheme, CORE_NEVER, CORE_TYPES, MIN_RATING, MIN_RATING_COUNT, NEVER_THEME_PRIMARY, repeatsBackToBack, THEME_TYPES, themeKindOf, tooManyMeals, type ThemeKind } from "./theme";
+import { cleanTheme, CORE_NEVER, CORE_TYPES, MIN_RATING, MIN_RATING_COUNT, NEVER_THEME_PRIMARY, repeatsBackToBack, THEME_TYPES, themeKindOf, THEME_KINDS, tooManyMeals, type ThemeKind } from "./theme";
 
 const CATEGORIES: AttractionCategory[] = [
   "food",
@@ -67,6 +70,7 @@ const DEFAULT_NEARBY_RADIUS_M = 2000;
 /** Most places one themed search adds to the chat: the stored list is capped. */
 const MAX_THEME_ADDED = 24;
 /** find_clean_walk: places considered, combinations scanned, and sets routed for real (each costs 1-2 routing calls). */
+const SEARCH_POOL_CHOSEN = 12;
 const SEARCH_POOL_MAX = 18;
 /** A place with no rating counts as this (see placeScore); one star of rating is worth about this many metres of distance. */
 const RATING_PRIOR_SCORE = 4.0;
@@ -108,9 +112,23 @@ export const ASSISTANT_TOOLS: ToolDef[] = [
   {
     type: "function",
     function: {
+      name: "set_focus",
+      description:
+        "Sets the attraction types that lead this walk when the walker asks in words for such a walk and the limits show no `focus`: must_see, food_markets, viewpoints, nature_parks, hidden_gems. `only` true only when they said only. This chat only, never remembered. Not for a question about a place, and not during a walk.",
+      parameters: {
+        type: "object",
+        properties: { types: { type: "array", items: { type: "string", enum: [...FOCUS_TYPES] } }, only: { type: "boolean" } },
+        required: ["types", "only"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "find_theme_places",
       description:
-        "For a themed walk (the limits show `theme`, e.g. food and markets): finds every matching place around the start in one call. Use it instead of find_nearby, then find_clean_walk. Only places with a theme_kind may be stops when the theme is `only`.",
+        "When the limits show `focus` or `theme`: finds places of every chosen attraction type around the start in one call. Use it instead of find_nearby, then find_clean_walk. With `only`, no other kind may be a stop.",
       parameters: { type: "object", properties: { radius_m: { type: "number" } }, additionalProperties: false },
     },
   },
@@ -616,6 +634,7 @@ function addCandidates(state: AssistantState, found: Candidate[]): Candidate[] {
         existing.ratingCount = c.ratingCount;
       }
       if (c.themeKind) existing.themeKind = c.themeKind;
+      if (c.focus) existing.focus = [...new Set([...(existing.focus ?? []), ...c.focus])];
       if (c.area) existing.area = c.area;
       result.push(existing);
       continue;
@@ -643,9 +662,10 @@ function compact(list: Candidate[]): string {
   );
 }
 
-const themeTag = (p: GooglePlace): { themeKind?: ThemeKind } => {
+const themeTag = (p: GooglePlace): { themeKind?: ThemeKind; focus?: FocusType[] } => {
   const kind = themeKindOf(p);
-  return kind ? { themeKind: kind } : {};
+  const types = focusOfPlace(p);
+  return { ...(kind ? { themeKind: kind } : {}), ...(types.length ? { focus: types } : {}) };
 };
 
 const SPENT = "place search limit reached for today: tell the walker";
@@ -666,7 +686,7 @@ async function typedSearch(kinds: ThemeKind[], center: Coordinates, radius: numb
  * The theme's own search (1 call; a 2nd and 3rd only to look further for a market). Every usable place becomes a
  * candidate; what could not be found is kept for the server's sentence.
  */
-async function findThemePlaces(state: AssistantState, radiusArg: number | undefined, gate?: PlacesGate): Promise<ToolRun> {
+async function findThemePlaces(state: AssistantState, radiusArg: number | undefined, gate?: PlacesGate, lookFurther = true): Promise<ToolRun> {
   const theme = state.params.theme;
   if (!theme) return { output: JSON.stringify({ error: "no theme in the walker's words: use find_nearby" }), state };
   const origin = state.origin;
@@ -693,7 +713,7 @@ async function findThemePlaces(state: AssistantState, radiusArg: number | undefi
   let nearest: GooglePlace | undefined;
   const further = (list: GooglePlace[], fromMarketSearch = false) =>
     list.filter((p) => themeKindOf(p, fromMarketSearch) === "market" && allowed(p) && open(p) && dist(p) > radius).sort((a, b) => dist(a) - dist(b))[0];
-  if (wantsMarket && !hasMarket()) {
+  if (wantsMarket && lookFurther && !hasMarket()) {
     const wider = await typedSearch(["market"], origin, MAX_NEARBY_RADIUS_M, true, gate);
     if (wider) {
       keep(wider);
@@ -748,6 +768,165 @@ async function findThemePlaces(state: AssistantState, radiusArg: number | undefi
   };
 }
 
+/** Google searches one request may spend on the chosen types, whatever is picked. */
+const FOCUS_CALLS_PER_TURN = 3;
+/** "Must-see" means many people thought so. */
+const MUST_SEE_REVIEWS = 200;
+
+/** The chosen types that have no usable place yet. */
+function unsearchedTypes(state: AssistantState): FocusType[] {
+  const focus = activeFocus(state.params);
+  if (!focus) return [];
+  return focus.types.filter((t) => !state.candidates.some((c) => matchedTypes(c, state.params).includes(t)));
+}
+
+const MAX_LITTLE_KNOWN = 6;
+
+const wikidataCategory = (kind: string): AttractionCategory => {
+  if (kind === "Viewpoint") return "viewpoint";
+  if (kind === "Museum") return "museum";
+  if (kind === "Park" || kind === "Garden") return "park";
+  return ["Nature reserve", "National park", "Waterfall", "Spring", "Cave", "Wadi", "Stream", "River", "Mountain", "Hill", "Beach"].includes(kind) ? "nature" : "landmark";
+};
+
+/** Little-known Wikidata places in range, nearest first. A slow or failing Wikidata means none, never a failed turn. */
+async function littleKnownNear(origin: Coordinates, radius: number, town: TownFilter, state: AssistantState): Promise<NotablePlace[]> {
+  const dLat = radius / 111_000;
+  const dLng = dLat / Math.max(0.2, Math.cos((origin.lat * Math.PI) / 180));
+  try {
+    const places = await fetchLittleKnown({ south: origin.lat - dLat, west: origin.lng - dLng, north: origin.lat + dLat, east: origin.lng + dLng });
+    const away = (p: NotablePlace) => haversineDistance(origin, { lat: p.lat, lng: p.lng });
+    return places
+      .filter((p) => away(p) <= radius && placedIn({ coordinates: { lat: p.lat, lng: p.lng } }, town) === true && !state.avoid?.spots.some((s) => haversineDistance(s, { lat: p.lat, lng: p.lng }) <= 40) && !state.exclude?.placeIds.includes(`wd:${p.id}`))
+      .sort((a, b) => away(a) - away(b));
+  } catch (error) {
+    console.warn("Wikidata little-known search failed.", error);
+    return [];
+  }
+}
+
+/**
+ * Finds places of the chosen types around the start: food by the themed search, must-see by one search, nature and
+ * viewpoints by one shared search (plus a name search for viewpoints, which Google rarely types), gems by our own test.
+ */
+async function findFocusPlaces(state: AssistantState, radiusArg: number | undefined, gate?: PlacesGate): Promise<ToolRun> {
+  const focus = activeFocus(state.params);
+  if (!focus) return { output: JSON.stringify({ error: "no attraction types chosen: use find_nearby" }), state };
+  let used = 0;
+  const capped: PlacesGate = {
+    take: async (n = 1) => {
+      if (used + n > FOCUS_CALLS_PER_TURN || (gate && !(await gate.take(n)))) return false;
+      used += n;
+      return true;
+    },
+  };
+  const food = focus.types.includes("food_markets");
+  if (food && !state.params.theme) state.params.theme = { kinds: [...THEME_KINDS], only: focus.strict };
+  if (focus.types.length === 1 && food) return findThemePlaces(state, radiusArg, capped);
+  const origin = state.origin;
+  if (!origin) return { output: JSON.stringify({ error: "no start point yet: ask where they are" }), state };
+  const wanted = unsearchedTypes(state);
+  const outputs: string[] = [];
+  if (wanted.includes("food_markets")) outputs.push((await findThemePlaces(state, radiusArg, capped, false)).output);
+
+  const radius = Math.min(MAX_NEARBY_RADIUS_M, radiusArg ?? (state.params.radiusKm ? state.params.radiusKm * 1000 : DEFAULT_NEARBY_RADIUS_M));
+  const town = await townOf(state.params.stayInArea);
+  const allowed = (p: GooglePlace) =>
+    !state.avoid?.placeIds.includes(p.placeId) && !state.avoid?.spots.some((s) => haversineDistance(s, p.coordinates) <= 40) && !state.exclude?.placeIds.includes(p.placeId) &&
+    placedIn(p, town) === true && haversineDistance(origin, p.coordinates) <= radius && (state.params.startAt !== undefined || p.openNow !== false);
+  const found = new Map<string, { place: GooglePlace; types: FocusType[] }>();
+  const keep = (list: GooglePlace[], types: FocusType[], fromViewSearch = false) => {
+    for (const p of list) {
+      const tags = focusOfPlace(p, fromViewSearch).filter((t) => types.includes(t));
+      if (allowed(p) && (tags.length || (types.includes("hidden_gems") && isGem(p)))) {
+        found.set(p.placeId, { place: p, types: [...new Set([...(found.get(p.placeId)?.types ?? []), ...focusOfPlace(p, fromViewSearch)])] });
+      }
+    }
+  };
+  const search = async (include: string[], excludePrimary: string[], core: string[]): Promise<GooglePlace[]> => {
+    if (!(await capped.take())) return [];
+    try {
+      return await searchNearbyTypes({ include, excludePrimary }, origin, radius, false);
+    } catch (err) {
+      if (!(err instanceof Error && err.message.includes("(400)")) || !(await capped.take())) throw err;
+      return searchNearbyTypes({ include: core, excludePrimary: [] }, origin, radius, false);
+    }
+  };
+
+  if (wanted.includes("must_see")) {
+    const spec = FOCUS_SEARCH.must_see;
+    const list = (await search(spec.include, spec.excludePrimary, spec.core)).filter((p) => focusOfPlace(p).includes("must_see"));
+    const popular = list.filter((p) => (p.ratingCount ?? 0) >= MUST_SEE_REVIEWS);
+    const top = popular.length >= 3 ? popular : [...list].sort((a, b) => (b.ratingCount ?? 0) - (a.ratingCount ?? 0)).slice(0, Math.ceil(list.length / 2));
+    keep(top, ["must_see"]);
+  }
+  const outdoor = (["viewpoints", "nature_parks"] as const).filter((t) => wanted.includes(t));
+  if (outdoor.length) {
+    const specs = outdoor.map((t) => FOCUS_SEARCH[t]);
+    keep(await search(specs.flatMap((x) => x.include), [...new Set(specs.flatMap((x) => x.excludePrimary))], specs.flatMap((x) => x.core)), [...outdoor]);
+    if (wanted.includes("viewpoints") && ![...found.values()].some((f) => f.types.includes("viewpoints")) && (await capped.take())) {
+      keep(await searchTextPlaces("תצפית", origin, 10, true, radius), ["viewpoints"], true);
+    }
+  }
+  // Gems come first from Wikidata (free). Google is asked only when gems are all that was picked and Wikidata has few.
+  const little = wanted.includes("hidden_gems") ? await littleKnownNear(origin, radius, town, state) : [];
+  if (wanted.includes("hidden_gems") && focus.types.length === 1 && little.length < 3) {
+    const include = [...FOCUS_SEARCH.must_see.include, ...FOCUS_SEARCH.nature_parks.include, ...FOCUS_SEARCH.viewpoints.include];
+    keep(await search(include, FOCUS_SEARCH.nature_parks.excludePrimary, FOCUS_SEARCH.must_see.core), ["hidden_gems"]);
+  }
+
+  // The same place from both sources is kept once, and Google's wins (matched by name, never by position).
+  const named = new Set([...[...found.values()].map((f) => areaKey(f.place.name)), ...state.candidates.map((c) => areaKey(c.name))]);
+  const gems = addCandidates(
+    state,
+    little
+      .filter((p) => !named.has(areaKey(p.name)))
+      .slice(0, MAX_LITTLE_KNOWN)
+      .map((p) => ({
+        id: "",
+        name: p.name,
+        coordinates: { lat: p.lat, lng: p.lng },
+        category: wikidataCategory(p.kind),
+        focus: ["hidden_gems" as const],
+        placeId: `wd:${p.id}`,
+        distanceMeters: Math.round(haversineDistance(origin, { lat: p.lat, lng: p.lng })),
+      })),
+  );
+  const added = addCandidates(
+    state,
+    [...found.values()]
+      .sort((a, b) => placeScore(b.place) - placeScore(a.place))
+      .slice(0, MAX_THEME_ADDED)
+      .map(({ place: p, types }) => ({
+        id: "",
+        name: p.name,
+        coordinates: p.coordinates,
+        category: focusCategory(p, types),
+        ...(types.length ? { focus: types } : {}),
+        placeId: p.placeId,
+        ...(p.area ? { area: p.area } : {}),
+        distanceMeters: Math.round(haversineDistance(origin, p.coordinates)),
+        ...(p.rating !== undefined ? { rating: p.rating, ratingCount: p.ratingCount } : {}),
+        ...(p.openNow === false ? { openNow: false } : {}),
+        ...(p.hours ? { hours: p.hours } : {}),
+        ...(p.wheelchairEntrance !== undefined ? { wheelchairEntrance: p.wheelchairEntrance } : {}),
+      })),
+  );
+  // Each type gets its turn in what the model sees, so one common kind does not hide a rare one.
+  const matching = state.candidates.filter((c) => matchedTypes(c, state.params).length);
+  const shown = [...new Set(focus.types.flatMap((t) => matching.filter((c) => matchedTypes(c, state.params).includes(t)).slice(0, 3)).concat(added, gems))];
+  const counts = Object.fromEntries(focus.types.map((t) => [t, matching.filter((c) => matchedTypes(c, state.params).includes(t)).length]));
+  const missing = focus.types.filter((t) => !counts[t]);
+  if (missing.length) state.focusShort = { found: 0, others: 0, missing };
+  return {
+    output: shown.length
+      ? `${compact(shown)}
+found: ${JSON.stringify(counts)}${missing.length ? "\nThe app itself tells the walker which type is missing: do not repeat it." : ""}`
+      : [...outputs, JSON.stringify({ error: "nothing of the chosen types is in range and open: tell the walker", found: counts })].join("\n"),
+    state,
+  };
+}
+
 /** Runs one tool call against the state. Never throws: a failure is an answer the model can read. */
 /** Longer than this is almost certainly a wrong start or place, not a walk. */
 const MAX_PLAUSIBLE_WALK_KM = 30;
@@ -766,11 +945,11 @@ export type MakeVariantFn = (walkId: string, request: VariantRequest) => Promise
 const saidNo = (c: Candidate, state: AssistantState): boolean =>
   !(state.current?.ids ?? []).includes(c.id) && Boolean(state.exclude?.categories.includes(c.category as AttractionCategory) || state.exclude?.placeIds.includes(c.placeId));
 
-const offTheme = (c: Candidate, state: AssistantState): boolean =>
-  Boolean(state.params.theme) && c.category !== "area" && !(state.current?.ids ?? []).includes(c.id) && !(c.themeKind && state.params.theme!.kinds.includes(c.themeKind));
+const offFocus = (c: Candidate, state: AssistantState): boolean =>
+  Boolean(activeFocus(state.params)) && c.category !== "area" && !(state.current?.ids ?? []).includes(c.id) && matchedTypes(c, state.params).length === 0;
 
 /** Places that may stand in for a stop in an offered alternative. */
-const sparesFor = (list: Candidate[], state: AssistantState): Candidate[] => list.filter((c) => !saidNo(c, state) && !(state.params.theme?.only && offTheme(c, state)));
+const sparesFor = (list: Candidate[], state: AssistantState): Candidate[] => list.filter((c) => !saidNo(c, state) && !(activeFocus(state.params)?.strict && offFocus(c, state)));
 
 /** The town the walker asked to stay in: its outline for map data, its names for Google places. */
 async function townOf(name: string | undefined): Promise<TownFilter> {
@@ -795,26 +974,45 @@ function placedIn(c: { coordinates: Coordinates; area?: PlaceArea }, town: TownF
 /** The Google place a point was taken from, when it was (set_start copies a candidate's coordinates). */
 const googlePlaceAt = (state: AssistantState, point: Coordinates): Candidate | undefined => state.candidates.find((c) => c.area && haversineDistance(c.coordinates, point) < 1);
 
-/** A themed walk with no themed place found yet: the server searches itself, whatever the model did. */
-const needsThemeSearch = (state: AssistantState): boolean =>
-  Boolean(state.params.theme && state.origin && !state.candidates.some((c) => c.themeKind && state.params.theme!.kinds.includes(c.themeKind)));
+/** A chosen type with no place found yet: the server searches itself, whatever the model did. */
+const needsFocusSearch = (state: AssistantState): boolean => Boolean(state.origin && unsearchedTypes(state).length);
+
+/** Not one place of any chosen type: only then does a walk stop at the search's answer. */
+const nothingChosen = (state: AssistantState): boolean => {
+  const focus = activeFocus(state.params);
+  return Boolean(focus?.strict) && !state.candidates.some((c) => matchedTypes(c, state.params).length);
+};
+
+/** What the walk is about, for a refusal the model reads. */
+const focusLabel = (state: AssistantState): string => {
+  const types = activeFocus(state.params)?.types ?? [];
+  return types.length === 1 && types[0] === "food_markets" && state.params.theme ? state.params.theme.kinds.join(", ") : types.join(", ");
+};
 
 /** Why these stops can never be built (exclusions, theme, two meals), or null. Offers and estimates use the same answer. */
 function buildRefusal(picked: Candidate[], state: AssistantState): string | null {
   const refused = picked.filter((c) => saidNo(c, state));
   if (refused.length) return `the walker said no to ${refused.map((c) => `${c.id} (${c.category})`).join(", ")}: leave it out or ask them`;
-  if (!state.params.theme) return null;
-  const { kinds, only } = state.params.theme;
+  const focus = activeFocus(state.params);
+  if (!focus) return null;
   const onWalk = new Set(state.current?.ids ?? []);
   const mine = picked.filter((c) => c.category !== "area" && !onWalk.has(c.id));
-  const off = mine.filter((c) => offTheme(c, state));
-  if (only && off.length) {
-    return `this is a themed walk (${kinds.join(", ")}) and ${off.map((c) => `${c.id} "${c.name}"`).join(", ")} is not part of it: leave it out and build fewer stops. Clear the theme only if the walker asked for something else.`;
+  const off = mine.filter((c) => offFocus(c, state));
+  if (focus.strict && off.length) {
+    return `this is a themed walk (${focusLabel(state)}) and ${off.map((c) => `${c.id} "${c.name}"`).join(", ")} is not part of it: leave it out and build fewer stops. Clear the theme only if the walker asked for something else.`;
   }
-  if (!only && mine.length && off.length === mine.length && !picked.some((c) => c.themeKind && kinds.includes(c.themeKind))) {
-    return `the walker asked for ${kinds.join(", ")}: include at least one such stop, or say none was found`;
+  // Preferred: at least two of every three stops, as long as that many places of the chosen types exist. A set the app
+  // itself picked, or another kind the walker named in this message, passes.
+  const ids = picked.map((c) => c.id).sort().join();
+  const checked = state.appSets?.includes(ids);
+  if (!focus.strict && !state.otherAsked && !checked) {
+    const usable = state.candidates.filter((c) => !saidNo(c, state) && matchedTypes(c, state.params).length).length;
+    const need = Math.min(minFocus(mine.length), usable);
+    if (mine.length - off.length < need) {
+      return `the walker prefers ${focusLabel(state)}: at least ${need} of these ${mine.length} stops must be of those kinds. Use find_clean_walk, or say why not.`;
+    }
   }
-  return tooManyMeals(mine) ? "two sit-down meals in one walk: keep one and use tastings for the rest" : null;
+  return focus.types.includes("food_markets") && tooManyMeals(mine) ? "two sit-down meals in one walk: keep one and use tastings for the rest" : null;
 }
 
 /** Rules that, with only missing map data behind them, are the app's to report once the walk is built. */
@@ -860,7 +1058,7 @@ function localDay(params: WalkParams, atMs: number): string {
 
 /** A themed walk's checked stops would be closed with this start. */
 function closedAt(state: AssistantState, check: NonNullable<AssistantState["checks"]>[number], startAt: number): boolean {
-  if (!state.params.theme || !state.origin || !check.geometry) return false;
+  if (!activeFocus(state.params) || !state.origin || !check.geometry) return false;
   return closedOnArrival(judgeClock(state.origin, pickedFrom(check.orderIds, state), check.geometry, { ...state.params, startAt }, state.loopHome).rules);
 }
 
@@ -1018,11 +1216,24 @@ export async function runTool(
       const theme = cleanTheme({ kinds: args.kinds, only: args.only });
       if (!theme) return { output: JSON.stringify({ error: "unknown kinds" }), state };
       state.params.theme = theme;
+      delete state.params.focus; // the words are about food now
       delete state.themeGap;
       return { output: JSON.stringify({ ok: true, theme, next: "call find_theme_places, then find_clean_walk" }), state };
     }
 
-    if (name === "find_theme_places") return await findThemePlaces(state, num(args.radius_m), placesGate);
+    if (name === "set_focus") {
+      if (state.loopHome) return { output: JSON.stringify({ error: "the walk is already under way: attraction types are set while planning" }), state };
+      const types = cleanFocusTypes(args.types);
+      if (!types.length) return { output: JSON.stringify({ error: "unknown types" }), state };
+      const strict = args.only === true;
+      state.params.focus = { types, strict, from: "words" };
+      if (types.includes("food_markets")) state.params.theme = { kinds: state.params.theme?.kinds ?? [...THEME_KINDS], only: strict };
+      else delete state.params.theme;
+      delete state.themeGap;
+      return { output: JSON.stringify({ ok: true, types, only: strict, next: "call find_theme_places, then find_clean_walk" }), state };
+    }
+
+    if (name === "find_theme_places") return await findFocusPlaces(state, num(args.radius_m), placesGate);
 
     if (name === "find_nearby") {
       const category = CATEGORIES.find((c) => c === args.category);
@@ -1348,7 +1559,10 @@ export async function runTool(
         else if (rule === "access") delete state.params.access;
         else if (rule === "max_grade") delete state.params.maxGradePct;
         else if (rule === "exclusions") delete state.exclude;
-        else if (rule === "theme") delete state.params.theme;
+        else if (rule === "theme") {
+          delete state.params.theme;
+          state.params.focus = { types: [], strict: false, from: "words", off: true };
+        }
         else {
           ignored.push(String(rule));
           continue;
@@ -1403,9 +1617,10 @@ export async function runTool(
       delete state.params.acceptRoughKm;
       const origin = state.origin;
       if (!origin) return { output: JSON.stringify({ error: "no start point yet: ask where they are" }), state };
-      if (needsThemeSearch(state)) {
-        const searched = await findThemePlaces(state, undefined, placesGate);
-        if (needsThemeSearch(state)) return searched;
+      delete state.focusShort;
+      if (needsFocusSearch(state)) {
+        const searched = await findFocusPlaces(state, undefined, placesGate);
+        if (nothingChosen(state)) return searched;
       }
       const count = Math.min(6, Math.max(2, Math.round(num(args.count) ?? 5)));
       const must = (Array.isArray(args.must_ids) ? args.must_ids : [])
@@ -1443,23 +1658,28 @@ export async function runTool(
       }
       const env = await loadEnv(origin, state.params);
       const loop = state.params.endDistanceKm === 0;
-      const theme = state.params.theme;
-      const themed = (c: Candidate) => c.themeKind !== undefined && Boolean(theme?.kinds.includes(c.themeKind));
-      const offMust = theme?.only ? must.slice(0, realMust).filter((c) => !themed(c)) : [];
+      const focus = activeFocus(state.params);
+      const strict = focus?.strict === true;
+      const food = Boolean(focus?.types.includes("food_markets"));
+      const chosenKind = (c: Candidate) => matchedTypes(c, state.params).length > 0;
+      const offMust = strict ? must.slice(0, realMust).filter((c) => !chosenKind(c)) : [];
       if (offMust.length) {
         return { output: JSON.stringify({ error: `${offMust.map((c) => c.id).join(", ")} is not part of the walk's theme: leave it out` }), state };
       }
       const poolTown = await townOf(state.params.stayInArea);
-      const pool = state.candidates
-        .filter((c) => !theme?.only || themed(c))
+      const usable = state.candidates
+        .filter((c) => !saidNo(c, state) && (!strict || chosenKind(c)))
         .filter((c) => c.category !== "area" && !must.includes(c) && haversineDistance(origin, c.coordinates) > 150 && ((state.current?.ids ?? []).includes(c.id) || placedIn(c, poolTown) === true))
-        .sort((a, b) => haversineDistance(origin, a.coordinates) - haversineDistance(origin, b.coordinates))
-        .slice(0, SEARCH_POOL_MAX);
+        .sort((a, b) => haversineDistance(origin, a.coordinates) - haversineDistance(origin, b.coordinates));
+      // The chosen types get their own room in the pool, so nearer places of other kinds cannot push them all out.
+      const pool = focus && !strict
+        ? [...usable.filter(chosenKind).slice(0, SEARCH_POOL_CHOSEN), ...usable.filter((c) => !chosenKind(c))].slice(0, SEARCH_POOL_MAX)
+        : usable.slice(0, SEARCH_POOL_MAX);
       let need = count - realMust; // via points are not stops the walker counts
       // A themed walk is shorter rather than padded: what fits the theme, with one sit-down meal at most, is all there is.
       let fewer = false;
-      if (theme?.only) {
-        const meals = pool.filter((c) => c.themeKind === "meal").length;
+      if (strict) {
+        const meals = food ? pool.filter((c) => c.themeKind === "meal").length : 0;
         const mealRoom = must.some((c) => c.themeKind === "meal") ? 0 : 1;
         const most = pool.length - meals + Math.min(meals, mealRoom);
         if (most < need && most + realMust > 0) {
@@ -1494,11 +1714,22 @@ export async function runTool(
       let closest: { idx: number[]; over: number } | null = null;
       let closedSets = 0;
       let allowClosed = false;
+      // Preferred: how many stops of the chosen types a set must hold, and every type that has a place gets one while
+      // there is room (in the order the walker picked them). Both give way, one step at a time, when nothing fits.
+      const held = [...must, ...pool];
+      const present = (focus?.types ?? []).filter((t) => held.some((c) => matchedTypes(c, state.params).includes(t)));
+      let floor = focus && !strict ? Math.min(minFocus(need + realMust), held.filter(chosenKind).length) : 0;
+      let balance = Boolean(focus && !strict);
       const consider = (chosen: number[]) => {
         const idx = [...must.map((_, i) => i + 1), ...chosen.map((i) => i + 1 + must.length)];
         const sub = [0, ...idx].map((a) => [0, ...idx].map((b) => full[a]?.[b] ?? Infinity));
         const stopsHere = idx.map((i) => all[i - 1]);
-        if (theme && (tooManyMeals(stopsHere) || (!theme.only && !stopsHere.some(themed)))) return;
+        if (food && tooManyMeals(stopsHere)) return;
+        if (floor && stopsHere.filter(chosenKind).length < floor) return;
+        if (balance) {
+          const room = stopsHere.filter((c) => c.category !== "area").length;
+          if (present.slice(0, room).some((t) => !stopsHere.some((c) => matchedTypes(c, state.params).includes(t)))) return;
+        }
         const rawOrder = (state.params.order ? bestOrderWithRules(sub, loop && !state.params.order.endAt, stopsHere, state.params.order) : null) ?? bestOrder(sub, loop);
         const order = rawOrder.map((i) => idx[i - 1]);
         let at = 0;
@@ -1528,8 +1759,8 @@ export async function runTool(
         }
         let spacing = Infinity;
         for (const a of idx) for (const b of idx) if (a < b) spacing = Math.min(spacing, haversineDistance(all[a - 1].coordinates, all[b - 1].coordinates));
-        const rating = idx.reduce((s, i) => s + placeScore(all[i - 1]), 0) / idx.length;
-        const doubled = theme ? Number(repeatsBackToBack(order.map((i) => all[i - 1].themeKind))) : 0;
+        const rating = idx.reduce((s, i) => s + placeScore(all[i - 1]) + (focus && chosenKind(all[i - 1]) ? FOCUS_RATING_BONUS : 0), 0) / idx.length;
+        const doubled = food ? Number(repeatsBackToBack(order.map((i) => all[i - 1].themeKind))) : 0;
         scored.push({ idx: order, spacing, rating, doubled });
       };
       let seen = 0;
@@ -1544,11 +1775,23 @@ export async function runTool(
       };
       // Closed on arrival: a themed walk gets shorter. With nothing open at all, the closed sets are judged anyway,
       // so the verdict can say which place is closed and what could be dropped.
+      let firstClosest: { idx: number[]; over: number } | null = null;
       for (;;) {
         seen = 0;
         walk(0, []);
-        if (scored.length || closest || !closedSets) break;
-        if (theme?.only && need > 1) {
+        if (scored.length) break;
+        // The nearest miss that kept the most of the chosen types is the one to show if nothing ever fits.
+        firstClosest ??= closest;
+        if (balance || floor > 0) {
+          if (balance) balance = false;
+          else floor -= 1;
+          closest = null;
+          closedSets = 0;
+          continue;
+        }
+        closest = firstClosest ?? closest;
+        if (closest || !closedSets) break;
+        if (strict && need > 1) {
           need -= 1;
           fewer = true;
         } else if (!allowClosed) allowClosed = true;
@@ -1587,6 +1830,15 @@ export async function runTool(
         if (last) judged = { ...judged, verdict: await withTransitBack(judged.verdict, last.coordinates, origin, state.params) };
       }
       state.checks = rememberCheck(state, best.stops.map((s) => s.id), false, judged);
+      state.appSets = [...(state.appSets ?? []), best.stops.map((s) => s.id).sort().join()].slice(-5);
+      if (focus) {
+        const mine = best.stops.filter((c) => c.category !== "area");
+        const got = mine.filter(chosenKind).length;
+        const gone = focus.types.filter((t) => !state.candidates.some((c) => matchedTypes(c, state.params).includes(t)));
+        if (got < minFocus(mine.length) || (strict && fewer) || (gone.length && focus.types.length > 1)) {
+          state.focusShort = { found: got, others: mine.length - got, missing: focus.types.length > 1 ? gone : [] };
+        }
+      }
       const byId = new Map(best.stops.map((s) => [s.id, s.name]));
       return {
         output: JSON.stringify({
@@ -1628,7 +1880,7 @@ export async function runTool(
         const sunsets = parseSunsets(body);
         const dark = endsAfterDark(hours, sunsets, startIn, minutes);
         // A town food walk after sunset is normal: for a themed walk only rain proposes another start.
-        const themed = Boolean(state.params.theme);
+        const themed = Boolean(activeFocus(state.params)?.types.every((t) => t === "food_markets"));
         let better = wet || (dark && !themed) ? suggestStart(hours, sunsets, parseSunrises(body), minutes, startIn) : null;
         let dryButClosed = false;
         const zone = zoneOf(state.params);
@@ -1731,7 +1983,7 @@ export async function runTool(
       if (!state.origin) return { output: JSON.stringify({ error: "no start point yet: ask where they are" }), state };
       // An estimate of stops that can never be built would only turn into an offer build_walk refuses.
       if (name === "estimate_walk") {
-        const searched = needsThemeSearch(state) ? await findThemePlaces(state, undefined, placesGate) : undefined;
+        const searched = needsFocusSearch(state) ? await findFocusPlaces(state, undefined, placesGate) : undefined;
         const never = buildRefusal(picked, state);
         if (never) return { output: JSON.stringify({ error: never, ...(searched ? { theme_places: JSON.parse(searched.output) as unknown } : {}) }), state };
       }

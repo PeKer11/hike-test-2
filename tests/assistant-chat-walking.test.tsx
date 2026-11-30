@@ -35,7 +35,7 @@ const reply = (params: Record<string, unknown>, extra: Record<string, unknown> =
 
 async function sendOnce(responseBody: unknown, extraProps: Record<string, unknown> = {}) {
   const onBuild = vi.fn();
-  const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => responseBody }));
+  const fetchMock = vi.fn(async (..._call: unknown[]) => ({ ok: true, status: 200, json: async () => responseBody }));
   vi.stubGlobal("fetch", fetchMock);
   render(
     <AssistantChat
@@ -53,7 +53,8 @@ async function sendOnce(responseBody: unknown, extraProps: Record<string, unknow
   fireEvent.change(screen.getByPlaceholderText(/Habima/), { target: { value: "I walk 2 km/h" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(onBuild).toHaveBeenCalled());
-  return { onBuild, body: JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string) };
+  const send = (fetchMock.mock.calls as unknown as Array<[string, RequestInit]>).find(([url]) => url === "/api/assistant")!;
+  return { onBuild, body: JSON.parse(send[1].body as string) };
 }
 
 describe("the assistant chat mid-walk", () => {

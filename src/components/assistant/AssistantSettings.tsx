@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 import type { AssistantDefaults, TasteLevel } from "@/lib/assistant/defaults";
+import { FOCUS_TYPES, focusName, type FocusType } from "@/lib/assistant/focus";
+import type { RememberedFocus } from "./useFocusMemory";
 import { chipCell } from "@/components/ui/panel-style";
 
 const STORAGE_KEY = "traike.assistantDefaults.v1";
@@ -83,6 +85,62 @@ const NUMBER_ROWS: Array<{ key: NumericKey; label: string; he: string; unit: "mi
 ];
 const UNIT_HE = { min: "דק׳", km: "ק״מ" } as const;
 
+const FOCUS_COPY = {
+  en: {
+    title: "My attraction types",
+    strict: "Only these types (absolute)",
+    hint: "Off: at least 2 of every 3 stops are of your types. On: only your types; if there are not enough, a shorter walk.",
+    gems: "Hidden gems, by our own test: places people love that are less known.",
+    forget: "Forget my choice",
+    failed: "Not saved. Try again.",
+  },
+  he: {
+    title: "סוגי האטרקציות שלי",
+    strict: "רק הסוגים האלה (מוחלט)",
+    hint: "כבוי: לפחות 2 מכל 3 עצירות מהסוגים שלך. דלוק: רק מהסוגים שלך; אם אין מספיק, מסלול קצר יותר.",
+    gems: "פינות נסתרות: לפי המבחן שלנו, מקומות אהובים ופחות מוכרים.",
+    forget: "לשכוח את הבחירה",
+    failed: "לא נשמר. נסו שוב.",
+  },
+} as const;
+
+/** The remembered attraction types, kept in the account (unlike the rest of these preferences). */
+function FocusBlock({ focus, onSave, lang }: { focus: RememberedFocus; onSave: (change: { types?: FocusType[]; strict?: boolean }) => Promise<boolean>; lang: AssistantLang }) {
+  const t = FOCUS_COPY[lang];
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const save = async (change: { types?: FocusType[]; strict?: boolean }) => {
+    setBusy(true);
+    setFailed(!(await onSave(change)));
+    setBusy(false);
+  };
+  const toggle = (type: FocusType) => save({ types: focus.types.includes(type) ? focus.types.filter((x) => x !== type) : [...focus.types, type] });
+  return (
+    <div data-testid="focus-settings" className="space-y-1.5 border-b border-charcoal/10 pb-3">
+      <p className="text-xs font-medium text-charcoal/80">{t.title}</p>
+      <div className="flex flex-wrap gap-1">
+        {FOCUS_TYPES.map((type) => (
+          <button key={type} type="button" disabled={busy} aria-pressed={focus.types.includes(type)} className={chip(focus.types.includes(type))} onClick={() => void toggle(type)}>
+            {focusName(type, lang === "he")}
+          </button>
+        ))}
+      </div>
+      <label className="flex min-h-9 items-center justify-between gap-2 text-xs font-medium text-charcoal/80">
+        <span>{t.strict}</span>
+        <input type="checkbox" role="switch" disabled={busy} checked={focus.strict} onChange={(e) => void save({ strict: e.target.checked })} className="h-5 w-5 shrink-0 accent-terra" />
+      </label>
+      <p className="text-xs text-charcoal/50">{t.hint}</p>
+      {focus.types.includes("hidden_gems") ? <p className="text-xs text-charcoal/50">{t.gems}</p> : null}
+      {focus.types.length ? (
+        <button type="button" disabled={busy} onClick={() => void save({ types: [] })} className="min-h-9 text-xs font-semibold text-terra underline">
+          {t.forget}
+        </button>
+      ) : null}
+      {failed ? <p role="alert" className="text-xs text-red-700">{t.failed}</p> : null}
+    </div>
+  );
+}
+
 function chip(active: boolean): string {
   return chipCell(active);
 }
@@ -91,10 +149,15 @@ export function AssistantSettings({
   defaults,
   onChange,
   lang = "en",
+  focus,
+  onFocusSave,
 }: {
   defaults: AssistantDefaults;
   onChange: (patch: Partial<AssistantDefaults>) => void;
   lang?: AssistantLang;
+  /** The remembered attraction types; absent when the account cannot store them. */
+  focus?: RememberedFocus | null;
+  onFocusSave?: (change: { types?: FocusType[]; strict?: boolean }) => Promise<boolean>;
 }) {
   const t = COPY[lang];
   const he = lang === "he";
@@ -108,6 +171,7 @@ export function AssistantSettings({
 
   return (
     <div className="space-y-3 rounded-xl border border-charcoal/10 bg-paper p-3">
+      {focus && onFocusSave ? <FocusBlock focus={focus} onSave={onFocusSave} lang={lang} /> : null}
       <p className="text-xs text-charcoal/60">
         {t.hint}
       </p>

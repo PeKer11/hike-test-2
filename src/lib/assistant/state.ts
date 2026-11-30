@@ -1,3 +1,4 @@
+import type { FocusType, WalkFocus } from "./focus";
 import type { PlaceArea } from "@/lib/places/area-match";
 import type { AttractionCategory, Coordinates } from "@/lib/types";
 import type { WeeklyHours } from "@/lib/walk/opening-hours";
@@ -47,6 +48,8 @@ export interface WalkParams {
   transit?: { back?: boolean };
   /** "A food and markets walk", from the walker's words: enforced when stops are picked and built. */
   theme?: WalkTheme;
+  /** The attraction types that lead this walk (remembered, tapped or typed); see focus.ts. */
+  focus?: WalkFocus;
 }
 
 export { DEFAULT_PACE_MIN_PER_KM } from "@/lib/walk/pace";
@@ -62,9 +65,14 @@ export function visitMinutes(category: string): number {
   return category === "food" ? 45 : category === "museum" ? 60 : category === "park" || category === "nature" ? 25 : 30;
 }
 
+const VIEWPOINT_MINUTES = 15;
+
 /** Minutes at this stop: on a themed walk by its role (a tasting is shorter than a meal), otherwise by kind of place. */
-export function stopMinutes(c: Pick<Candidate, "category" | "themeKind">, params: Pick<WalkParams, "theme">): number {
-  return params.theme && c.themeKind ? ROLE_MINUTES[c.themeKind] : visitMinutes(c.category);
+export function stopMinutes(c: Pick<Candidate, "category" | "themeKind" | "focus">, params: Pick<WalkParams, "theme" | "focus">): number {
+  if (params.theme && c.themeKind) return ROLE_MINUTES[c.themeKind];
+  // A viewpoint asked for as one is a look, not a visit.
+  if (params.focus && c.category === "viewpoint" && c.focus?.includes("viewpoints")) return VIEWPOINT_MINUTES;
+  return visitMinutes(c.category);
 }
 
 /** A real place Sol has seen. Sol only ever refers to it by `id`. */
@@ -75,6 +83,8 @@ export interface Candidate {
   category: AttractionCategory | "area";
   /** The themed kind Google's own types give it; absent when it is none. */
   themeKind?: ThemeKind;
+  /** The non-food attraction types Google's own types give it. */
+  focus?: FocusType[];
   placeId: string;
   distanceMeters?: number;
   /** Google rating and the number of ratings behind it (assistant nearby search only; never shown on the map). */
@@ -148,6 +158,12 @@ export interface AssistantState {
   lastOffer?: Offer;
   /** What the theme search of this turn could not find, for the server's own sentence. In-memory only. */
   themeGap?: ThemeGap;
+  /** This turn's walk has fewer of the chosen types than asked, or one type is missing. In-memory only. */
+  focusShort?: { found: number; others: number; missing: FocusType[] };
+  /** Sets of stops the app itself picked this turn (sorted ids): they pass the preferred-types floor. In-memory only. */
+  appSets?: string[];
+  /** The walker named another kind of place in this message. In-memory only. */
+  otherAsked?: boolean;
   /** The day (walker's zone) the walker already answered "start later?": check_weather does not ask again. Stored. */
   weatherAnswer?: string;
   /** The walk on the map this turn, sent by the client. Never stored (asState copies only whitelisted fields). */

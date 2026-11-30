@@ -2,6 +2,7 @@ import { scheduleOf, scheduleRules } from "@/lib/walk/schedule-rules";
 import { stopAccessRules } from "@/lib/walk/access-rules";
 import type { RuleResult, Verdict } from "@/lib/walk/rule-verdict";
 import type { Timeline } from "@/lib/walk/timing";
+import { activeFocus } from "./focus";
 import { zoneOf, type Candidate, type WalkParams } from "./state";
 
 /**
@@ -10,7 +11,7 @@ import { zoneOf, type Candidate, type WalkParams } from "./state";
  */
 export function startFor(params: WalkParams, now = Date.now()): { startAt?: number; assumed: boolean } {
   if (params.startAt && params.startAt > now - 6 * 3600000) return { startAt: params.startAt, assumed: false };
-  return params.theme ? { startAt: now, assumed: true } : { assumed: false };
+  return activeFocus(params) ? { startAt: now, assumed: true } : { assumed: false };
 }
 
 /** Clock, opening-hours and order rules for stops in visiting order, plus the clock time of each stop. */

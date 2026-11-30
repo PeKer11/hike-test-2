@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 
+import { useFocusMemory } from "@/components/assistant/useFocusMemory";
 import { CloseIcon } from "@/components/ui/icons";
+import { focusNames } from "@/lib/assistant/focus";
 import type { StoredFact } from "@/lib/preferences/fact-extractor";
 import { resolvePlaces } from "@/lib/walks/friend-plan";
 
@@ -124,6 +126,14 @@ export function StandingFactsPanel({
     };
   }, [isSignedIn]);
 
+  // The attraction types the walker tapped in the planner chat.
+  const focus = useFocusMemory(isSignedIn);
+  const focusTypes = focus.memory?.types ?? [];
+  const forgetFocus = async () => {
+    setForgetError(null);
+    if (!(await focus.save({ types: [] }))) setForgetError(he ? "לא הצלחנו לשכוח את זה. נסו שוב." : "Couldn't forget that one. Try again.");
+  };
+
   // A delete the account refused. Named so the walker can see which one.
   const [forgetError, setForgetError] = useState<string | null>(null);
 
@@ -221,7 +231,7 @@ export function StandingFactsPanel({
     void (async () => {
       try {
         const res = await fetch("/api/memory?all=1", { method: "DELETE" });
-        if (res.ok) {
+        if (res.ok && (!focusTypes.length || (await focus.save({ types: [] })))) {
           setFacts([]);
           setWalked([]);
           return;
@@ -233,7 +243,7 @@ export function StandingFactsPanel({
     })();
   };
 
-  if (!isSignedIn || (facts.length === 0 && walked.length === 0)) {
+  if (!isSignedIn || (facts.length === 0 && walked.length === 0 && focusTypes.length === 0)) {
     return null;
   }
 
@@ -245,12 +255,22 @@ export function StandingFactsPanel({
         onClick={() => setIsOpen((open) => !open)}
         className="tk-bar w-full cursor-pointer"
       >
-        <span>{he ? "מה שאני זוכר עליכם" : "Things I remember about you"} (<bdi>{facts.length + walked.length}</bdi>)</span>
+        <span>{he ? "מה שאני זוכר עליכם" : "Things I remember about you"} (<bdi>{facts.length + walked.length + (focusTypes.length ? 1 : 0)}</bdi>)</span>
         <span aria-hidden="true">{isOpen ? "−" : "+"}</span>
       </button>
 
       {isOpen && (
         <div className="space-y-2 px-4 py-3">
+          {focusTypes.length ? (
+            <div data-testid="remembered-focus" className="flex items-center justify-between gap-2 rounded-md bg-paper/70 px-2 py-1.5 text-[13px]">
+              <span className="text-charcoal/80">
+                {he ? "סוגי האטרקציות שלי" : "My attraction types"}: {focusNames(focusTypes, he)}
+              </span>
+              <button type="button" onClick={() => void forgetFocus()} className="min-h-9 shrink-0 cursor-pointer rounded-full px-2 text-[13px] font-semibold text-terra hover:bg-terra/10">
+                {he ? "מחיקה" : "Delete"}
+              </button>
+            </div>
+          ) : null}
           <ul aria-label={he ? "מה שאני זוכר עליכם" : "Things I remember about you"} className="space-y-1">
             {facts.map((fact) => (
               <li

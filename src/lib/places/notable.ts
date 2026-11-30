@@ -47,12 +47,13 @@ const TYPES: Array<[qid: string, kind: string]> = [
 
 const KIND_OF = new Map(TYPES);
 
-export function sparqlFor(box: Box): string {
+/** `littleKnown` keeps only places with 1 to 3 Wikipedia editions: documented, but not famous. */
+export function sparqlFor(box: Box, littleKnown = false): string {
   const values = TYPES.map(([q]) => `wd:${q}`).join(" ");
   return `SELECT ?item ?name ?lat ?lon ?sl ?type WHERE {
   SERVICE wikibase:box { ?item wdt:P625 ?loc . bd:serviceParam wikibase:cornerSouthWest "Point(${box.west} ${box.south})"^^geo:wktLiteral . bd:serviceParam wikibase:cornerNorthEast "Point(${box.east} ${box.north})"^^geo:wktLiteral }
   VALUES ?type { ${values} }
-  ?item wdt:P31/wdt:P279* ?type . ?item wikibase:sitelinks ?sl .
+  ?item wdt:P31/wdt:P279* ?type . ?item wikibase:sitelinks ?sl .${littleKnown ? " FILTER(?sl >= 1 && ?sl <= 3)" : ""}
   ?item rdfs:label ?name . FILTER(lang(?name) = "he" || lang(?name) = "en")
   BIND(geof:latitude(?loc) AS ?lat) BIND(geof:longitude(?loc) AS ?lon)
 } ORDER BY DESC(?sl) LIMIT 400`;
@@ -100,20 +101,23 @@ const CACHE_MS = 24 * 60 * 60 * 1000;
 const cache = new Map<string, { at: number; places: NotablePlace[] }>();
 
 /** Notable places inside a box from Wikidata (CC0). Throws on an upstream failure; cached per 0.02-degree grid for a day. */
-export async function fetchNotable(box: Box, now = Date.now()): Promise<NotablePlace[]> {
+export async function fetchNotable(box: Box, now = Date.now(), littleKnown = false): Promise<NotablePlace[]> {
   const g = (n: number, up: boolean) => (up ? Math.ceil(n / 0.02) : Math.floor(n / 0.02)) * 0.02;
   const snapped: Box = { south: g(box.south, false), west: g(box.west, false), north: g(box.north, true), east: g(box.east, true) };
-  const key = [snapped.south, snapped.west, snapped.north, snapped.east].map((n) => n.toFixed(2)).join(",");
+  const key = [snapped.south, snapped.west, snapped.north, snapped.east].map((n) => n.toFixed(2)).join(",") + (littleKnown ? ":little" : "");
   const hit = cache.get(key);
   if (hit && now - hit.at < CACHE_MS) return hit.places;
   const res = await fetch("https://query.wikidata.org/sparql", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/sparql-results+json", "user-agent": appUserAgent() },
-    body: new URLSearchParams({ query: sparqlFor(snapped) }),
+    body: new URLSearchParams({ query: sparqlFor(snapped, littleKnown) }),
     signal: AbortSignal.timeout(20000),
   });
   if (!res.ok) throw new Error(`wikidata ${res.status}`);
-  const places = parseSparql(await res.json());
+  const places = parseSparql(await res.json(), littleKnown ? 400 : 40);
   cache.set(key, { at: now, places });
   return places;
 }
+
+/** Little-known places worth a walk, for "hidden gems". All of them: the caller picks the near ones. */
+export const fetchLittleKnown = (box: Box): Promise<NotablePlace[]> => fetchNotable(box, Date.now(), true);

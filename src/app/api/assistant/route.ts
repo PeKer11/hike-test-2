@@ -1,9 +1,11 @@
 import { needsDeepThinking } from "@/lib/assistant/effort";
-import { asksOtherKinds, themeFromPrimary, themeFromText } from "@/lib/assistant/theme";
+import { activeFocus, ALLOW_OTHERS, asksOutside, FOCUS_SAVED_LINE, focusFromPrimary, focusFromText, isAllowOthers, memorySignature, type WalkFocus } from "@/lib/assistant/focus";
+import { THEME_KINDS, themeFromText } from "@/lib/assistant/theme";
+import { readFocusMemory, saveFocusMemory } from "@/lib/preferences/attraction-focus";
 import { exploreNote } from "@/lib/assistant/prompt";
 import { NextResponse } from "next/server";
 
-import { createPlacesGate, placesDailyCap } from "@/lib/api/places-quota";
+import { bothGates, createPlacesGate, createProjectPlacesGate, placesDailyCap } from "@/lib/api/places-quota";
 import { assistantRateLimiter, assistantUserRateLimiter, callerKey, rateLimitedResponse } from "@/lib/api/rate-limit";
 import {
   capHistory,
@@ -185,9 +187,11 @@ export async function POST(request: Request): Promise<NextResponse> {
   if (!body.chatId) {
     state = { ...state, params: { ...defaultParams(defaults), ...state.params } };
   }
-  const [learned, profile] = await Promise.all([
+  let firstFocusSave = false;
+  const [learned, profile, focusMemory] = await Promise.all([
     getPreferredCategoryWeights(supabase, user.id).catch(() => new Map()),
     getProfileDefaults(supabase, user.id).catch(() => null),
+    readFocusMemory(supabase, user.id),
   ]);
   // Mid-walk, a pace in the params must be one the walker stated (the client reads it as an explicit change), not the profile's.
   if (!state.params.paceMinPerKm && profile?.walkingPaceMinPerKm && body.walking !== true) {
@@ -310,29 +314,64 @@ export async function POST(request: Request): Promise<NextResponse> {
     shapeNote = "\nSet from the walker's words this turn: no street twice. Do not clear it.";
   }
 
-  // The main kind of attraction ("food and markets") is a rule the server enforces. The app's button says it as
-  // data and wins; typed words are the fallback (and the model may set it with set_theme).
+  // The attraction types that lead the walk are a rule the server enforces. In order: the buttons tapped now (they also
+  // replace what is remembered), the walker's typed words (this chat only), the chat's own earlier choice, and for a
+  // chat with none, the remembered types.
+  let focusNote = "";
   if (!shapeTurn && body.walking !== true) {
-    const primary = themeFromPrimary(body.primary);
-    const theme = primary ?? (primary === undefined && images.length === 0 ? themeFromText(walkerWords) : null);
-    if (theme) {
-      // "…and a museum too" in the same message: the theme leads, it is no longer alone.
-      const only = theme.only && !(primary && asksOtherKinds(walkerWords));
-      state = { ...state, params: { ...state.params, theme: { ...theme, only } } };
-      shapeNote += `\nThe walk's main attraction type is set: ${only ? "only" : "including"} ${theme.kinds.join(", ")}. Use find_theme_places, then find_clean_walk. Do not clear the theme.`;
-    } else if (primary === null) {
-      const { theme: _removed, ...params } = state.params;
-      state = { ...state, params, themeGap: undefined };
-      shapeNote += "\nThe walker removed the main attraction type: do not set a theme again unless they ask for one in words.";
-    } else if (state.params.theme?.only && asksOtherKinds(walkerWords)) {
-      // Asked for another kind of place as well: the theme stays, no longer alone.
-      state = { ...state, params: { ...state.params, theme: { ...state.params.theme, only: false } } };
+    const tapped = focusFromPrimary(body.primary);
+    const typedFocus = tapped === undefined && images.length === 0 ? focusFromText(walkerWords) : null;
+    const before = state.params.focus;
+    if (tapped === null || typedFocus === "off") {
+      const { theme: _theme, ...params } = state.params;
+      state = { ...state, themeGap: undefined, params: { ...params, focus: { types: [], strict: false, from: "chip", off: true } } };
+      focusNote = "\nThe walker removed the main attraction types: do not set a theme again unless they ask for one in words.";
+    } else {
+      let next: WalkFocus | undefined;
+      let theme = state.params.theme;
+      if (tapped) {
+        next = { types: tapped, strict: focusMemory.strict && !asksOutside(walkerWords, tapped), from: "chip", seen: memorySignature(tapped, focusMemory.strict) };
+        theme = themeFromText(walkerWords) ?? undefined;
+        if (focusMemory.available && (await saveFocusMemory(supabase, user.id, { types: tapped })) && !focusMemory.types.length) firstFocusSave = true;
+      } else if (typedFocus) {
+        next = { types: typedFocus.types, strict: typedFocus.strict, from: "words" };
+        theme = typedFocus.theme;
+      } else if (activeFocus(state.params)) {
+        let current = activeFocus(state.params)!;
+        const signature = memorySignature(focusMemory.types, focusMemory.strict);
+        // The preferences were changed since this chat took its types: the new choice applies. Typed words stay.
+        const changed = focusMemory.available && current.from !== "words" && current.seen !== undefined && current.seen !== signature;
+        if (changed) current = { types: focusMemory.types, strict: focusMemory.strict, from: "memory", seen: signature };
+        if (changed && !current.types.length) {
+          const { theme: _theme, focus: _focus, ...params } = state.params;
+          state = { ...state, themeGap: undefined, params };
+        } else {
+          // Asked for another kind of place as well: the chosen types still lead, no longer alone.
+          next = current.strict && (isAllowOthers(walkerWords) || asksOutside(walkerWords, current.types)) ? { ...current, strict: false } : current;
+        }
+      } else if (!before && focusMemory.types.length) {
+        next = { types: focusMemory.types, strict: focusMemory.strict && !asksOutside(walkerWords, focusMemory.types), from: "memory", seen: memorySignature(focusMemory.types, focusMemory.strict) };
+      }
+      if (next) {
+        const food = next.types.includes("food_markets");
+        const { theme: _theme, ...params } = state.params;
+        state = {
+          ...state,
+          otherAsked: asksOutside(walkerWords, next.types),
+          params: { ...params, focus: next, ...(food ? { theme: { kinds: theme?.kinds ?? [...THEME_KINDS], only: next.strict } } : {}) },
+        };
+        focusNote = `\nThe walk's main attraction types are set (${next.strict ? "only these" : "preferred: at least two of every three stops"}): ${next.types.join(", ")}. Call find_theme_places, then find_clean_walk. Do not clear them.`;
+      }
     }
   }
 
   const turnCeiling = ceilingMicros("ASSISTANT_TURN_CEILING_USD", 0.25);
   const owners = (process.env.LLM_OWNER_USER_IDS ?? "").split(",").map((o) => o.trim());
-  const places = createPlacesGate({ key: `places:user:${user.id}`, dailyCap: placesDailyCap("free", owners.includes(user.id)), perTurnCap: 8 });
+  // Each walker's own daily gate, and the whole app's on top of it.
+  const places = bothGates(
+    createPlacesGate({ key: `places:user:${user.id}`, dailyCap: placesDailyCap("free", owners.includes(user.id)), perTurnCap: 8 }),
+    createProjectPlacesGate(8),
+  );
 
   try {
     const result = shapeTurn ? { turn: shapeTurn, newSummary: summary, newSummarized: summarizedCount } : await runMeteredTurn(
@@ -345,7 +384,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           void defaultTurnLock().isCancelled(`assistant:${user.id}`).then((c) => c && stop.abort()).catch(() => undefined);
         }, 1500);
         try {
-        const turn = await runAssistantTurn({ summary, history, state, choice, effort: choice.provider === "anthropic" && !process.env.LLM_REASONING_EFFORT_T3 && needsDeepThinking(message, state) ? "high" : effort, tasteNote: taste, memoryNote, turnNote: shapeNote + handoffNote + accessNote, cancel: AbortSignal.any([request.signal, stop.signal]), loadWalks: () => listMyWalks(supabase, user.id, 50), makeVariantFn: variantMaker(supabase, user.id), costCeilingMicros: turnCeiling, places });
+        const turn = await runAssistantTurn({ summary, history, state, choice, effort: choice.provider === "anthropic" && !process.env.LLM_REASONING_EFFORT_T3 && needsDeepThinking(message, state) ? "high" : effort, tasteNote: taste, memoryNote, turnNote: shapeNote + focusNote + handoffNote + accessNote, cancel: AbortSignal.any([request.signal, stop.signal]), loadWalks: () => listMyWalks(supabase, user.id, 50), makeVariantFn: variantMaker(supabase, user.id), costCeilingMicros: turnCeiling, places });
         let billed = turn.billedMicros;
         let newSummary = summary;
         let newSummarized = summarizedCount;
@@ -403,9 +442,13 @@ export async function POST(request: Request): Promise<NextResponse> {
       }
     }
 
-    const reply = result.turn.reply || "…";
+    const hebrewReply = /[\u0590-\u05FF]/.test(message);
+    const reply = [result.turn.reply || "…", firstFocusSave ? FOCUS_SAVED_LINE[hebrewReply ? "he" : "en"] : ""].filter(Boolean).join("\n\n");
+    // "Only my types" left the walk short: one tap lets other kinds in for this chat.
+    const leftShort = Boolean(result.turn.state.focusShort && activeFocus(result.turn.state.params)?.strict);
+    const choices = leftShort ? [...(result.turn.choices ?? []), ALLOW_OTHERS[hebrewReply ? "he" : "en"]] : (result.turn.choices ?? null);
     // Per-turn values: rebuilt every message, never stored or sent back.
-    const { knownFacts: _facts, loopHome: _home, checks: _checks, lastOffer: _lastOffer, ...turnState } = result.turn.state;
+    const { knownFacts: _facts, loopHome: _home, checks: _checks, lastOffer: _lastOffer, appSets: _appSets, otherAsked: _otherAsked, focusShort: _focusShort, ...turnState } = result.turn.state;
     await supabase.from("assistant_messages").insert([
       { chat_id: chatId, user_id: user.id, role: "user", content: message },
       { chat_id: chatId, user_id: user.id, role: "assistant", content: reply },
@@ -427,7 +470,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       state: turnState,
       action: result.turn.action ?? null,
       askLimits: result.turn.askLimits ?? false,
-      choices: result.turn.choices ?? null,
+      choices,
       ...(result.turn.proposedMemory?.length && images.length === 0 ? { proposedMemory: result.turn.proposedMemory } : {}),
       paceKnown: Boolean(turnState.params.paceMinPerKm),
     });

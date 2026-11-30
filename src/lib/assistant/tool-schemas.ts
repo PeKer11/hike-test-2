@@ -1,3 +1,4 @@
+import { FOCUS_TYPES } from "./focus";
 import { z } from "zod";
 import { THEME_KINDS } from "./theme";
 
@@ -17,6 +18,7 @@ export const MAX_NEARBY_RADIUS_M = 10_000;
 export const ASSISTANT_TOOL_ARGS = {
   search_place: z.object({ query: z.string().min(1).max(200) }).strict(),
   find_theme_places: z.object({ radius_m: z.number().min(100).max(10_000).optional() }).strict(),
+  set_focus: z.object({ types: z.array(z.enum(FOCUS_TYPES)).min(1).max(5), only: z.boolean() }).strict(),
   set_theme: z.object({ kinds: z.array(z.enum(THEME_KINDS)).min(1).max(4), only: z.boolean() }).strict(),
   find_nearby: z
     .object({

@@ -162,9 +162,12 @@ describe("the walk keeps to the theme", () => {
     expect(run.output).toContain("two sit-down meals");
   });
 
-  it("with 'include', another kind may join a themed stop", async () => {
-    const run = await runTool("build_walk", JSON.stringify({ stop_ids: ["c1", "c2"] }), themed({ params: { theme: { ...ALL, only: false } }, candidates: pool() }));
-    expect(run.action).toMatchObject({ type: "build" });
+  it("with 'include', another kind the walker named may join a themed stop; unasked it stays under two of two", async () => {
+    const include = themed({ params: { theme: { ...ALL, only: false } }, candidates: pool() });
+    const asked = await runTool("build_walk", JSON.stringify({ stop_ids: ["c1", "c2"] }), { ...include, otherAsked: true });
+    expect(asked.action).toMatchObject({ type: "build" });
+    const unasked = await runTool("build_walk", JSON.stringify({ stop_ids: ["c1", "c2"] }), themed({ params: { theme: { ...ALL, only: false } }, candidates: pool() }));
+    expect(unasked.output).toContain("the walker prefers");
   });
 
   it("clear [theme] drops the rule", async () => {

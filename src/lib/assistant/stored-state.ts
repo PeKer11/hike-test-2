@@ -1,3 +1,4 @@
+import { cleanFocus, cleanFocusTypes } from "./focus";
 import { cleanUntrustedText } from "@/lib/llm/sanitize";
 import { isAccess } from "@/lib/walk/access";
 
@@ -82,6 +83,9 @@ export function asState(raw: unknown): AssistantState {
   const theme = cleanTheme(params.theme);
   if (theme) params.theme = theme;
   else delete params.theme;
+  const focus = cleanFocus(params.focus);
+  if (focus) params.focus = focus;
+  else delete params.focus;
   for (const key of NUMERIC_PARAMS) {
     const v = params[key];
     if (v !== undefined && !(typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 10_000)) delete params[key];
@@ -105,7 +109,7 @@ export function asState(raw: unknown): AssistantState {
   return {
     origin: parseOrigin(s.origin),
     params: params as AssistantState["params"],
-    candidates: candidates.map(({ themeKind, area, ...c }) => ({ ...c, ...(area ? { area: cleanArea(area) } : {}), ...(THEME_KINDS.includes(themeKind as ThemeKind) ? { themeKind } : {}), name: cleanText(c.name, MAX_STORED_NAME) })),
+    candidates: candidates.map(({ themeKind, area, focus: tags, ...c }) => ({ ...c, ...(cleanFocusTypes(tags).length ? { focus: cleanFocusTypes(tags) } : {}), ...(area ? { area: cleanArea(area) } : {}), ...(THEME_KINDS.includes(themeKind as ThemeKind) ? { themeKind } : {}), name: cleanText(c.name, MAX_STORED_NAME) })),
     chosen: Array.isArray(s.chosen) ? s.chosen.filter((x): x is string => typeof x === "string").slice(0, MAX_STORED_CANDIDATES) : [],
     limitsSettled: s.limitsSettled === true,
     ...(offer ? { offer } : {}),

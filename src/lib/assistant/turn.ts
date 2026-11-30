@@ -1,3 +1,4 @@
+import { activeFocus, focusShortLine } from "./focus";
 import { describeRule } from "./rule-labels";
 import type { PlacesGate } from "@/lib/api/places-quota";
 import type { ProviderChoice } from "@/lib/llm/config";
@@ -148,6 +149,10 @@ export async function runAssistantTurn(
     const { themeGap: _gap, ...rest } = state;
     state = rest;
   }
+  if (state.focusShort) {
+    const { focusShort: _short, ...rest } = state;
+    state = rest;
+  }
   // An offer is good for the walker's next message only: it leaves the stored state now, and a new one replaces it.
   if (state.offer) {
     const { offer, ...rest } = state;
@@ -185,7 +190,8 @@ export async function runAssistantTurn(
       : "";
     // What the theme search could not find is said first, by the server.
     const missing = state.themeGap ? gapLine(state.themeGap, hebrew) : "";
-    return [announce, missing, reply, honesty, warning].filter(Boolean).join("\n\n").trim();
+    const short = state.focusShort ? focusShortLine(state.focusShort, activeFocus(state.params), hebrew) : "";
+    return [announce, missing, short, reply, honesty, warning].filter(Boolean).join("\n\n").trim();
   };
 
   const known = state.candidates.length

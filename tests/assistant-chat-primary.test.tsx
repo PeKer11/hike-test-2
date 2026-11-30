@@ -52,3 +52,68 @@ describe("the main attraction type", () => {
     expect(sent[2]).toMatchObject({ primary: [] });
   });
 });
+
+describe("the remembered attraction types", () => {
+  const render_ = async (memory: { types: string[]; strict: boolean }) => {
+    const sent: Array<Record<string, unknown>> = [];
+    const puts: unknown[] = [];
+    let saved = { ...memory, available: true };
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/assistant/focus") {
+        if (init?.method === "PUT") {
+          const body = JSON.parse(String(init.body));
+          puts.push(body);
+          saved = { ...saved, ...body };
+        }
+        return new Response(JSON.stringify(saved));
+      }
+      if (url !== "/api/assistant") return new Response("{}");
+      const body = JSON.parse(String(init!.body));
+      sent.push(body);
+      return new Response(JSON.stringify({ chatId: "c", reply: "בסדר", state: { origin: null, params: {}, candidates: [], chosen: [], limitsSettled: true }, action: null }));
+    }));
+    render(<AssistantChat lang="he" origin={null} isBuilding={false} onPlacesChange={() => {}} onBuild={() => {}} onFocusPlace={() => {}} walkReady={false} onStart={() => {}} onSetOrigin={() => {}} />);
+    await act(async () => {});
+    const box = screen.getByTestId("assistant-chat-box");
+    const submit = async (text: string) => {
+      fireEvent.change(box.querySelector("textarea")!, { target: { value: text } });
+      await act(async () => {
+        fireEvent.submit(box.querySelector("form")!);
+      });
+    };
+    return { sent, puts, submit };
+  };
+
+  it("sends every tapped chip's type as data, in the order tapped", async () => {
+    const { sent, submit } = await render_({ types: [], strict: false });
+    fireEvent.click(screen.getByRole("button", { name: "טבע ופארקים" }));
+    fireEvent.click(screen.getByRole("button", { name: "אתרי חובה" }));
+    await submit("טיול של שעה");
+    expect(sent[0]).toMatchObject({ primary: ["nature_parks", "must_see"] });
+  });
+
+  it("shows what is remembered in an empty chat; ✕ sends [] and saves nothing", async () => {
+    const { sent, puts, submit } = await render_({ types: ["nature_parks"], strict: false });
+    const pill = screen.getByTestId("focus-pill");
+    expect(pill.textContent).toContain("מועדף: טבע ופארקים");
+    fireEvent.click(pill);
+    expect(screen.queryByTestId("focus-pill")).toBeNull();
+    await submit("טיול של שעה");
+    expect(sent[0]).toMatchObject({ primary: [] });
+    expect(puts).toEqual([]);
+  });
+
+  it("saves the switch and the choice from the preferences", async () => {
+    const { puts } = await render_({ types: ["viewpoints"], strict: false });
+    fireEvent.click(screen.getByRole("button", { name: "העדפות העוזר" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("switch"));
+    });
+    expect(screen.getByTestId("focus-pill").textContent).toContain("רק: תצפיות ונוף");
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "לשכוח את הבחירה" }));
+    });
+    expect(puts).toEqual([{ strict: true }, { types: [] }]);
+    expect(screen.queryByTestId("focus-pill")).toBeNull();
+  });
+});

@@ -136,8 +136,9 @@ describe("POST /api/assistant: the app's button says the main attraction type as
 
   it("sets the rule whatever the words are, as an instruction and not as data", async () => {
     await post("תביא טיול בסביבה כיפי", { primary: ["food_markets"] });
-    expect(input().state.params.theme).toMatchObject({ only: true });
-    expect(input().turnNote).toContain("main attraction type is set");
+    // Preferred, not absolute: absolute is the walker's own switch, or the word "only".
+    expect(input().state.params.theme).toMatchObject({ only: false });
+    expect(input().turnNote).toContain("main attraction types are set");
     expect(input().memoryNote).not.toContain("main attraction type");
   });
 

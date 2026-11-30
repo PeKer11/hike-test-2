@@ -49,6 +49,8 @@ export const PROFILE_LEARNED_RESET = {
   typical_walk_minutes: null,
   companion_prefs: {},
   session_count: 0,
+  // The remembered attraction types; the "only my types" switch is a setting and stays.
+  attraction_focus: [],
 } as const;
 
 /** "Forget everything": deletes the signed-in walker's learned data. */
@@ -73,10 +75,13 @@ export async function DELETE(): Promise<NextResponse> {
     .delete()
     .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`);
   if (friendsError) failed.push("friendships");
-  const { error: profileError } = await supabase
-    .from("profiles")
-    .update(PROFILE_LEARNED_RESET)
-    .eq("id", user.id);
+  const reset = (columns: Record<string, unknown>) => supabase.from("profiles").update(columns).eq("id", user.id);
+  let { error: profileError } = await reset(PROFILE_LEARNED_RESET);
+  // A project without the attraction-types column yet still forgets everything else.
+  if (profileError && ["42703", "PGRST204"].includes(profileError.code ?? "")) {
+    const { attraction_focus: _focus, ...rest } = PROFILE_LEARNED_RESET;
+    ({ error: profileError } = await reset(rest));
+  }
   if (profileError) failed.push("profiles");
   if (failed.length > 0) {
     return NextResponse.json({ error: "Could not clear everything.", failed }, { status: 500 });

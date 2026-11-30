@@ -24,6 +24,8 @@ import type { AssistantDefaults } from "@/lib/assistant/defaults";
 import type { CurrentWalk } from "@/lib/assistant/current-walk";
 import { AssistantSettings, PACE_PRESETS, paceLabel, useAssistantDefaults, type AssistantLang } from "./AssistantSettings";
 import { StartLocationPicker } from "./StartLocationPicker";
+import { useFocusMemory } from "./useFocusMemory";
+import { activeFocus, focusName, type FocusType, type WalkFocus } from "@/lib/assistant/focus";
 import type { Attraction, AttractionCategory, Coordinates } from "@/lib/types";
 import { ACCESS_PROFILES } from "@/lib/walk/access";
 import { BTN_ALT_SM, chipCell } from "@/components/ui/panel-style";
@@ -407,10 +409,7 @@ function LimitsBox({
 const BUSY_RETRIES = 75;
 const BUSY_RETRY_MS = 2000;
 
-/** The chip that also says the walk's main attraction type, sent as data and not only as words. */
-const FOOD_CHIP = "Food & Markets";
-
-/** The pill's name for the main attraction type the chat holds. */
+/** The food kinds the chat holds, by name: all of food, markets only, or food only. */
 const primaryLabel = (theme: NonNullable<WalkParams["theme"]>, lang: "en" | "he"): string => {
   const market = theme.kinds.includes("market");
   const food = theme.kinds.some((k) => k !== "market");
@@ -418,6 +417,11 @@ const primaryLabel = (theme: NonNullable<WalkParams["theme"]>, lang: "en" | "he"
   return market ? (lang === "he" ? "שווקים" : "Markets") : lang === "he" ? "אוכל" : "Food";
 };
 const REMOVE_PRIMARY = { he: "להסיר את סוג האטרקציה", en: "Remove the main attraction type" } as const;
+const FOCUS_PREFIX = { he: { lead: "מועדף", only: "רק" }, en: { lead: "Preferred", only: "Only" } } as const;
+
+/** The pill's names for the attraction types that lead the walk. */
+const focusPillNames = (focus: Pick<WalkFocus, "types">, theme: WalkParams["theme"], lang: "en" | "he"): string =>
+  focus.types.map((t) => (t === "food_markets" && theme ? primaryLabel(theme, lang) : focusName(t, lang === "he"))).join(", ");
 const PILL = "flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-tk-line bg-tk-bubble px-3 text-[14px] font-semibold text-tk-ink";
 /** Stroller and wheelchair routing changes what gets built, so it is always on screen while it is on. */
 const ACCESS_LABEL = { he: { stroller: "עגלה", wheelchair: "כיסא גלגלים" }, en: { stroller: "Stroller", wheelchair: "Wheelchair" } } as const;
@@ -425,13 +429,13 @@ const REMOVE_ACCESS = { he: "לכבות מצב נגישות", en: "Turn off the 
 /** The slim header of the full-screen chat. */
 const FULL_HEAD = { he: { back: "חזרה", start: "המיקום שלי", chosen: "נקודת התחלה", menu: "עוד אפשרויות" }, en: { back: "Back", start: "My location", chosen: "Start point", menu: "More" } } as const;
 
-/** The theme chips. `id` is the English label (what a picked chip is remembered by); `message` is what the assistant is sent. */
+/** The theme chips. `type` is what the server is told, as data; `id` is the English label (what a picked chip is remembered by); `message` is what the assistant is sent. */
 const THEMES = [
-  { id: "Must-see Places", label: { en: "Must-see Places", he: "אתרי חובה" }, message: { en: "Show me the must-see places", he: "הראו לי את אתרי החובה" }, image: "/images/assistant/must-see.jpg" },
-  { id: "Food & Markets", label: { en: "Food & Markets", he: "אוכל ושווקים" }, message: { en: "I want good food and markets", he: "אני רוצה אוכל טוב ושווקים" }, image: "/images/assistant/food.jpg" },
-  { id: "Viewpoints & Scenery", label: { en: "Viewpoints & Scenery", he: "תצפיות ונוף" }, message: { en: "I want viewpoints and scenery", he: "אני רוצה תצפיות ונוף" }, image: "/images/assistant/viewpoints.jpg" },
-  { id: "Nature & Parks", label: { en: "Nature & Parks", he: "טבע ופארקים" }, message: { en: "I want nature and parks", he: "אני רוצה טבע ופארקים" }, image: "/images/assistant/nature.jpg" },
-  { id: "Hidden Gems", label: { en: "Hidden Gems", he: "פינות נסתרות" }, message: { en: "Show me hidden gems", he: "הראו לי פינות נסתרות" }, image: "/images/assistant/hidden.jpg" },
+  { id: "Must-see Places", type: "must_see" as FocusType, label: { en: "Must-see Places", he: "אתרי חובה" }, message: { en: "Show me the must-see places", he: "הראו לי את אתרי החובה" }, image: "/images/assistant/must-see.jpg" },
+  { id: "Food & Markets", type: "food_markets" as FocusType, label: { en: "Food & Markets", he: "אוכל ושווקים" }, message: { en: "I want good food and markets", he: "אני רוצה אוכל טוב ושווקים" }, image: "/images/assistant/food.jpg" },
+  { id: "Viewpoints & Scenery", type: "viewpoints" as FocusType, label: { en: "Viewpoints & Scenery", he: "תצפיות ונוף" }, message: { en: "I want viewpoints and scenery", he: "אני רוצה תצפיות ונוף" }, image: "/images/assistant/viewpoints.jpg" },
+  { id: "Nature & Parks", type: "nature_parks" as FocusType, label: { en: "Nature & Parks", he: "טבע ופארקים" }, message: { en: "I want nature and parks", he: "אני רוצה טבע ופארקים" }, image: "/images/assistant/nature.jpg" },
+  { id: "Hidden Gems", type: "hidden_gems" as FocusType, label: { en: "Hidden Gems", he: "פינות נסתרות" }, message: { en: "Show me hidden gems", he: "הראו לי פינות נסתרות" }, image: "/images/assistant/hidden.jpg" },
 ];
 
 function toAttraction(c: Candidate, params?: WalkParams): Attraction {
@@ -488,9 +492,12 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
   }, [speakingIdx]);
   useEffect(() => () => stopSpeaking(), []);
   const [themes, setThemes] = useState<string[]>([]);
-  // The main attraction type the chat holds (from the server); removing it is told to the server with the next message.
-  const [walkTheme, setWalkTheme] = useState<WalkParams["theme"]>(undefined);
+  // The attraction types the chat holds (from the server); removing them is told to the server with the next message.
+  const [walkParams, setWalkParams] = useState<Pick<WalkParams, "focus" | "theme">>({});
   const removedPrimaryRef = useRef(false);
+  // The pill was removed in this chat: the remembered types are not shown again until a new chat.
+  const [focusRemoved, setFocusRemoved] = useState(false);
+  const focusMemory = useFocusMemory();
   const [walkAccess, setWalkAccess] = useState<WalkParams["access"]>(undefined);
   const removedAccessRef = useRef(false);
   // Full screen keeps the start picker and the chat list/new/preferences row behind two header buttons.
@@ -660,7 +667,9 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     setMessages((rows ?? []) as Message[]);
     const candidates = ((chat?.state as Partial<AssistantState> | null)?.candidates ?? []) as Candidate[];
     setPlaces(candidates);
-    setWalkTheme((chat?.state as Partial<AssistantState> | null)?.params?.theme);
+    const stored = (chat?.state as Partial<AssistantState> | null)?.params;
+    setWalkParams({ focus: stored?.focus, theme: stored?.theme });
+    setFocusRemoved(Boolean(stored?.focus?.off));
     removedPrimaryRef.current = false;
     setWalkAccess((chat?.state as Partial<AssistantState> | null)?.params?.access);
     removedAccessRef.current = false;
@@ -692,7 +701,9 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     setChatId(null);
     setMessages([]);
     setPlaces([]);
-    setWalkTheme(undefined);
+    setWalkParams({});
+    setFocusRemoved(false);
+    void focusMemory.reload();
     removedPrimaryRef.current = false;
     setWalkAccess(undefined);
     removedAccessRef.current = false;
@@ -771,7 +782,9 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     setPending(true);
     try {
       const currentWalk = getCurrentWalkRef.current?.() ?? null;
-      const primary = !override && themes.includes(FOOD_CHIP) ? ["food_markets"] : removedPrimaryRef.current ? [] : undefined;
+      // In the order the walker tapped them: with few stops, the first picks get theirs first.
+      const tapped = override ? [] : themes.flatMap((id) => THEMES.filter((th) => th.id === id).map((th) => th.type));
+      const primary = tapped.length ? tapped : removedPrimaryRef.current ? [] : undefined;
       const body = JSON.stringify({ chatId, message: typed, ...(primary ? { primary } : {}), ...(removedAccessRef.current ? { clearAccess: true } : {}), ...(currentWalk ? { current: currentWalk } : {}), origin, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, defaults, ...(queuedRef.current.length ? { queued: queuedRef.current } : {}), ...(walkingRef.current ? { walking: true } : {}), ...(sentImages.length ? { images: sentImages } : {}), ...(override?.limits ? { limits: override.limits } : {}), ...(isExploreRequest(typed) ? { explore: true } : {}) });
       // 409 "busy": an earlier turn of this user is still finishing on the server (e.g. one that was stopped).
       // Wait for it instead of leaving an unanswered bubble; Stop still cancels the wait.
@@ -798,7 +811,9 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
       if (so && !walkingRef.current && (!origin || Math.abs(so.lat - origin.lat) > 1e-6 || Math.abs(so.lng - origin.lng) > 1e-6)) onSetOrigin(so);
       setMessages((m) => [...m, { role: "assistant", content: data.reply }]);
       setPlaces(data.state.candidates);
-      setWalkTheme(data.state.params.theme);
+      setWalkParams({ focus: data.state.params.focus, theme: data.state.params.theme });
+      setFocusRemoved(Boolean(data.state.params.focus?.off));
+      if (tapped.length) void focusMemory.reload();
       removedPrimaryRef.current = false;
       setWalkAccess(data.state.params.access);
       removedAccessRef.current = false;
@@ -856,6 +871,18 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
         setPending(false);
       }
     }
+  };
+
+  // An empty chat shows what is remembered, which is what the first message will use.
+  const heldFocus = activeFocus(walkParams);
+  const shownFocus = heldFocus ?? (chatId === null && !focusRemoved && focusMemory.memory?.types.length ? focusMemory.memory : null);
+
+  const saveFocus = async (change: { types?: FocusType[]; strict?: boolean }) => {
+    const next = await focusMemory.save(change);
+    if (!next) return false;
+    // An open chat that did not get its types from typed words follows the new choice, as the server will.
+    if (heldFocus && heldFocus.from !== "words") setWalkParams((p) => ({ theme: next.types.includes("food_markets") ? p.theme : undefined, focus: next.types.length ? { types: next.types, strict: next.strict, from: "memory" } : undefined }));
+    return true;
   };
 
   return (
@@ -926,7 +953,7 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
         </div>
         {settingsOpen && (
           <div className="mx-[17px] mt-[8px]">
-            <AssistantSettings defaults={defaults} onChange={setDefaults} lang={lang} />
+            <AssistantSettings defaults={defaults} onChange={setDefaults} lang={lang} focus={focusMemory.memory} onFocusSave={saveFocus} />
           </div>
         )}
 
@@ -1136,21 +1163,26 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
 
         {(error || mic.error) && <p className="px-[8px] pt-1 text-[13px] text-red-700">{error ?? mic.error}</p>}
 
-        {(walkTheme || walkAccess) && !walking ? (
+        {(shownFocus || walkAccess) && !walking ? (
           <div className="mx-[8px] mt-[6px] flex shrink-0 flex-wrap gap-2">
-            {walkTheme ? (
+            {shownFocus ? (
               <button
                 type="button"
-                aria-label={`${REMOVE_PRIMARY[lang]}: ${primaryLabel(walkTheme, lang)}`}
+                data-testid="focus-pill"
+                aria-label={`${REMOVE_PRIMARY[lang]}: ${focusPillNames(shownFocus, walkParams.theme, lang)}`}
                 disabled={pending}
-                className={PILL}
+                className={`${PILL} !shrink max-w-full text-start`}
                 onClick={() => {
+                  // This chat only: what is remembered stays.
                   removedPrimaryRef.current = true;
-                  setWalkTheme(undefined);
+                  setFocusRemoved(true);
+                  setWalkParams({});
                 }}
               >
-                {primaryLabel(walkTheme, lang)}
-                <CloseIcon className="h-4 w-4" />
+                <span className="min-w-0">
+                  {FOCUS_PREFIX[lang][shownFocus.strict ? "only" : "lead"]}: {focusPillNames(shownFocus, walkParams.theme, lang)}
+                </span>
+                <CloseIcon className="h-4 w-4 shrink-0" />
               </button>
             ) : null}
             {walkAccess ? (

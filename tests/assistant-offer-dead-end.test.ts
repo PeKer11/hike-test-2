@@ -21,7 +21,8 @@ import { isHandoff, runOfferTurn } from "@/lib/assistant/offer-turn";
 import type { Offer } from "@/lib/assistant/offers";
 import { EMPTY_STATE, type AssistantState, type Candidate } from "@/lib/assistant/state";
 import { asState } from "@/lib/assistant/stored-state";
-import { themeFromPrimary, themeFromText, type WalkTheme } from "@/lib/assistant/theme";
+import { focusFromPrimary } from "@/lib/assistant/focus";
+import { themeFromText, type WalkTheme } from "@/lib/assistant/theme";
 import { runTool } from "@/lib/assistant/tools";
 import type { WeeklyHours } from "@/lib/walk/opening-hours";
 
@@ -132,9 +133,9 @@ describe("stored places", () => {
 
 describe("the main attraction type as data", () => {
   it("reads the button's ids, and nothing else", () => {
-    expect(themeFromPrimary(["food_markets"])).toEqual(ALL);
-    expect(themeFromPrimary([])).toBeNull();
-    for (const raw of [undefined, "food_markets", ["casino"], ["__proto__"]]) expect(themeFromPrimary(raw)).toBeUndefined();
+    expect(focusFromPrimary(["food_markets"])).toEqual(["food_markets"]);
+    expect(focusFromPrimary([])).toBeNull();
+    for (const raw of [undefined, "food_markets", ["casino"], ["__proto__"]]) expect(focusFromPrimary(raw)).toBeUndefined();
   });
 
   it("reads the owner's chip joined with their own words", () => {
