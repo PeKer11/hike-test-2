@@ -5,6 +5,7 @@ import type { AttractionCategory } from "@/lib/types";
 
 import { DROP_FOR_RULE, MAX_OFFER_OPTIONS, MAX_OFFER_POINTS, type Offer } from "./offers";
 import { expireCandidates, type AssistantState, type Candidate } from "./state";
+import { cleanTheme, THEME_KINDS, type ThemeKind } from "./theme";
 
 const KINDS = new Set<string>(["food", "nature", "park", "museum", "landmark", "viewpoint", "religious", "shopping", "entertainment", "other"]);
 
@@ -72,6 +73,9 @@ export function asState(raw: unknown): AssistantState {
   }
   if (typeof params.stayInArea === "string") params.stayInArea = cleanText(params.stayInArea, MAX_STORED_AREA);
   if (!isAccess(params.access)) delete params.access;
+  const theme = cleanTheme(params.theme);
+  if (theme) params.theme = theme;
+  else delete params.theme;
   for (const key of NUMERIC_PARAMS) {
     const v = params[key];
     if (v !== undefined && !(typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 10_000)) delete params[key];
@@ -87,7 +91,7 @@ export function asState(raw: unknown): AssistantState {
   return {
     origin: parseOrigin(s.origin),
     params: params as AssistantState["params"],
-    candidates: candidates.map((c) => ({ ...c, name: cleanText(c.name, MAX_STORED_NAME) })),
+    candidates: candidates.map(({ themeKind, ...c }) => ({ ...c, ...(THEME_KINDS.includes(themeKind as ThemeKind) ? { themeKind } : {}), name: cleanText(c.name, MAX_STORED_NAME) })),
     chosen: Array.isArray(s.chosen) ? s.chosen.filter((x): x is string => typeof x === "string").slice(0, MAX_STORED_CANDIDATES) : [],
     limitsSettled: s.limitsSettled === true,
     ...(offer ? { offer } : {}),

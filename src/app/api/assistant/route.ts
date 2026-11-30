@@ -1,4 +1,5 @@
 import { needsDeepThinking } from "@/lib/assistant/effort";
+import { asksOtherKinds, themeFromText } from "@/lib/assistant/theme";
 import { exploreNote } from "@/lib/assistant/prompt";
 import { NextResponse } from "next/server";
 
@@ -287,6 +288,18 @@ export async function POST(request: Request): Promise<NextResponse> {
     // "No street twice" alone says nothing about where the walk ends.
     state = { ...state, noRepeatFromLoop: undefined, params: { ...state.params, noRepeat: true } };
     shapeNote = "\nSet from the walker's words this turn: no street twice. Do not clear it.";
+  }
+
+  // "A food and markets walk" becomes a rule the server enforces, set from the walker's own words before the model runs.
+  if (!shapeTurn && images.length === 0 && body.walking !== true) {
+    const theme = themeFromText(typed);
+    if (theme) {
+      state = { ...state, params: { ...state.params, theme } };
+      shapeNote += `\nSet from the walker's words this turn: a themed walk, ${theme.only ? "only" : "including"} ${theme.kinds.join(", ")}. Use find_theme_places. Do not clear the theme.`;
+    } else if (state.params.theme?.only && asksOtherKinds(typed)) {
+      // Asked for another kind of place as well: the theme stays, no longer alone.
+      state = { ...state, params: { ...state.params, theme: { ...state.params.theme, only: false } } };
+    }
   }
 
   const turnCeiling = ceilingMicros("ASSISTANT_TURN_CEILING_USD", 0.25);

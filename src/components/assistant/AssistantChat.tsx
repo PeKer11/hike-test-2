@@ -15,7 +15,7 @@ import {
   type BuildAction,
   type Candidate,
   type WalkParams,
-  visitMinutes,
+  stopMinutes,
 } from "@/lib/assistant/state";
 import { dwellMinutes, legPace } from "@/lib/walk/timing";
 import { createClient } from "@/lib/supabase/client";
@@ -423,7 +423,7 @@ function toAttraction(c: Candidate, params?: WalkParams): Attraction {
     name: c.name,
     coordinates: c.coordinates,
     category: c.category === "area" ? "landmark" : c.category,
-    avgVisitMinutes: dwellMinutes(params?.stops, c.id, visitMinutes(c.category)),
+    avgVisitMinutes: dwellMinutes(params?.stops, c.id, stopMinutes(c, params ?? {})),
     ...(plan?.pace !== undefined ? { legPaceMinPerKm: legPace(params?.stops, c.id, (params?.paceMinPerKm ?? DEFAULT_PACE) * (params?.access ? ACCESS_PROFILES[params.access].paceFactor : 1)) } : {}),
     tags: { source: "assistant", placeId: c.placeId },
   };

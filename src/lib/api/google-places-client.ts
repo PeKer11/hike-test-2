@@ -180,6 +180,28 @@ export function searchNearbyPlaces(
   }, withRatings);
 }
 
+/** Up to 20 places of exactly these Google types within `radiusMeters`, never ones mainly of an excluded type. */
+export function searchNearbyTypes(
+  types: { include: string[]; excludePrimary: string[] },
+  center: Coordinates,
+  radiusMeters: number,
+  rankByDistance = false,
+): Promise<GooglePlace[]> {
+  return post(SEARCH_NEARBY_URL, {
+    includedTypes: types.include,
+    excludedPrimaryTypes: types.excludePrimary,
+    maxResultCount: 20,
+    languageCode: "he",
+    rankPreference: rankByDistance ? "DISTANCE" : "POPULARITY",
+    locationRestriction: {
+      circle: {
+        center: { latitude: center.lat, longitude: center.lng },
+        radius: Math.min(50000, Math.max(100, radiusMeters)),
+      },
+    },
+  }, true);
+}
+
 /** Every kind a walker might be told about, in one nearby request (Google caps it at 20). */
 const ALL_KINDS_TYPES = Array.from(
   new Set(Object.values(CATEGORY_TYPES).flat()),

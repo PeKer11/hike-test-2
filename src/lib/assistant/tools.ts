@@ -1,5 +1,5 @@
 import { GOOGLE_PLACE_ID, storedFact, type ProposedMemory } from "@/lib/preferences/memory-proposal";
-import { searchNearbyPlaces, searchTextPlaces } from "@/lib/api/google-places-client";
+import { searchNearbyPlaces, searchNearbyTypes, searchTextPlaces, type GooglePlace } from "@/lib/api/google-places-client";
 import type { PlacesGate } from "@/lib/api/places-quota";
 import { cleanUntrustedText, coarseCoords } from "@/lib/llm/sanitize";
 import { redactForLog } from "@/lib/utils/redact";
@@ -37,7 +37,7 @@ const SAFETY_CLEAR = new Set(["access", "max_grade", "stay_in_area", "avoid_dang
 
 import {
   DEFAULT_PACE_MIN_PER_KM,
-  visitMinutes,
+  stopMinutes,
   type AssistantState,
   type BuildAction,
   placeScore,
@@ -45,6 +45,7 @@ import {
   type WalkParams,
   zoneOf,
 } from "./state";
+import { CORE_NEVER, CORE_TYPES, MIN_RATING, MIN_RATING_COUNT, NEVER_THEME_PRIMARY, repeatsBackToBack, THEME_TYPES, themeKindOf, tooManyMeals, type ThemeKind } from "./theme";
 
 const CATEGORIES: AttractionCategory[] = [
   "food",
@@ -85,6 +86,15 @@ export const ASSISTANT_TOOLS: ToolDef[] = [
         required: ["query"],
         additionalProperties: false,
       },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "find_theme_places",
+      description:
+        "For a themed walk (the limits show `theme`, e.g. food and markets): finds every matching place around the start in one call. Use it instead of find_nearby, then find_clean_walk. Only places with a theme_kind may be stops when the theme is `only`.",
+      parameters: { type: "object", properties: { radius_m: { type: "number" } }, additionalProperties: false },
     },
   },
   {
@@ -241,7 +251,7 @@ export const ASSISTANT_TOOLS: ToolDef[] = [
           stay_in_area: { type: "string", description: "town the whole walk must stay inside, with country, e.g. 'Caesarea, Israel'; the server checks the real route against its boundary" },
           access: { type: "string", enum: ["stroller", "wheelchair", "none"], description: "how the walker moves: a stroller or a wheelchair gets routes without steps and steep slopes, and a slower pace; the server checks steps, slope and surface on the real route" },
           max_grade_pct: { type: "number", description: "steepest slope the walker accepts, in percent (default 8 stroller, 6 wheelchair)" },
-          clear: { type: "array", items: { type: "string", enum: ["no_repeat", "stay_in_area", "avoid_streets", "avoid_dangerous", "via_streets", "time", "max_walk", "loop", "end_distance", "access", "max_grade", "exclusions"] }, description: "rules the walker gives up: they are removed" },
+          clear: { type: "array", items: { type: "string", enum: ["no_repeat", "stay_in_area", "avoid_streets", "avoid_dangerous", "via_streets", "time", "max_walk", "loop", "end_distance", "access", "max_grade", "exclusions", "theme"] }, description: "rules the walker gives up: they are removed" },
           avoid_dangerous: { type: "boolean", description: "true when the walker wants to avoid dangerous roads; the server finds them from OpenStreetMap (fast roads, no sidewalk)" },
           exclude_categories: { type: "array", items: { type: "string", enum: CATEGORIES }, description: "kinds of place the walker said they do not want ('no gardens' = park): never searched for or built again; clear with clear [exclusions]" },
           exclude_places: { type: "array", items: { type: "string" }, description: "candidate ids of places the walker said no to" },
@@ -510,7 +520,7 @@ async function estimateWalk(
   ordered = false,
   loop = false,
   plans?: WalkParams["stops"],
-  extra?: { order?: StopOrder; breaks?: BreakPlan; startAt?: number; timeZone?: string; access?: WalkParams["access"]; home?: Candidate["coordinates"] },
+  extra?: { theme?: WalkParams["theme"]; order?: StopOrder; breaks?: BreakPlan; startAt?: number; timeZone?: string; access?: WalkParams["access"]; home?: Candidate["coordinates"] },
 ): Promise<Estimate> {
   const home = loop ? extra?.home : undefined;
   const points = [origin, ...stops.map((s) => s.coordinates), ...(home ? [home] : [])];
@@ -557,7 +567,7 @@ async function estimateWalk(
     wayBack = { km: Math.round(back / 100) / 10, min: Math.round((back / 1000) * pace) };
   }
   const walkKm = Math.round(meters / 100) / 10;
-  const t = timeline(visited.map((s) => ({ id: s.id, visitMin: visitMinutes(s.category) })), legMeters.map((m) => m / 1000), plans, pace, null, extra?.breaks);
+  const t = timeline(visited.map((s) => ({ id: s.id, visitMin: stopMinutes(s, { theme: extra?.theme }) })), legMeters.map((m) => m / 1000), plans, pace, null, extra?.breaks);
   const walkMin = Math.round(t.walkMin);
   const visitMin = Math.round(t.visitMin + t.restMin);
   const sched = extra ? scheduleOf({ timeline: t, startAt: extra.startAt, timeZone: extra.timeZone }) : undefined;
@@ -587,6 +597,7 @@ function addCandidates(state: AssistantState, found: Candidate[]): Candidate[] {
         existing.rating = c.rating;
         existing.ratingCount = c.ratingCount;
       }
+      if (c.themeKind) existing.themeKind = c.themeKind;
       result.push(existing);
       continue;
     }
@@ -605,11 +616,115 @@ function compact(list: Candidate[]): string {
       id: c.id,
       name: c.name,
       kind: c.category,
+      ...(c.themeKind ? { theme_kind: c.themeKind } : {}),
       ...(c.distanceMeters !== undefined ? { dist_m: c.distanceMeters } : {}),
       ...(c.rating !== undefined ? { google_rating: Math.round(c.rating * 10) / 10, google_reviews: c.ratingCount } : {}),
       ...(c.openNow === false ? { closed_now: true } : {}),
     })),
   );
+}
+
+const themeTag = (p: GooglePlace): { themeKind?: ThemeKind } => {
+  const kind = themeKindOf(p);
+  return kind ? { themeKind: kind } : {};
+};
+
+const SPENT = "place search limit reached for today: tell the walker";
+
+/** One typed search, retried once with only the long-standing types if Google rejects a newer type name. */
+async function typedSearch(kinds: ThemeKind[], center: Coordinates, radius: number, byDistance: boolean, gate?: PlacesGate): Promise<GooglePlace[] | null> {
+  if (gate && !(await gate.take())) return null;
+  try {
+    return await searchNearbyTypes({ include: kinds.flatMap((k) => THEME_TYPES[k]), excludePrimary: NEVER_THEME_PRIMARY }, center, radius, byDistance);
+  } catch (err) {
+    if (!(err instanceof Error && err.message.includes("(400)"))) throw err;
+    if (gate && !(await gate.take())) return null;
+    return searchNearbyTypes({ include: kinds.flatMap((k) => CORE_TYPES[k]), excludePrimary: CORE_NEVER }, center, radius, byDistance);
+  }
+}
+
+/**
+ * The theme's own search (1 call; a 2nd and 3rd only to look further for a market). Every usable place becomes a
+ * candidate; what could not be found is kept for the server's sentence.
+ */
+async function findThemePlaces(state: AssistantState, radiusArg: number | undefined, gate?: PlacesGate): Promise<ToolRun> {
+  const theme = state.params.theme;
+  if (!theme) return { output: JSON.stringify({ error: "no theme in the walker's words: use find_nearby" }), state };
+  const origin = state.origin;
+  if (!origin) return { output: JSON.stringify({ error: "no start point yet: ask where they are" }), state };
+  const radius = Math.min(MAX_NEARBY_RADIUS_M, radiusArg ?? (state.params.radiusKm ? state.params.radiusKm * 1000 : DEFAULT_NEARBY_RADIUS_M));
+  const boundary = state.params.stayInArea ? await fetchTownBoundary(state.params.stayInArea) : null;
+  const dist = (p: GooglePlace) => haversineDistance(origin, p.coordinates);
+  const allowed = (p: GooglePlace) =>
+    !state.avoid?.placeIds.includes(p.placeId) && !state.avoid?.spots.some((s) => haversineDistance(s, p.coordinates) <= 40) && !state.exclude?.placeIds.includes(p.placeId) && (!boundary || insideBoundary(p.coordinates, boundary));
+  // With no start time the walk starts now, so a place closed now is not a stop.
+  const open = (p: GooglePlace) => state.params.startAt !== undefined || p.openNow !== false;
+  const found = new Map<string, { place: GooglePlace; kind: ThemeKind }>();
+  const keep = (list: GooglePlace[], fromMarketSearch = false) => {
+    for (const p of list) {
+      const kind = themeKindOf(p, fromMarketSearch);
+      if (kind && theme.kinds.includes(kind) && allowed(p) && open(p) && dist(p) <= radius) found.set(p.placeId, { place: p, kind });
+    }
+  };
+  const first = await typedSearch(theme.kinds, origin, radius, false, gate);
+  if (!first) return { output: JSON.stringify({ error: SPENT }), state };
+  keep(first);
+  const wantsMarket = theme.kinds.includes("market");
+  const hasMarket = () => [...found.values()].some((f) => f.kind === "market");
+  let nearest: GooglePlace | undefined;
+  const further = (list: GooglePlace[], fromMarketSearch = false) =>
+    list.filter((p) => themeKindOf(p, fromMarketSearch) === "market" && allowed(p) && open(p) && dist(p) > radius).sort((a, b) => dist(a) - dist(b))[0];
+  if (wantsMarket && !hasMarket()) {
+    const wider = await typedSearch(["market"], origin, MAX_NEARBY_RADIUS_M, true, gate);
+    if (wider) {
+      keep(wider);
+      nearest = further(wider);
+      // Google may not type a shuk as a market at all: one search by name, kept only when the name says so.
+      if (!hasMarket() && !nearest && (!gate || (await gate.take()))) {
+        const named = await searchTextPlaces("שוק", origin, 10, false, MAX_NEARBY_RADIUS_M);
+        keep(named, true);
+        nearest = further(named, true);
+      }
+    }
+  }
+  // "Good food": a rating floor, relaxed when it would leave too little to choose from.
+  const all = [...found.values()];
+  const food = all.filter((f) => f.kind !== "market");
+  const good = food.filter((f) => (f.place.rating ?? 0) >= MIN_RATING && (f.place.ratingCount ?? 0) >= MIN_RATING_COUNT);
+  const relaxed = good.length < 3 && food.length > good.length;
+  const usable = [...all.filter((f) => f.kind === "market"), ...(relaxed ? food : good)];
+  const added = addCandidates(
+    state,
+    usable.map(({ place: p, kind }) => ({
+      id: "",
+      name: p.name,
+      coordinates: p.coordinates,
+      category: kind === "market" ? ("shopping" as const) : ("food" as const),
+      themeKind: kind,
+      placeId: p.placeId,
+      distanceMeters: Math.round(dist(p)),
+      ...(p.rating !== undefined ? { rating: p.rating, ratingCount: p.ratingCount } : {}),
+      ...(p.openNow === false ? { openNow: false } : {}),
+      ...(p.hours ? { hours: p.hours } : {}),
+      ...(p.wheelchairEntrance !== undefined ? { wheelchairEntrance: p.wheelchairEntrance } : {}),
+    })),
+  );
+  const noMarket = wantsMarket && !added.some((c) => c.themeKind === "market");
+  const noFood = theme.kinds.some((k) => k !== "market") && !added.some((c) => c.themeKind !== "market");
+  if (noMarket || noFood) {
+    state.themeGap = { radiusKm: radius / 1000, noMarket, noFood, ...(noMarket && nearest ? { nearestMarket: { name: cleanUntrustedText(nearest.name, 60), km: dist(nearest) / 1000 } } : {}) };
+  } else delete state.themeGap;
+  // Markets first, then the better places: the model sees only a few.
+  const shown = [...added].sort((a, b) => Number(b.themeKind === "market") - Number(a.themeKind === "market") || placeScore(b) - placeScore(a) || (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0));
+  const counts = Object.fromEntries(theme.kinds.map((k) => [k, added.filter((c) => c.themeKind === k).length]));
+  const notes = [
+    noMarket || noFood ? "The app itself tells the walker what is missing: do not repeat it, and do not fill the gap with another kind of place." : "",
+    relaxed ? "Few places pass the rating floor, so lower-rated or unrated ones are included: say so in a few words." : "",
+  ].filter(Boolean);
+  return {
+    output: added.length ? `${compact(shown)}\nfound: ${JSON.stringify(counts)}${notes.length ? `\n${notes.join(" ")}` : ""}` : JSON.stringify({ error: "nothing matching the theme is in range and open: tell the walker, do not offer another kind unasked", found: counts }),
+    state,
+  };
 }
 
 /** Runs one tool call against the state. Never throws: a failure is an answer the model can read. */
@@ -760,6 +875,7 @@ export async function runTool(
           name: p.name,
           coordinates: p.coordinates,
           category: "other" as const,
+          ...themeTag(p),
           placeId: p.placeId,
           ...(p.hours ? { hours: p.hours } : {}),
           ...(p.wheelchairEntrance !== undefined ? { wheelchairEntrance: p.wheelchairEntrance } : {}),
@@ -770,6 +886,8 @@ export async function runTool(
       );
       return { output: found.length ? compact(found) : JSON.stringify({ error: "nothing found" }), state };
     }
+
+    if (name === "find_theme_places") return await findThemePlaces(state, num(args.radius_m), placesGate);
 
     if (name === "find_nearby") {
       const category = CATEGORIES.find((c) => c === args.category);
@@ -805,6 +923,7 @@ export async function runTool(
           name: p.name,
           coordinates: p.coordinates,
           category,
+          ...themeTag(p),
           placeId: p.placeId,
           distanceMeters: Math.round(haversineDistance(anchor, p.coordinates)),
           ...(p.rating !== undefined ? { rating: p.rating, ratingCount: p.ratingCount } : {}),
@@ -1080,6 +1199,7 @@ export async function runTool(
         else if (rule === "access") delete state.params.access;
         else if (rule === "max_grade") delete state.params.maxGradePct;
         else if (rule === "exclusions") delete state.exclude;
+        else if (rule === "theme") delete state.params.theme;
         else {
           ignored.push(String(rule));
           continue;
@@ -1171,11 +1291,29 @@ export async function runTool(
       const env = await loadEnv(origin, state.params);
       const boundary = env.boundary;
       const loop = state.params.endDistanceKm === 0;
+      const theme = state.params.theme;
+      const themed = (c: Candidate) => c.themeKind !== undefined && Boolean(theme?.kinds.includes(c.themeKind));
+      const offMust = theme?.only ? must.slice(0, realMust).filter((c) => !themed(c)) : [];
+      if (offMust.length) {
+        return { output: JSON.stringify({ error: `${offMust.map((c) => c.id).join(", ")} is not part of the walk's theme: leave it out` }), state };
+      }
       const pool = state.candidates
+        .filter((c) => !theme?.only || themed(c))
         .filter((c) => c.category !== "area" && !must.includes(c) && haversineDistance(origin, c.coordinates) > 150 && (!boundary || insideBoundary(c.coordinates, boundary)))
         .sort((a, b) => haversineDistance(origin, a.coordinates) - haversineDistance(origin, b.coordinates))
         .slice(0, SEARCH_POOL_MAX);
-      const need = count - realMust; // via points are not stops the walker counts
+      let need = count - realMust; // via points are not stops the walker counts
+      // A themed walk is shorter rather than padded: what fits the theme, with one sit-down meal at most, is all there is.
+      let fewer = false;
+      if (theme?.only) {
+        const meals = pool.filter((c) => c.themeKind === "meal").length;
+        const mealRoom = must.some((c) => c.themeKind === "meal") ? 0 : 1;
+        const most = pool.length - meals + Math.min(meals, mealRoom);
+        if (most < need && most + realMust > 0) {
+          need = Math.max(0, most);
+          fewer = true;
+        }
+      }
       if (pool.length < need) {
         return { output: JSON.stringify({ error: `only ${pool.length + must.length} usable places found; call find_nearby for more kinds first` }), state };
       }
@@ -1199,12 +1337,13 @@ export async function runTool(
       const pace = (state.params.paceMinPerKm ?? DEFAULT_PACE_MIN_PER_KM) * (state.params.access ? ACCESS_PROFILES[state.params.access].paceFactor : 1);
       const { timeMinutes, maxWalkKm } = state.params;
       // Every combination of the pool, ordered as a loop; keep those within the limits, most spread out first.
-      const scored: Array<{ idx: number[]; spacing: number; rating: number }> = [];
+      const scored: Array<{ idx: number[]; spacing: number; rating: number; doubled?: number }> = [];
       let closest: { idx: number[]; over: number } | null = null;
       const consider = (chosen: number[]) => {
         const idx = [...must.map((_, i) => i + 1), ...chosen.map((i) => i + 1 + must.length)];
         const sub = [0, ...idx].map((a) => [0, ...idx].map((b) => full[a]?.[b] ?? Infinity));
         const stopsHere = idx.map((i) => all[i - 1]);
+        if (theme && (tooManyMeals(stopsHere) || (!theme.only && !stopsHere.some(themed)))) return;
         const rawOrder = (state.params.order ? bestOrderWithRules(sub, loop && !state.params.order.endAt, stopsHere, state.params.order) : null) ?? bestOrder(sub, loop);
         const order = rawOrder.map((i) => idx[i - 1]);
         let at = 0;
@@ -1221,7 +1360,7 @@ export async function runTool(
           meters += back;
           legKms.push(back / 1000);
         }
-        const t = timeline(order.map((i) => ({ id: all[i - 1].id, visitMin: visitMinutes(all[i - 1].category) })), legKms, state.params.stops, pace, null, state.params.breaks);
+        const t = timeline(order.map((i) => ({ id: all[i - 1].id, visitMin: stopMinutes(all[i - 1], state.params) })), legKms, state.params.stops, pace, null, state.params.breaks);
         const over = Math.max(maxWalkKm ? meters / (maxWalkKm * 1100) : 0, timeMinutes ? t.totalMin / timeMinutes : 0);
         if (over > 1) {
           // Nothing may fit: keep the set that overshoots least, so the walker is shown real numbers instead of "impossible".
@@ -1231,7 +1370,8 @@ export async function runTool(
         let spacing = Infinity;
         for (const a of idx) for (const b of idx) if (a < b) spacing = Math.min(spacing, haversineDistance(all[a - 1].coordinates, all[b - 1].coordinates));
         const rating = idx.reduce((s, i) => s + placeScore(all[i - 1]), 0) / idx.length;
-        scored.push({ idx: order, spacing, rating });
+        const doubled = theme ? Number(repeatsBackToBack(order.map((i) => all[i - 1].themeKind))) : 0;
+        scored.push({ idx: order, spacing, rating, doubled });
       };
       let seen = 0;
       const walk = (start: number, chosen: number[]) => {
@@ -1245,7 +1385,7 @@ export async function runTool(
       };
       walk(0, []);
       // Every set here already meets the limits: most spread out first, and among equally spread sets the better-rated one.
-      scored.sort((a, b) => Math.round(b.spacing / SPACING_BUCKET_M) - Math.round(a.spacing / SPACING_BUCKET_M) || b.rating - a.rating || b.spacing - a.spacing);
+      scored.sort((a, b) => (a.doubled ?? 0) - (b.doubled ?? 0) || Math.round(b.spacing / SPACING_BUCKET_M) - Math.round(a.spacing / SPACING_BUCKET_M) || b.rating - a.rating || b.spacing - a.spacing);
       if (!scored.length && closest) scored.push({ idx: (closest as { idx: number[] }).idx, spacing: 0, rating: 0 });
       const score = (v: Verdict) => v.rules.filter((r) => r.status === "not_met").length * 100 + brokenKm(v);
       let best: { stops: Candidate[]; verdict: Verdict } | null = null;
@@ -1287,6 +1427,7 @@ export async function runTool(
           ...(judged.alternatives?.length ? { alternatives: publicAlternatives(judged.alternatives) } : {}),
           ...(missingVia.length ? { streets_not_found: missingVia } : {}),
           sets_checked: routed,
+          ...(fewer ? { fewer_than_asked: `only ${best.stops.length} stops fit the walk's theme: say so, do not add another kind of place` } : {}),
           ...(approx ? { note_distances: "distances between places are estimates (the matrix service was unavailable); the final route is still checked on real streets" } : {}),
         }),
         state,
@@ -1404,7 +1545,7 @@ export async function runTool(
       if (state.params.acceptRoughKm !== undefined && picked.map((c) => c.id).sort().join() !== [...state.chosen].sort().join()) delete state.params.acceptRoughKm;
       if (!state.origin) return { output: JSON.stringify({ error: "no start point yet: ask where they are" }), state };
       const ordered = args.ordered === true;
-      const est = await estimateWalk(state.origin, picked, (state.params.paceMinPerKm ?? DEFAULT_PACE_MIN_PER_KM) * (state.params.access ? ACCESS_PROFILES[state.params.access].paceFactor : 1), ordered, state.params.endDistanceKm === 0, state.params.stops, { order: state.params.order, breaks: state.params.breaks, startAt: state.params.startAt, timeZone: zoneOf(state.params), access: state.params.access, home: state.loopHome });
+      const est = await estimateWalk(state.origin, picked, (state.params.paceMinPerKm ?? DEFAULT_PACE_MIN_PER_KM) * (state.params.access ? ACCESS_PROFILES[state.params.access].paceFactor : 1), ordered, state.params.endDistanceKm === 0, state.params.stops, { theme: state.params.theme, order: state.params.order, breaks: state.params.breaks, startAt: state.params.startAt, timeZone: zoneOf(state.params), access: state.params.access, home: state.loopHome });
       // One verdict per set of stops: build_walk reuses what estimate_walk / find_clean_walk already checked.
       const cached = name === "build_walk" ? state.checks?.find((c) => c.key === checkKey(picked.map((c2) => c2.id), state.params, ordered)) : undefined;
       let judged: Judged;
@@ -1449,6 +1590,18 @@ export async function runTool(
       const refused = picked.filter((c) => !onWalk.has(c.id) && (state.exclude?.categories.includes(c.category as AttractionCategory) || state.exclude?.placeIds.includes(c.placeId)));
       if (refused.length) {
         return { output: JSON.stringify({ error: `the walker said no to ${refused.map((c) => `${c.id} (${c.category})`).join(", ")}: leave it out or ask them` }), state };
+      }
+      if (state.params.theme) {
+        const { kinds, only } = state.params.theme;
+        const mine = picked.filter((c) => c.category !== "area" && !onWalk.has(c.id));
+        const off = mine.filter((c) => !c.themeKind || !kinds.includes(c.themeKind));
+        if (only && off.length) {
+          return { output: JSON.stringify({ error: `this is a themed walk (${kinds.join(", ")}) and ${off.map((c) => `${c.id} "${c.name}"`).join(", ")} is not part of it: leave it out and build fewer stops. Clear the theme only if the walker asked for something else.` }), state };
+        }
+        if (!only && mine.length && off.length === mine.length && !picked.some((c) => c.themeKind && kinds.includes(c.themeKind))) {
+          return { output: JSON.stringify({ error: `the walker asked for ${kinds.join(", ")}: include at least one such stop, or say none was found` }), state };
+        }
+        if (tooManyMeals(mine)) return { output: JSON.stringify({ error: "two sit-down meals in one walk: keep one and use tastings for the rest" }), state };
       }
       // A walk this long is a wrong start point or a wrong place, not a request: say so instead of building it.
       const plausibleKm = Math.max(MAX_PLAUSIBLE_WALK_KM, state.params.maxWalkKm ?? 0, state.params.timeMinutes ? (state.params.timeMinutes / (state.params.paceMinPerKm ?? DEFAULT_PACE_MIN_PER_KM)) : 0);

@@ -15,6 +15,7 @@ export const MAX_NEARBY_RADIUS_M = 10_000;
 
 export const ASSISTANT_TOOL_ARGS = {
   search_place: z.object({ query: z.string().min(1).max(200) }).strict(),
+  find_theme_places: z.object({ radius_m: z.number().min(100).max(10_000).optional() }).strict(),
   find_nearby: z
     .object({
       category: z.enum(KINDS),

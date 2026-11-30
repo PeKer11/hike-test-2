@@ -11,6 +11,7 @@ import {
 import { toolCallFor } from "@/lib/llm/providers/anthropic-tools";
 import { coarseCoords, UNTRUSTED_SYSTEM_RULE, wrapUntrusted } from "@/lib/llm/sanitize";
 import { BilledFailureError } from "@/lib/llm/types";
+import { gapLine } from "./theme";
 import { confirmLabel, isHebrew, keepLabel, relaxations, warningLine } from "./safety-diff";
 import { ASSISTANT_SYSTEM } from "./prompt";
 import { reasonLine, renderOffer, type Offer, type OfferDraft } from "./offers";
@@ -141,6 +142,10 @@ export async function runAssistantTurn(
     const confirmed = !imageTurn && safetyClear.label !== undefined && last?.content.trim() === safetyClear.label;
     state = confirmed ? { ...rest, safetyClear: { ...safetyClear, armed: true } } : rest;
   }
+  if (state.themeGap) {
+    const { themeGap: _gap, ...rest } = state;
+    state = rest;
+  }
   // An offer is good for the walker's next message only: it leaves the stored state now, and a new one replaces it.
   if (state.offer) {
     const { offer, ...rest } = state;
@@ -176,7 +181,9 @@ export async function runAssistantTurn(
         ? "⚠ המפה לא השתנתה: לא נבנה מסלול חדש בהודעה הזו."
         : "⚠ The map has not changed: no new route was built in this message."
       : "";
-    return [announce, reply, honesty, warning].filter(Boolean).join("\n\n").trim();
+    // What the theme search could not find is said first, by the server.
+    const missing = state.themeGap ? gapLine(state.themeGap, hebrew) : "";
+    return [announce, missing, reply, honesty, warning].filter(Boolean).join("\n\n").trim();
   };
 
   const known = state.candidates.length

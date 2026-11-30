@@ -15,7 +15,7 @@ import { brokenKm, brokenRules, evaluateRoute, unavailableVerdict, type RuleId, 
 import { OrsNoRouteError } from "@/lib/walk/ors-errors";
 import { fetchTownBoundary } from "@/lib/walk/town-boundary";
 import { legKmsFromGeometry, timeline } from "@/lib/walk/timing";
-import { DEFAULT_PACE_MIN_PER_KM, visitMinutes, type Candidate, type WalkParams } from "./state";
+import { DEFAULT_PACE_MIN_PER_KM, stopMinutes, type Candidate, type WalkParams } from "./state";
 
 /** Directions calls one assistant turn may spend across all its tools (ORS free tier: ~40 a minute). */
 export const TURN_ROUTING_CALLS = 35;
@@ -161,7 +161,7 @@ export async function routeAndJudge(
     const legKms = legKmsFromGeometry(clean.geometry, waypoints);
     const heights = routeDetail(clean.geometry)?.legs;
     const t = timeline(
-      stops.map((c) => ({ id: c.id, visitMin: visitMinutes(c.category) })),
+      stops.map((c) => ({ id: c.id, visitMin: stopMinutes(c, params) })),
       legKms,
       params.stops,
       pace,

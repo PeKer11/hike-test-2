@@ -2,6 +2,7 @@ import type { AttractionCategory, Coordinates } from "@/lib/types";
 import type { WeeklyHours } from "@/lib/walk/opening-hours";
 import type { Verdict } from "@/lib/walk/rule-verdict";
 import type { Offer } from "./offers";
+import { ROLE_MINUTES, type ThemeGap, type ThemeKind, type WalkTheme } from "./theme";
 
 /** What the walker has said about the walk. Anything unset means "no limit". */
 export interface WalkParams {
@@ -43,6 +44,8 @@ export interface WalkParams {
   acceptRoughKm?: number;
   /** Public transport: ride back from where the walk ends to the start. */
   transit?: { back?: boolean };
+  /** "A food and markets walk", from the walker's words: enforced when stops are picked and built. */
+  theme?: WalkTheme;
 }
 
 export { DEFAULT_PACE_MIN_PER_KM } from "@/lib/walk/pace";
@@ -58,12 +61,19 @@ export function visitMinutes(category: string): number {
   return category === "food" ? 45 : category === "museum" ? 60 : category === "park" || category === "nature" ? 25 : 30;
 }
 
+/** Minutes at this stop: on a themed walk by its role (a tasting is shorter than a meal), otherwise by kind of place. */
+export function stopMinutes(c: Pick<Candidate, "category" | "themeKind">, params: Pick<WalkParams, "theme">): number {
+  return params.theme && c.themeKind ? ROLE_MINUTES[c.themeKind] : visitMinutes(c.category);
+}
+
 /** A real place Sol has seen. Sol only ever refers to it by `id`. */
 export interface Candidate {
   id: string;
   name: string;
   coordinates: Coordinates;
   category: AttractionCategory | "area";
+  /** The themed kind Google's own types give it; absent when it is none. */
+  themeKind?: ThemeKind;
   placeId: string;
   distanceMeters?: number;
   /** Google rating and the number of ratings behind it (assistant nearby search only; never shown on the map). */
@@ -132,6 +142,8 @@ export interface AssistantState {
   offer?: Offer;
   /** The offer the walker is answering now, for accept_offer. In-memory only. */
   lastOffer?: Offer;
+  /** What the theme search of this turn could not find, for the server's own sentence. In-memory only. */
+  themeGap?: ThemeGap;
   /** The day (walker's zone) the walker already answered "start later?": check_weather does not ask again. Stored. */
   weatherAnswer?: string;
   /** The walk on the map this turn, sent by the client. Never stored (asState copies only whitelisted fields). */
