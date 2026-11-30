@@ -34,7 +34,7 @@ const assign = vi.fn();
 
 beforeEach(() => {
   for (const m of [reset, getUser, updateUser, exchange, initialize, getSession, verifyOtp, setSession, replace, assign]) m.mockReset();
-  vi.stubGlobal("location", { origin: "http://x", assign, search: "", hash: "" });
+  vi.stubGlobal("location", { origin: "http://x", replace: assign, search: "", hash: "" });
   // AuthCallback reads the saved language.
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {}, removeItem: () => {} });
 });
@@ -96,7 +96,7 @@ describe("PasswordResetForm update", () => {
 });
 
 function openCallback(search: string, hash = "") {
-  vi.stubGlobal("location", { origin: "http://x", assign, search, hash });
+  vi.stubGlobal("location", { origin: "http://x", replace: assign, search, hash });
   render(<AuthCallback />);
 }
 

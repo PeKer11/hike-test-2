@@ -191,7 +191,10 @@ describe("the map and the walker's position (review M6, S5, S8)", () => {
     const onClose = vi.fn();
     await open({ onClose });
     expect(window.history.state?.traikeExplore).toBe(true);
-    act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    act(() => {
+      window.history.replaceState(null, "");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

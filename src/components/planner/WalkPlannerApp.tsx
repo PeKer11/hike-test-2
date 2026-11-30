@@ -13,7 +13,7 @@ import { usesGoogleMap } from "@/components/map/DynamicMap";
 import { ExploreScreen } from "@/components/explore/ExploreScreen";
 import { MapCredits } from "@/components/map/MapCredits";
 import { WORLDCOVER_ATTRIBUTION } from "@/lib/types/landcover";
-import { AccountRows, DisplaySection, MapOptionsCard, PlacesSection } from "@/components/map/MapOptionsCard";
+import { DisplaySection, MapOptionsCard, PlacesSection } from "@/components/map/MapOptionsCard";
 import { WalkSectionTitle, WalkSlot } from "@/components/walk/WalkDetails";
 import { WalkSettingsPanel } from "@/components/WalkSettingsPanel";
 import {
@@ -210,6 +210,7 @@ import type { AmenityItem } from "@/lib/walk/companion/amenity-detour";
 import { useWalkChat } from "@/lib/hooks/useWalkChat";
 import { chatAmenityItems } from "@/lib/walk/chat/amenities";
 import { WalkChatBox } from "@/components/walk/WalkChatBox";
+import { useBackToClose } from "@/lib/hooks/useBackToClose";
 import { shortcutCopy } from "@/lib/walk/shortcut";
 import { useCommunityBadges, useSocialOptInSync } from "@/lib/hooks/useCommunityBadges";
 import { cleanOsmPoiKeys, whitelistWalkEnd } from "@/lib/llm/walk-end-whitelist";
@@ -688,6 +689,8 @@ export function WalkPlannerApp({
       // Storage blocked: the choice just won't persist.
     }
   };
+  // Back closes the walk's Details sheet; it must never leave a live walk.
+  useBackToClose(walkMode && isDetailsOpen, () => setIsDetailsOpen(false), "traikeWalkDetails");
   // Full-screen chat never outlives the screen it was opened on.
   useEffect(() => {
     setChatFull(false);
@@ -4854,7 +4857,6 @@ export function WalkPlannerApp({
       topRated={usesGoogleMap ? ratedPlan : undefined}
       onTopRated={usesGoogleMap ? setRatedPlan : undefined}
       topRatedNote={topRatedNote}
-      signedIn={isSignedIn}
       lang={uiLang === "he" ? "he" : "en"}
     />
   );
@@ -4919,13 +4921,18 @@ export function WalkPlannerApp({
         }}
       >
         {walkMode && isDetailsOpen && (
-          <button
-            type="button"
-            onClick={() => setIsDetailsOpen(false)}
-            className="sticky top-0 z-20 mb-2 ms-auto flex min-h-[40px] items-center rounded-full border border-forest/20 bg-paper px-4 text-sm font-semibold text-forest shadow-tk-card @4xl:hidden"
+          <div
+            dir={uiLang === "he" ? "rtl" : "ltr"}
+            className={`sticky z-20 flex justify-end border-b border-charcoal/10 bg-cream py-1.5 @4xl:hidden ${bandScreen ? "top-0 px-3" : "-top-[14px] -mx-[14px] -mt-[14px] mb-2 px-[14px]"}`}
           >
-            {walkCopy.hud.closeDetails}
-          </button>
+            <button
+              type="button"
+              onClick={() => setIsDetailsOpen(false)}
+              className="flex min-h-[40px] items-center rounded-full border border-forest/20 bg-paper px-4 text-sm font-semibold text-forest shadow-tk-card"
+            >
+              {walkCopy.hud.sheet[uiLang === "he" ? "he" : "en"].backToWalk}
+            </button>
+          </div>
         )}
         <div className={`${walkMode || hubTab ? "hidden " : ""}relative isolate overflow-hidden bg-cream`}>
           {/* Round 13 header: the terracotta-washed Jaffa photo, the mark, one title line, the guide and his chat card; it melts into the cream sheet. */}
@@ -5772,7 +5779,7 @@ export function WalkPlannerApp({
                     <PlacesSection topRated={usesGoogleMap ? ratedWalk : undefined} onTopRated={usesGoogleMap ? setRatedWalk : undefined} topRatedNote={topRatedNote} lang={uiLang === "he" ? "he" : "en"} />
                   </WalkSlot>
                   <WalkSlot walking order={51}>
-                    <DisplaySection mapType={mapType} onMapType={setMapType} showMapType={usesGoogleMap} lang={uiLang === "he" ? "he" : "en"} />
+                    <DisplaySection id="walk-details-display" mapType={mapType} onMapType={setMapType} showMapType={usesGoogleMap} lang={uiLang === "he" ? "he" : "en"} />
                   </WalkSlot>
                   <WalkSlot walking order={70}>
                     <WalkSettingsPanel settings={walkSettings} onChange={setWalkSettings} lang={uiLang === "he" ? "he" : "en"} />
@@ -5782,9 +5789,6 @@ export function WalkPlannerApp({
                       <p>Route: © openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors</p>
                       {companion.attribution ? <p>{companion.attribution}</p> : null}
                     </div>
-                  </WalkSlot>
-                  <WalkSlot walking order={90}>
-                    <AccountRows signedIn={isSignedIn} lang={uiLang === "he" ? "he" : "en"} />
                   </WalkSlot>
                 </>
               )}

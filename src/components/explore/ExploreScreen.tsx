@@ -8,13 +8,13 @@ import { Line } from "@/components/map/GoogleMapView";
 import { GROUPS, type Group } from "@/components/map/top-rated-groups";
 import { CloseIcon, NavArrowIcon, PlusIcon, StarIcon } from "@/components/ui/icons";
 import { WalkSheet, type SheetState } from "@/components/walk/WalkSheet";
+import { useBackToClose } from "@/lib/hooks/useBackToClose";
 import { distanceM } from "@/lib/places/match";
 import { searchAround, sortPlaces, type NearbyPlace, type SortMode } from "@/lib/places/nearby-search";
 import { notableEnabled, socialEnabled } from "@/lib/social/flag";
 import type { Attraction, AttractionCategory, Coordinates } from "@/lib/types";
 
 import { distanceLabel, EXPLORE_COPY, ExploreList, type ExploreLang } from "./ExploreList";
-
 const KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY ?? "";
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID ?? "DEMO_MAP_ID";
 const RADIUS_M = 1500;
@@ -69,29 +69,6 @@ export interface ExploreScreenProps {
 /** The place as a stop: only its Google id is kept (no rating, nothing else of Google's). */
 export function placeAsAttraction(p: NearbyPlace): Attraction {
   return { id: `google-${p.placeId}`, name: p.name, coordinates: { lat: p.lat, lng: p.lng }, category: GROUP_CATEGORY[p.group], avgVisitMinutes: 20, tags: { source: "google" } };
-}
-
-/** Screens now open: React may mount one twice, and only the last one gone takes the history entry back. */
-let openScreens = 0;
-
-/** The phone's Back button closes the screen, like any other view: it has its own history entry while it is open. */
-function useBackToClose(onClose: () => void) {
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    openScreens += 1;
-    if (!window.history.state?.traikeExplore) window.history.pushState({ traikeExplore: true }, "");
-    const onPop = () => close.current();
-    window.addEventListener("popstate", onPop);
-    return () => {
-      openScreens -= 1;
-      window.removeEventListener("popstate", onPop);
-      // Closed from inside (the close button, a place added to the walk): drop the entry, so Back is not spent on it.
-      setTimeout(() => {
-        if (openScreens === 0 && window.history.state?.traikeExplore) window.history.back();
-      }, 0);
-    };
-  }, []);
 }
 
 const nearRoute = (p: { lat: number; lng: number }, route: Coordinates[]) => route.some((r) => distanceM(r.lat, r.lng, p.lat, p.lng) <= NEAR_ROUTE_M);
@@ -180,7 +157,7 @@ function ExploreBody({ lang, center, onClose, onAddToWalk, addedIds = [], route,
   const [notable, setNotable] = useState<ExtraPlace[]>([]);
   const [community, setCommunity] = useState<ExtraPlace[]>([]);
   const busy = useRef(false);
-  useBackToClose(onClose);
+  useBackToClose(true, onClose, "traikeExplore");
 
   const run = useCallback(
     async (at: Coordinates, group?: Group) => {

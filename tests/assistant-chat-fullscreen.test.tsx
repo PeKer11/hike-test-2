@@ -24,6 +24,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** What a real Back does: the browser is on the older entry first, and only then says so. */
+const pressBack = () => {
+  window.history.replaceState(null, "");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+};
+
 describe("full-screen chat", () => {
   it("opens and closes in place, keeping the same box and the draft", async () => {
     const push = vi.spyOn(window.history, "pushState");
@@ -36,7 +42,7 @@ describe("full-screen chat", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog.classList.contains("tk-chat-full")).toBe(true);
     expect(screen.getByTestId("assistant-chat-box")).toBe(box);
-    expect(push).toHaveBeenCalledWith({ traikeChatFull: true }, "");
+    expect(push).toHaveBeenCalledWith(expect.objectContaining({ traikeChatFull: true }), "");
     fireEvent.click(screen.getByRole("button", { name: "יציאה ממסך מלא" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByTestId("assistant-chat-box")).toBe(box);
@@ -46,7 +52,7 @@ describe("full-screen chat", () => {
   it("the phone's Back button and Escape both close it", async () => {
     render(<Host />);
     await act(async () => {});
-    for (const close of [() => window.dispatchEvent(new PopStateEvent("popstate")), () => fireEvent.keyDown(window, { key: "Escape" })]) {
+    for (const close of [pressBack, () => fireEvent.keyDown(window, { key: "Escape" })]) {
       fireEvent.click(screen.getByRole("button", { name: "צ׳אט במסך מלא" }));
       await act(async () => void close());
       expect(screen.queryByRole("dialog")).toBeNull();

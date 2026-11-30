@@ -254,7 +254,8 @@ export function AuthForm({ mode, initialError, lang = "en" }: AuthFormProps) {
       // Full load: the session cookie changed, so skip any cached client route.
       // Keep the spinner on until the browser leaves this page.
       navigating = true;
-      window.location.assign("/app");
+      // The auth pages leave history, so Back inside the app never lands on them.
+      window.location.replace("/app");
       return;
     } catch (err) {
       setError(err instanceof Error ? err.message : t.wrong);
@@ -287,7 +288,7 @@ export function AuthForm({ mode, initialError, lang = "en" }: AuthFormProps) {
         )}
 
         {!isSignup && (
-          <Link href="/forgot-password" className="flex min-h-11 items-center text-[14px] font-semibold text-tk-ink underline">
+          <Link replace href="/forgot-password" className="flex min-h-11 items-center text-[14px] font-semibold text-tk-ink underline">
             {t.forgot}
           </Link>
         )}

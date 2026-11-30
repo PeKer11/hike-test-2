@@ -138,7 +138,7 @@ export function PasswordResetForm({
         setError(friendlyError(updateError, lang));
         return;
       }
-      window.location.assign("/app");
+      window.location.replace("/app");
     } catch {
       setError(t.wrong);
     } finally {
@@ -223,7 +223,7 @@ export function PasswordResetForm({
       </form>
 
       <p className="px-4 pb-4 text-center text-[16px] text-tk-ink">
-        <Link href="/login" className="font-semibold underline">
+        <Link replace href="/login" className="font-semibold underline">
           {t.back}
         </Link>
       </p>

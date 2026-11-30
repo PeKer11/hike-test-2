@@ -17,7 +17,7 @@ beforeEach(() => {
   signUp.mockReset();
   resend.mockReset();
   assign.mockReset();
-  vi.stubGlobal("location", { ...window.location, origin: "http://x", assign });
+  vi.stubGlobal("location", { ...window.location, origin: "http://x", replace: assign });
 });
 afterEach(() => {
   cleanup();
