@@ -117,8 +117,7 @@ interface AssistantChatProps {
 
 const CHAT_KEY = "traike-assistant-chat";
 const NEAR_BOTTOM_PX = 48;
-const REVEAL_AFTER_MS = 200;
-const FULL_LABEL = { he: { enter: "צ׳אט במסך מלא", exit: "יציאה ממסך מלא" }, en: { enter: "Full-screen chat", exit: "Leave full screen" } } as const;
+const FULL_LABEL = { he: { enter: "צ׳אט במסך מלא", short: "מסך מלא", exit: "יציאה ממסך מלא" }, en: { enter: "Full-screen chat", short: "Full screen", exit: "Leave full screen" } } as const;
 
 /** The chat's own labels. What is sent to the assistant (theme messages, the limits summary) stays in the walker's language or English. */
 const COPY = {
@@ -557,28 +556,7 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     } else if (lastRole === "assistant") setShowNewest(true);
   }, [messages.length, lastRole, pending, walkReady, isBuilding]);
 
-  // When a scroll inside the box stops, bring the page down so the whole box, composer included, is on screen.
   const boxRef = useRef<HTMLDivElement>(null);
-  const swipeRef = useRef({ startY: 0, touching: false, moved: false });
-  const revealTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(revealTimer.current), []);
-  // Restarted by every scroll event, so momentum has finished before the page moves.
-  const revealWhenStill = () => {
-    window.clearTimeout(revealTimer.current);
-    // Full screen has no page behind it to bring into view.
-    if (fullScreen) return;
-    revealTimer.current = window.setTimeout(() => {
-      swipeRef.current.moved = false;
-      const box = boxRef.current;
-      if (!box) return;
-      let page = box.parentElement;
-      while (page && !(/auto|scroll/.test(getComputedStyle(page).overflowY) && page.scrollHeight > page.clientHeight)) page = page.parentElement;
-      if (!page) return;
-      const below = box.getBoundingClientRect().bottom - Math.min(page.getBoundingClientRect().bottom, window.innerHeight);
-      // Only ever downwards.
-      if (below > 1) page.scrollBy({ top: below, behavior: "smooth" });
-    }, REVEAL_AFTER_MS);
-  };
 
   // Full screen is a CSS switch in place: nothing remounts, so the draft, a pending reply and dictation carry on.
   const fullButtonRef = useRef<HTMLButtonElement>(null);
@@ -592,7 +570,6 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
   useLayoutEffect(() => {
     if (fullScreen) {
       wasFullRef.current = true;
-      window.clearTimeout(revealTimer.current);
       return;
     }
     if (!wasFullRef.current) return;
@@ -625,11 +602,6 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fullScreen]);
-
-  const endSwipe = () => {
-    swipeRef.current.touching = false;
-    if (swipeRef.current.moved) revealWhenStill();
-  };
 
   // The open chat survives a reload or a discarded tab: its id is kept on this device until New chat / Clear.
   const rememberChat = (id: string | null) => {
@@ -890,16 +862,16 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
             <SlidersIcon className="h-[18px] w-[18px]" />
             {t.settingsTitle}
           </button>
-          {onFullScreenChange ? (
+          {onFullScreenChange && fullScreen ? (
             <button
               ref={fullButtonRef}
               type="button"
-              aria-label={fullScreen ? FULL_LABEL[lang].exit : FULL_LABEL[lang].enter}
-              title={fullScreen ? FULL_LABEL[lang].exit : FULL_LABEL[lang].enter}
+              aria-label={FULL_LABEL[lang].exit}
+              title={FULL_LABEL[lang].exit}
               className="-my-2 -me-2 flex h-11 w-11 shrink-0 items-center justify-center text-tk-body hover:text-tk-send"
-              onClick={() => setFull(!fullScreen)}
+              onClick={() => setFull(false)}
             >
-              {fullScreen ? <CollapseIcon className="h-5 w-5" /> : <ExpandIcon className="h-5 w-5" />}
+              <CollapseIcon className="h-5 w-5" />
             </button>
           ) : null}
         </div>
@@ -941,21 +913,21 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
 
         <div className="tk-chat-box mx-[12px] mt-[10px] flex flex-col rounded-[12px] border-[1.5px] border-[var(--tk-ctl)]" data-testid="assistant-chat-box"
           ref={boxRef}
-          onTouchStart={(e) => {
-            window.clearTimeout(revealTimer.current);
-            swipeRef.current = { startY: e.touches[0].clientY, touching: true, moved: false };
-          }}
-          onTouchMove={(e) => {
-            if (Math.abs(e.touches[0].clientY - swipeRef.current.startY) > 10) swipeRef.current.moved = true;
-          }}
-          onTouchEnd={endSwipe}
-          onTouchCancel={endSwipe}
-          onScrollCapture={() => {
-            if (swipeRef.current.moved && !swipeRef.current.touching) revealWhenStill();
-          }}
-          onWheel={revealWhenStill}
         >
-        <div className="relative min-h-0 flex-1">
+        {onFullScreenChange && !fullScreen ? (
+          // Inside the box, so it is on screen whenever the box is (the title bar can scroll away under the map).
+          <button
+            ref={fullButtonRef}
+            type="button"
+            aria-label={FULL_LABEL[lang].enter}
+            className="mx-[8px] mt-[6px] flex min-h-9 shrink-0 items-center gap-1.5 self-end rounded-full border border-tk-line bg-tk-bubble px-3 text-[14px] font-semibold text-tk-ink"
+            onClick={() => setFull(true)}
+          >
+            <ExpandIcon className="h-4 w-4" />
+            {FULL_LABEL[lang].short}
+          </button>
+        ) : null}
+        <div className="relative min-h-[120px] flex-1">
         <div
           ref={listRef}
           data-testid="assistant-messages"
@@ -965,10 +937,10 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
             atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
             if (atBottomRef.current) setShowNewest(false);
           }}
-          className="h-full touch-pan-y overflow-y-auto overscroll-contain px-[8px]"
+          // Out of the flow, so the messages never size the box. At either end a swipe carries on into the page.
+          className="absolute inset-0 touch-pan-y overflow-y-auto px-[8px]"
         >
-          {/* Always one pixel taller than the list, so a swipe inside the box never chains to the page. */}
-          <div className="min-h-[calc(100%+1px)] space-y-2 py-[8px]">
+          <div className="space-y-2 py-[8px]">
           {messages.map((m, i) => (
             <div
               key={i}

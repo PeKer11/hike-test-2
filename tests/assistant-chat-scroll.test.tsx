@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 /** R6-3: the planner chat list keeps the walker's place, is the only scroller, and survives a reload. */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -87,11 +89,12 @@ describe("planner chat scrolling (R6-3)", () => {
     expect(screen.getByRole("button", { name: "הודעות חדשות" })).toBeTruthy();
   });
 
-  it("the list is the only scroller: it holds its own swipe and tells the sheet so", () => {
+  it("the list scrolls by itself, tells the sheet so, and lets the page carry on at its ends", () => {
     render(<AssistantChat {...props} />);
     const list = screen.getByTestId("assistant-messages");
     expect(list.hasAttribute("data-sheet-scroll")).toBe(true);
-    expect(list.className).toContain("overscroll-contain");
+    expect(list.className).not.toContain("overscroll-contain");
+    expect(list.innerHTML).not.toContain("min-h-[calc(100%+1px)]");
     expect(list.className).toContain("touch-pan-y");
   });
 
@@ -183,55 +186,35 @@ describe("the chat box: the composer never covers the messages", () => {
   });
 });
 
-describe("the page follows once a scroll inside the box stops", () => {
-  function layout(boxBottom: number) {
+describe("swipes at the chat's ends move the page", () => {
+  it("a swipe and the scroll after it never move the page by script", () => {
+    vi.useFakeTimers();
     render(
       <div data-testid="page" style={{ overflowY: "auto" }}>
         <AssistantChat {...props} />
       </div>,
     );
     const page = screen.getByTestId("page");
-    const box = screen.getByTestId("assistant-chat-box");
     const scrollBy = vi.fn();
     Object.defineProperty(page, "scrollHeight", { configurable: true, get: () => 900 });
     Object.defineProperty(page, "clientHeight", { configurable: true, get: () => 500 });
     Object.defineProperty(page, "scrollBy", { configurable: true, value: scrollBy });
     page.getBoundingClientRect = () => ({ bottom: 600 }) as DOMRect;
-    box.getBoundingClientRect = () => ({ bottom: boxBottom }) as DOMRect;
-    return { box, scrollBy };
-  }
-  const swipe = (box: HTMLElement, distance: number) => {
+    const box = screen.getByTestId("assistant-chat-box");
+    box.getBoundingClientRect = () => ({ bottom: 720 }) as DOMRect;
     fireEvent.touchStart(box, { touches: [{ clientY: 300 }] });
-    if (distance) fireEvent.touchMove(box, { touches: [{ clientY: 300 - distance }] });
+    fireEvent.touchMove(box, { touches: [{ clientY: 220 }] });
     fireEvent.touchEnd(box);
-  };
-  afterEach(() => void vi.useRealTimers());
-
-  it("scrolls down by the hidden part after the swipe has stopped, not before", () => {
-    const { box, scrollBy } = layout(720);
-    vi.useFakeTimers();
-    swipe(box, 80);
-    vi.advanceTimersByTime(150);
-    fireEvent.scroll(screen.getByTestId("assistant-messages")); // momentum restarts the wait
-    vi.advanceTimersByTime(150);
+    fireEvent.scroll(screen.getByTestId("assistant-messages"));
+    vi.advanceTimersByTime(1000);
     expect(scrollBy).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(100);
-    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 120, behavior: "smooth" });
+    vi.useRealTimers();
   });
 
-  it("a tap does not move the page", () => {
-    const { box, scrollBy } = layout(720);
-    vi.useFakeTimers();
-    swipe(box, 0);
-    vi.advanceTimersByTime(500);
-    expect(scrollBy).not.toHaveBeenCalled();
-  });
-
-  it("never scrolls up when the whole box is already on screen", () => {
-    const { box, scrollBy } = layout(580);
-    vi.useFakeTimers();
-    swipe(box, 80);
-    vi.advanceTimersByTime(500);
-    expect(scrollBy).not.toHaveBeenCalled();
+  it("the box is not a scroller and holds no swipe back from the page", () => {
+    const css = readFileSync("src/app/globals.css", "utf8");
+    const rules = css.split("\n").filter((line) => /^\s*(@media[^{]*\{\s*)?\.tk-chat-box[\s:{]/.test(line));
+    expect(rules.length).toBeGreaterThan(0);
+    expect(rules.join("\n")).not.toMatch(/overscroll|overflow|::after/);
   });
 });
