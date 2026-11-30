@@ -182,3 +182,56 @@ describe("the chat box: the composer never covers the messages", () => {
     expect(s.get()).toBe(900);
   });
 });
+
+describe("the page follows once a scroll inside the box stops", () => {
+  function layout(boxBottom: number) {
+    render(
+      <div data-testid="page" style={{ overflowY: "auto" }}>
+        <AssistantChat {...props} />
+      </div>,
+    );
+    const page = screen.getByTestId("page");
+    const box = screen.getByTestId("assistant-chat-box");
+    const scrollBy = vi.fn();
+    Object.defineProperty(page, "scrollHeight", { configurable: true, get: () => 900 });
+    Object.defineProperty(page, "clientHeight", { configurable: true, get: () => 500 });
+    Object.defineProperty(page, "scrollBy", { configurable: true, value: scrollBy });
+    page.getBoundingClientRect = () => ({ bottom: 600 }) as DOMRect;
+    box.getBoundingClientRect = () => ({ bottom: boxBottom }) as DOMRect;
+    return { box, scrollBy };
+  }
+  const swipe = (box: HTMLElement, distance: number) => {
+    fireEvent.touchStart(box, { touches: [{ clientY: 300 }] });
+    if (distance) fireEvent.touchMove(box, { touches: [{ clientY: 300 - distance }] });
+    fireEvent.touchEnd(box);
+  };
+  afterEach(() => void vi.useRealTimers());
+
+  it("scrolls down by the hidden part after the swipe has stopped, not before", () => {
+    const { box, scrollBy } = layout(720);
+    vi.useFakeTimers();
+    swipe(box, 80);
+    vi.advanceTimersByTime(150);
+    fireEvent.scroll(screen.getByTestId("assistant-messages")); // momentum restarts the wait
+    vi.advanceTimersByTime(150);
+    expect(scrollBy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(100);
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 120, behavior: "smooth" });
+  });
+
+  it("a tap does not move the page", () => {
+    const { box, scrollBy } = layout(720);
+    vi.useFakeTimers();
+    swipe(box, 0);
+    vi.advanceTimersByTime(500);
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  it("never scrolls up when the whole box is already on screen", () => {
+    const { box, scrollBy } = layout(580);
+    vi.useFakeTimers();
+    swipe(box, 80);
+    vi.advanceTimersByTime(500);
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+});

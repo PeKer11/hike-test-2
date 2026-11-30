@@ -111,6 +111,7 @@ interface AssistantChatProps {
 
 const CHAT_KEY = "traike-assistant-chat";
 const NEAR_BOTTOM_PX = 48;
+const REVEAL_AFTER_MS = 200;
 
 /** The chat's own labels. What is sent to the assistant (theme messages, the limits summary) stays in the walker's language or English. */
 const COPY = {
@@ -549,6 +550,32 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     } else if (lastRole === "assistant") setShowNewest(true);
   }, [messages.length, lastRole, pending, walkReady, isBuilding]);
 
+  // When a scroll inside the box stops, bring the page down so the whole box, composer included, is on screen.
+  const boxRef = useRef<HTMLDivElement>(null);
+  const swipeRef = useRef({ startY: 0, touching: false, moved: false });
+  const revealTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(revealTimer.current), []);
+  // Restarted by every scroll event, so momentum has finished before the page moves.
+  const revealWhenStill = () => {
+    window.clearTimeout(revealTimer.current);
+    revealTimer.current = window.setTimeout(() => {
+      swipeRef.current.moved = false;
+      const box = boxRef.current;
+      if (!box) return;
+      let page = box.parentElement;
+      while (page && !(/auto|scroll/.test(getComputedStyle(page).overflowY) && page.scrollHeight > page.clientHeight)) page = page.parentElement;
+      if (!page) return;
+      const below = box.getBoundingClientRect().bottom - Math.min(page.getBoundingClientRect().bottom, window.innerHeight);
+      // Only ever downwards.
+      if (below > 1) page.scrollBy({ top: below, behavior: "smooth" });
+    }, REVEAL_AFTER_MS);
+  };
+
+  const endSwipe = () => {
+    swipeRef.current.touching = false;
+    if (swipeRef.current.moved) revealWhenStill();
+  };
+
   // The open chat survives a reload or a discarded tab: its id is kept on this device until New chat / Clear.
   const rememberChat = (id: string | null) => {
     try {
@@ -841,7 +868,22 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
           </ul>
         )}
 
-        <div className="tk-chat-box mx-[12px] mt-[10px] flex flex-col rounded-[12px] border-[1.5px] border-[var(--tk-ctl)]" data-testid="assistant-chat-box">
+        <div className="tk-chat-box mx-[12px] mt-[10px] flex flex-col rounded-[12px] border-[1.5px] border-[var(--tk-ctl)]" data-testid="assistant-chat-box"
+          ref={boxRef}
+          onTouchStart={(e) => {
+            window.clearTimeout(revealTimer.current);
+            swipeRef.current = { startY: e.touches[0].clientY, touching: true, moved: false };
+          }}
+          onTouchMove={(e) => {
+            if (Math.abs(e.touches[0].clientY - swipeRef.current.startY) > 10) swipeRef.current.moved = true;
+          }}
+          onTouchEnd={endSwipe}
+          onTouchCancel={endSwipe}
+          onScrollCapture={() => {
+            if (swipeRef.current.moved && !swipeRef.current.touching) revealWhenStill();
+          }}
+          onWheel={revealWhenStill}
+        >
         <div className="relative min-h-0 flex-1">
         <div
           ref={listRef}
