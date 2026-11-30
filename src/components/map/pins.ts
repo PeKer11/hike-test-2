@@ -25,7 +25,7 @@ export function pinHtml({ label = "", pinned = false, next = false, finish = fal
   const glow = pinned ? `box-shadow:0 0 0 3px ${PIN_RING_COLOR};` : "";
   const inner = finish && !label ? FLAG : label;
   const badge = finish && label ? `<span data-flag style="position:absolute;right:-8px;top:-6px;width:20px;height:20px;border-radius:9999px;background:#d2602f;display:flex;align-items:center;justify-content:center;">${FLAG}</span>` : "";
-  return `<span data-pin="${finish ? "finish" : next ? "next" : "stop"}" style="position:relative;display:block;width:${w}px;height:${h}px;filter:drop-shadow(0 4px 5px rgba(27,38,32,0.38));">${halo}<img src="${PIN_IMAGE}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;${finish && !label ? "filter:sepia(1) saturate(4) hue-rotate(-22deg) brightness(1.15);" : ""}"/><span style="${face}background:radial-gradient(circle at 35% 30%,#fffdf6,#efe2c8);color:#1e3d2f;font-weight:800;font-size:${next ? 15 : 13}px;${glow}">${inner}</span>${badge}</span>`;
+  return `<span data-pin="${finish ? "finish" : next ? "next" : "stop"}" style="position:relative;display:block;width:${w}px;height:${h}px;filter:drop-shadow(0 4px 5px rgba(27,38,32,0.38));">${halo}<img src="${PIN_IMAGE}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;${finish && !label ? "filter:sepia(1) saturate(5) hue-rotate(-22deg) brightness(1.35);" : ""}"/><span style="${face}background:radial-gradient(circle at 35% 30%,#fffdf6,#efe2c8);color:#1e3d2f;font-weight:800;font-size:${next ? 15 : 13}px;${glow}">${inner}</span>${badge}</span>`;
 }
 
 export const START_SIZE = 18;
