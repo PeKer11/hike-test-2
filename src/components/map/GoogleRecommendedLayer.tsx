@@ -151,6 +151,8 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
   // Where the shown places were searched, and whether the walker has since moved the map away from there.
   const [away, setAway] = useState(false);
   const tapSeen = useRef(0);
+  /** The centre of what is on the map now, also when that search found nothing. */
+  const shownAt = useRef<{ lat: number; lng: number } | null>(null);
   const busy = useRef(false);
   const moved = useRef(false);
   const onScreen = useRef(true);
@@ -186,6 +188,7 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
         })),
     );
     cache = { lat: c.lat(), lng: c.lng(), lang, at: Date.now(), items };
+    shownAt.current = cache;
     setAway(false);
     setNote(items.length ? "" : t.none);
     setTop(items);
@@ -265,6 +268,7 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
     if (known) {
       tapSeen.current = tapTick;
       setTop(known.items);
+      shownAt.current = known;
       setAway(false);
       setNote(known.items.length ? "" : t.none);
       return;
@@ -274,7 +278,8 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
       search(false);
       return;
     }
-    if (top.length) return setAway(Boolean(cache) && distanceM(cache!.lat, cache!.lng, c.lat(), c.lng()) > CACHE_M);
+    const shown = shownAt.current;
+    if (shown) return setAway(distanceM(shown.lat, shown.lng, c.lat(), c.lng()) > CACHE_M);
     if (!onScreen.current || document.visibilityState === "hidden") return;
     if (!(cameraPlaced || moved.current) || (map.getZoom?.() ?? MIN_AUTO_ZOOM) < MIN_AUTO_ZOOM) return;
     if (Date.now() - lastAutoAt < AUTO_GAP_MS) return;
@@ -300,6 +305,7 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
   useEffect(() => {
     if (!enabled) {
       // Off hides the pins; what was found stays in memory.
+      shownAt.current = null;
       setTop([]);
       setExtra(null);
       setAway(false);
