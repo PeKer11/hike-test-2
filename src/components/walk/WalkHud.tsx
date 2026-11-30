@@ -145,8 +145,8 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
 
   return (
     <div ref={outerRef} className="pointer-events-none absolute inset-0 z-[600]">
-      {/* The Traike logo and the stop chip float on the map, beside Google's own controls (they sit at the inline-end: right, or left in Hebrew). */}
-      <div dir={lang === "he" ? "rtl" : "ltr"} className="absolute inset-x-0 top-[max(12px,env(safe-area-inset-top))] flex items-center gap-2 ps-3.5 pe-[60px]">
+      {/* The Traike logo and the stop chip float on the map; the right edge is left clear for the map's button column. */}
+      <div dir={lang === "he" ? "rtl" : "ltr"} className="absolute inset-x-0 top-[max(12px,env(safe-area-inset-top))] flex items-center gap-2 pl-3.5 pr-[60px]">
         {/* The logo, not a control: no box, no lip, nothing under it to tap (touches go through to the map). */}
         <TraikeLockup
           data-testid="walk-logo"
@@ -159,7 +159,7 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
             <span aria-hidden className="tk-champagne-ring !border-[var(--tk-tk-ink)] !bg-[var(--tk-cream)]" />
             <span className="min-w-0 truncate">
               {t.stopOf(stopProgress.index, stopProgress.total)}
-              {stats?.timeToFinishMin != null ? <> · <bdi dir="ltr">{etaClock(stats.timeToFinishMin)}</bdi></> : null}
+              {stats?.timeToFinishMin != null ? <> · {t.ends} <bdi dir="ltr">{etaClock(stats.timeToFinishMin)}</bdi></> : null}
             </span>
           </span>
         ) : null}

@@ -311,7 +311,7 @@ describe("the live-walk HUD", () => {
     expect(screen.getByRole("button", { name: "End walk" })).toBeTruthy();
     const stats = screen.getByTestId("walk-stats").textContent ?? "";
     expect(stats).toContain("Walking pace");
-    expect(stats).toContain("Time to finish");
+    expect(stats).toContain("Left, with visits");
     expect(stats).toContain("Distance to finish");
 
     const planned = 60 / Number(walkPlanCalls[0].walkingPaceMinPerKm);

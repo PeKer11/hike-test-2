@@ -39,7 +39,8 @@ export function MapGlyphs({
 }) {
   const t = LABELS[lang];
   return (
-    <div className="pointer-events-none absolute end-3 top-3 z-[1000] flex flex-col gap-2">
+    // On the right in both languages: Google's logo is bottom-left, and on a short map the column would cover it.
+    <div className="pointer-events-none absolute right-3 top-3 z-[1000] flex flex-col gap-2">
       {showFollow ? (
         <button
           type="button"

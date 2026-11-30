@@ -281,7 +281,7 @@ describe("the walk sheet", () => {
     vi.setSystemTime(new Date(2026, 10, 21, 18, 0, 0));
     render(<WalkHud alert={null} stats={{ ...stats, timeToFinishMin: 80 }} stopProgress={{ index: 2, total: 4 }} onDetails={vi.fn()} onEndWalk={vi.fn()} />);
     expect(screen.getByText("Traike")).toBeTruthy();
-    expect(screen.getByTestId("walk-stop-chip").textContent).toBe("Stop 2 of 4 · 19:20");
+    expect(screen.getByTestId("walk-stop-chip").textContent).toBe("Stop 2 of 4 · ends 19:20");
   });
 
   it("draws the Traike mark as a logo, not a control: no button, no hit area, one drawing", () => {

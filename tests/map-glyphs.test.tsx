@@ -68,10 +68,10 @@ describe("MapGlyphs", () => {
     expect(screen.queryByLabelText("Show whole route")).toBeNull();
   });
 
-  it("sits at the end side of the map, so it mirrors in Hebrew", () => {
+  it("stays on the right in Hebrew too, clear of Google's bottom-left logo", () => {
     const { container } = render(<MapGlyphs showFollow following onFollow={vi.fn()} onFitRoute={vi.fn()} />);
     const column = container.firstElementChild as HTMLElement;
-    expect(column.className).toContain("end-3");
-    expect(column.className).not.toMatch(/\b(left|right)-/);
+    expect(column.className).toContain("right-3");
+    expect(column.className).not.toMatch(/\b(start|end|left)-/); // nothing that flips with the language
   });
 });
