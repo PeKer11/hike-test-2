@@ -42,6 +42,8 @@ export function GoogleStopMarkers({
           <AdvancedMarker
             key={waypoint.id}
             position={waypoint.coordinates}
+            // Stops and the chat's places stay above the top-rated pins (300).
+            zIndex={350}
             onClick={() => {
               onTogglePin?.(waypoint.id);
               setOpenId(waypoint.id);
@@ -91,7 +93,7 @@ export function GooglePreviewMarkers({ places }: { places: Attraction[] }) {
   return (
     <>
       {places.map((place) => (
-        <AdvancedMarker key={place.id} position={place.coordinates} onClick={() => setOpenId(place.id)}>
+        <AdvancedMarker key={place.id} position={place.coordinates} zIndex={340} onClick={() => setOpenId(place.id)}>
           <span style={{ display: "block", width: 18, height: 18, borderRadius: 9999, background: "#f59e0b", border: "2px solid white", boxShadow: "0 0 0 3px rgba(245,158,11,0.35)" }} />
         </AdvancedMarker>
       ))}

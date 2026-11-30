@@ -1,7 +1,7 @@
 "use client";
 
 import { AdvancedMarker, InfoWindow, useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { GROUPS, type Group } from "@/components/map/top-rated-groups";
 import { GooglePlaceCard } from "@/components/map/GooglePlaceCard";
@@ -72,9 +72,25 @@ const MIN_RATINGS = 25;
 const PER_GROUP = 5;
 /** Rating x log(reviews), halved at radius/5 of distance: near places beat slightly better far ones. */
 const placeScore = (rating: number, count: number, distM: number, radius: number) => (rating * Math.log10(count + 1)) / (1 + distM / (radius / 5));
+/** The layer searches by itself only when the walker can actually see what comes back. */
+const MIN_AUTO_ZOOM = 13;
+const SETTLE_MS = 1500;
+const AUTO_GAP_MS = 60_000;
+/** The same area again is answered from memory (Google's terms: memory only, never stored). */
+const CACHE_M = 1500;
+const CACHE_MS = 30 * 60_000;
+let cache: { lat: number; lng: number; lang: string; at: number; items: Item[] } | null = null;
+let lastAutoAt = 0;
+export function resetRatedMemory(): void {
+  cache = null;
+  lastAutoAt = 0;
+}
+const cached = (lat: number, lng: number, lang: string) =>
+  cache && cache.lang === lang && Date.now() - cache.at < CACHE_MS && distanceM(cache.lat, cache.lng, lat, lng) <= CACHE_M ? cache : null;
+
 const COPY = {
-  en: { loading: "Loading…", none: "No highly rated place found around here", failed: "Could not load top-rated places", add: "Add to walk", added: "Added to walk", reviews: (n: number) => `${n.toLocaleString("en")} Google reviews`, seeReviews: "See reviews", signIn: "Sign in to see recommendations", noneExtra: "No recommended or notable place found in this area yet", failedExtra: "Could not load recommendations", notable: "Notable place", source: "Source: Wikidata", byOne: "Recommended by a Traike user", byMany: (n: number) => `Recommended by ${n} Traike users`, aUser: "a Traike user", data: "Data: Google Maps" },
-  he: { loading: "טוען…", none: "לא נמצאו כאן מקומות עם דירוג גבוה", failed: "לא הצלחתי לטעון מקומות מדורגים", add: "הוספה להליכה", added: "נוסף להליכה", reviews: (n: number) => `${n.toLocaleString("he")} ביקורות בגוגל`, seeReviews: "לביקורות", signIn: "צריך להתחבר כדי לראות המלצות", noneExtra: "עוד אין כאן מקומות מומלצים או מיוחדים", failedExtra: "לא הצלחתי לטעון המלצות", notable: "מקום מיוחד", source: "מקור: Wikidata", byOne: "הומלץ על ידי מטייל/ת ב-Traike", byMany: (n: number) => `הומלץ על ידי ${n} מטיילים ב-Traike`, aUser: "מטייל/ת ב-Traike", data: "נתונים: Google Maps" },
+  en: { searchHere: "Search this area", loading: "Loading…", none: "No highly rated place found around here", failed: "Could not load top-rated places", add: "Add to walk", added: "Added to walk", reviews: (n: number) => `${n.toLocaleString("en")} Google reviews`, seeReviews: "See reviews", signIn: "Sign in to see recommendations", noneExtra: "No recommended or notable place found in this area yet", failedExtra: "Could not load recommendations", notable: "Notable place", source: "Source: Wikidata", byOne: "Recommended by a Traike user", byMany: (n: number) => `Recommended by ${n} Traike users`, aUser: "a Traike user", data: "Data: Google Maps" },
+  he: { searchHere: "חיפוש באזור הזה", loading: "טוען…", none: "לא נמצאו כאן מקומות עם דירוג גבוה", failed: "לא הצלחתי לטעון מקומות מדורגים", add: "הוספה להליכה", added: "נוסף להליכה", reviews: (n: number) => `${n.toLocaleString("he")} ביקורות בגוגל`, seeReviews: "לביקורות", signIn: "צריך להתחבר כדי לראות המלצות", noneExtra: "עוד אין כאן מקומות מומלצים או מיוחדים", failedExtra: "לא הצלחתי לטעון המלצות", notable: "מקום מיוחד", source: "מקור: Wikidata", byOne: "הומלץ על ידי מטייל/ת ב-Traike", byMany: (n: number) => `הומלץ על ידי ${n} מטיילים ב-Traike`, aUser: "מטייל/ת ב-Traike", data: "נתונים: Google Maps" },
 } as const;
 type Lang = keyof typeof COPY;
 
@@ -110,7 +126,19 @@ const goldStar = (
  * places around the map centre (rating + number of reviews), with Wikidata notable places and Traike-user
  * recommendations as the secondary "Recommended" layer. Google data is shown only on this Google map.
  */
-export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds = [], lang = "en" }: { enabled: boolean; onNote?: (note: string) => void; onAddToWalk?: (place: Attraction) => void; addedIds?: string[]; lang?: Lang }) {
+export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds = [], lang = "en", tapTick = 0, paused = false, cameraPlaced = true }: {
+  enabled: boolean;
+  onNote?: (note: string) => void;
+  onAddToWalk?: (place: Attraction) => void;
+  addedIds?: string[];
+  lang?: Lang;
+  /** Goes up each time the walker taps the layer on: that search is theirs, not an automatic one. */
+  tapTick?: number;
+  /** Something covers the map (the "what's around" screen). */
+  paused?: boolean;
+  /** The app has put the camera somewhere meaningful (a position, a route, a focus); until then the default centre is not searched. */
+  cameraPlaced?: boolean;
+}) {
   const t = COPY[lang];
   const map = useMap();
   const placesLib = useMapsLibrary("places");
@@ -120,15 +148,23 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [reviewsFor, setReviewsFor] = useState<string | null>(null);
 
-  const showTop = async () => {
+  // Where the shown places were searched, and whether the walker has since moved the map away from there.
+  const [away, setAway] = useState(false);
+  const tapSeen = useRef(0);
+  const busy = useRef(false);
+  const moved = useRef(false);
+  const onScreen = useRef(true);
+
+  const showTop = async (auto: boolean) => {
     if (!map || !placesLib) return;
     const c = map.getCenter();
     if (!c) return;
     setNote(t.loading);
     // One search for every kind of place (R6-5), grouped here: a food-heavy area still shows a few of each group.
     const radius = Math.max(...(Object.values(GROUPS).map((g) => g.radius)));
-    const found = await searchAround(placesLib as never, { lat: c.lat(), lng: c.lng() }, { lang, radius });
-    if (!found.ok) return setNote(found.message);
+    const found = await searchAround(placesLib as never, { lat: c.lat(), lng: c.lng() }, { lang, radius, auto });
+    // An automatic search that was refused says nothing: the walker did not ask for it.
+    if (!found.ok) return setNote(auto ? "" : found.message);
     const items = (Object.keys(GROUPS) as Group[]).flatMap((group) =>
       found.places
         .filter((p) => p.group === group && (p.rating ?? 0) >= MIN_RATING && (p.ratingCount ?? 0) >= MIN_RATINGS)
@@ -149,6 +185,8 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
           attraction: { id: `google-${p.placeId}`, name: p.name, coordinates: { lat: p.lat, lng: p.lng }, category: GOOGLE_CATEGORY.find(([re]) => re.test(p.primaryType ?? ""))?.[1] ?? GROUP_CATEGORY[group], avgVisitMinutes: 20, tags: { source: "google" } },
         })),
     );
+    cache = { lat: c.lat(), lng: c.lng(), lang, at: Date.now(), items };
+    setAway(false);
     setNote(items.length ? "" : t.none);
     setTop(items);
   };
@@ -210,27 +248,88 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
   const all = [...top, ...secondary];
   const open = all.find((i) => i.key === openKey);
   const withExtra = socialEnabled() || notableEnabled();
-  // The toggle lives in Details; this layer follows it. Turning on searches around the map centre, off clears.
+  const search = (auto: boolean) => {
+    if (busy.current) return;
+    busy.current = true;
+    void showTop(auto).finally(() => (busy.current = false));
+    if (withExtra) void showExtra();
+  };
+
+  /** Shows what memory has, or searches: at once for the walker's own tap, otherwise only past the gates. */
+  const consider = () => {
+    if (!enabled || !map || !placesLib || paused) return;
+    const c = map.getCenter();
+    if (!c) return;
+    const tapped = tapTick > tapSeen.current;
+    const known = cached(c.lat(), c.lng(), lang);
+    if (known) {
+      tapSeen.current = tapTick;
+      setTop(known.items);
+      setAway(false);
+      setNote(known.items.length ? "" : t.none);
+      return;
+    }
+    if (tapped) {
+      tapSeen.current = tapTick;
+      search(false);
+      return;
+    }
+    if (top.length) return setAway(Boolean(cache) && distanceM(cache!.lat, cache!.lng, c.lat(), c.lng()) > CACHE_M);
+    if (!onScreen.current || document.visibilityState === "hidden") return;
+    if (!(cameraPlaced || moved.current) || (map.getZoom?.() ?? MIN_AUTO_ZOOM) < MIN_AUTO_ZOOM) return;
+    if (Date.now() - lastAutoAt < AUTO_GAP_MS) return;
+    lastAutoAt = Date.now();
+    search(true);
+  };
+  const considerRef = useRef(consider);
+  considerRef.current = consider;
+
+  // Whether the map is really on screen (hidden panels and other tabs do not count).
+  useEffect(() => {
+    const node = map?.getDiv?.();
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const seen = new IntersectionObserver(([entry]) => {
+      onScreen.current = entry.isIntersecting;
+      if (entry.isIntersecting) considerRef.current();
+    });
+    seen.observe(node);
+    return () => seen.disconnect();
+  }, [map]);
+
+  // A tap, a switch-on or a newly ready map is looked at right away; anything automatic waits for the map to settle.
   useEffect(() => {
     if (!enabled) {
+      // Off hides the pins; what was found stays in memory.
       setTop([]);
       setExtra(null);
+      setAway(false);
       setNote("");
       return;
     }
-    if (!map || !placesLib) return;
-    void showTop();
-    if (withExtra) void showExtra();
-    // Search once per switch-on (or when the map and Places library become ready), never on every re-render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, map, placesLib]);
+    if (!map || !placesLib || paused) return;
+    let timer = window.setTimeout(() => considerRef.current(), tapTick > tapSeen.current ? 0 : SETTLE_MS);
+    const later = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => considerRef.current(), SETTLE_MS);
+    };
+    const listeners = [map.addListener?.("idle", later), map.addListener?.("dragend", () => (moved.current = true))];
+    return () => {
+      window.clearTimeout(timer);
+      for (const l of listeners) l?.remove();
+    };
+  }, [enabled, map, placesLib, paused, tapTick, cameraPlaced]);
   useEffect(() => {
     onNote?.(note);
   }, [note, onNote]);
 
   return (
     <>
-      {all.map((i) => (
+      {enabled && away ? (
+        <button type="button" onClick={() => search(false)} className="absolute left-1/2 top-3 z-[600] min-h-11 -translate-x-1/2 whitespace-nowrap rounded-full border border-forest/20 bg-paper px-4 text-sm font-semibold text-forest shadow-tk-card">
+          {t.searchHere}
+        </button>
+      ) : null}
+      {(enabled ? all : []).map((i) => (
         <AdvancedMarker key={i.key} position={{ lat: i.lat, lng: i.lng }} onClick={() => setOpenKey(i.key)} zIndex={i.source === "google" ? 300 : 200}>
           {i.source === "google" ? (
             <div className="flex items-center gap-1" data-testid="top-rated-marker">
@@ -243,7 +342,7 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
           )}
         </AdvancedMarker>
       ))}
-      {open ? (
+      {enabled && open ? (
         <InfoWindow position={{ lat: open.lat, lng: open.lng }} pixelOffset={[0, -16]} onCloseClick={() => { setOpenKey(null); setReviewsFor(null); }}>
           <div dir={lang === "he" ? "rtl" : "ltr"} className="space-y-1" style={{ minWidth: 240 }}>
             <div className="text-sm font-semibold">{open.name}</div>

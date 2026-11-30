@@ -6,8 +6,11 @@ import { distanceM } from "@/lib/places/match";
  * Results live in memory only (Google's terms: only the place id may be kept), and searches are capped per session
  * and per day on this device. The real cap is the owner's Cloud Console quota.
  */
-export const SEARCHES_PER_SESSION = 15;
-export const SEARCHES_PER_DAY = 40;
+export const SEARCHES_PER_SESSION = 10;
+export const SEARCHES_PER_DAY = 10;
+/** Searches the map layer may start by itself (nobody tapped): counted apart from the walker's own. */
+export const AUTO_SEARCHES_PER_SESSION = 3;
+export const AUTO_SEARCHES_PER_DAY = 6;
 const SESSION_KEY = "traike-explore-searches";
 const DAY_KEY = "traike-explore-searches-day";
 export const MIN_REVIEWS_FOR_TOP = 25;
@@ -37,17 +40,30 @@ function today(now: number): string {
   return new Date(now).toISOString().slice(0, 10);
 }
 
+function takeFrom(sessionKey: string, dayKey: string, perSession: number, perDay: number, now: number): boolean {
+  const session = Number(sessionStorage.getItem(sessionKey) ?? 0);
+  const raw = localStorage.getItem(dayKey);
+  const day = raw ? (JSON.parse(raw) as { d: string; n: number }) : null;
+  const used = day && day.d === today(now) ? day.n : 0;
+  if (session >= perSession || used >= perDay) return false;
+  sessionStorage.setItem(sessionKey, String(session + 1));
+  localStorage.setItem(dayKey, JSON.stringify({ d: today(now), n: used + 1 }));
+  return true;
+}
+
+/** Counts one automatic search. Blocked storage: refused, since nothing the walker did asked for it. */
+export function takeAutoSearch(now = Date.now()): boolean {
+  try {
+    return takeFrom("traike-auto-searches", "traike-auto-searches-day", AUTO_SEARCHES_PER_SESSION, AUTO_SEARCHES_PER_DAY, now);
+  } catch {
+    return false;
+  }
+}
+
 /** Counts one search if the session and the day still allow it. Blocked storage: allowed (the quota is the guard). */
 export function takeSearch(now = Date.now()): boolean {
   try {
-    const session = Number(sessionStorage.getItem(SESSION_KEY) ?? 0);
-    const raw = localStorage.getItem(DAY_KEY);
-    const day = raw ? (JSON.parse(raw) as { d: string; n: number }) : null;
-    const used = day && day.d === today(now) ? day.n : 0;
-    if (session >= SEARCHES_PER_SESSION || used >= SEARCHES_PER_DAY) return false;
-    sessionStorage.setItem(SESSION_KEY, String(session + 1));
-    localStorage.setItem(DAY_KEY, JSON.stringify({ d: today(now), n: used + 1 }));
-    return true;
+    return takeFrom(SESSION_KEY, DAY_KEY, SEARCHES_PER_SESSION, SEARCHES_PER_DAY, now);
   } catch {
     return true;
   }
@@ -64,9 +80,9 @@ type LatLngLike = { lat: () => number; lng: () => number };
 export async function searchAround(
   lib: PlacesLib,
   center: { lat: number; lng: number },
-  opts: { lang: "he" | "en"; radius: number; group?: Group },
+  opts: { lang: "he" | "en"; radius: number; group?: Group; auto?: boolean },
 ): Promise<{ ok: true; places: NearbyPlace[] } | { ok: false; message: string }> {
-  if (!takeSearch()) return { ok: false, message: LIMIT_LINE[opts.lang] };
+  if (!(opts.auto ? takeAutoSearch() : takeSearch())) return { ok: false, message: LIMIT_LINE[opts.lang] };
   try {
     const { places } = await lib.Place.searchNearby({
       locationRestriction: { center, radius: opts.radius },

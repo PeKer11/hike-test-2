@@ -39,13 +39,26 @@ describe("What's around entry (R6-5 E1)", () => {
     expect(screen.getByRole("dialog", { name: "מה יש סביבי" })).toBeTruthy();
   });
 
-  it("with no plan, turning on the top-rated layer shows the map", async () => {
+  it("with no plan, the layer is on by default but the map waits for a tap", async () => {
     render(<WalkPlannerApp />);
     await act(async () => {});
     expect(hiddenAbove(screen.getByTestId("map"))).toBe(true);
-    fireEvent.click(screen.getByRole("switch", { name: /מקומות מדורגים על המפה/ }));
+    expect(screen.getByRole("switch", { name: /מקומות מדורגים על המפה/ }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "מקומות מדורגים במפה" }));
     await act(async () => {});
     expect(hiddenAbove(screen.getByTestId("map"))).toBe(false);
+  });
+
+  it("the plan map carries its own two controls, and switching the layer off is remembered", async () => {
+    render(<WalkPlannerApp />);
+    await act(async () => {});
+    expect(screen.getByRole("button", { name: "מה יש סביבי, מהמפה" })).toBeTruthy();
+    const toggle = screen.getByRole("button", { name: "שכבת מקומות מדורגים" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(toggle);
+    await act(async () => {});
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(store["traike.topRated.v1"]).toBe("off");
   });
 });
 

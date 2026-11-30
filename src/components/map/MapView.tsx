@@ -63,6 +63,10 @@ export interface MapViewProps {
   /** Top-rated layer on/off (Google map only), driven from Details. */
   topRated?: boolean;
   onTopRatedNote?: (note: string) => void;
+  /** Goes up each time the walker taps the top-rated layer on. */
+  topRatedTap?: number;
+  /** Something covers the map: the top-rated layer does not search. */
+  mapCovered?: boolean;
   /** The layers glyph: open the Details sheet at its display section. */
   onOpenDetails?: () => void;
   /** During a walk: open "What's around" near the route (Google map only). */

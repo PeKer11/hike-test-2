@@ -235,6 +235,8 @@ export default function GoogleMapView({
   nextStopId,
   topRated = false,
   onTopRatedNote,
+  topRatedTap,
+  mapCovered,
   onOpenDetails,
   onExplore,
   callouts,
@@ -301,7 +303,7 @@ export default function GoogleMapView({
           ))}
           <GoogleStopMarkers waypoints={waypoints} pinnedIds={pinnedIds} onTogglePin={onTogglePin} nextStopId={nextStopId} lang={lang} />
           <GooglePreviewMarkers places={previewPlaces ?? []} />
-          <GoogleRecommendedLayer enabled={topRated} onNote={onTopRatedNote} onAddToWalk={onAddToWalk} addedIds={addedIds} lang={lang === "he" ? "he" : "en"} />
+          <GoogleRecommendedLayer enabled={topRated} onNote={onTopRatedNote} onAddToWalk={onAddToWalk} addedIds={addedIds} lang={lang === "he" ? "he" : "en"} tapTick={topRatedTap} paused={mapCovered} cameraPlaced={Boolean(currentPosition || fitPath?.length || previewPlaces?.length || waypoints.length || (focusTick ?? 0) > 0)} />
           {currentPosition ? <GoogleCurrentPosition position={currentPosition} accuracyM={currentAccuracyM} headingDeg={currentHeadingDeg} headingStore={headingStore} /> : null}
           {callouts && onCalloutSelect ? <GoogleCallouts announcements={callouts} onSelect={onCalloutSelect} /> : null}
         </Map>
