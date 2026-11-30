@@ -21,7 +21,7 @@ const GRADE_TOLERANCE_KM = 0.02;
 const UNKNOWN_SURFACE_SHARE = 0.2;
 
 /** Steps, steep grades and rough surface along one real route. `routeKm` is the route length. Pure. */
-export function accessRules(detail: RouteDetail | undefined, access: Access, routeKm: number, maxGradePct?: number): RuleResult[] {
+export function accessRules(detail: RouteDetail | undefined, access: Access, routeKm: number, maxGradePct?: number, acceptRoughKm?: number): RuleResult[] {
   const limit = maxGradePct ?? ACCESS_PROFILES[access].maxGradePct;
   const rules: RuleResult[] = [];
 
@@ -56,7 +56,8 @@ export function accessRules(detail: RouteDetail | undefined, access: Access, rou
       else if (s.code === 0) unknown += km;
     }
     rough = round2(rough);
-    if (rough > ACCEPTABLE_BAD_KM) rules.push({ rule: "surface", status: "not_met", value: rough, detail: `${rough} km on rough, unpaved or cobbled ground` });
+    if (rough > ACCEPTABLE_BAD_KM && acceptRoughKm !== undefined && rough <= acceptRoughKm + ACCEPTABLE_BAD_KM) rules.push({ rule: "surface", status: "met", value: rough, detail: `${rough} km of rough ground, accepted by the walker` });
+    else if (rough > ACCEPTABLE_BAD_KM) rules.push({ rule: "surface", status: "not_met", value: rough, detail: `${rough} km on rough, unpaved or cobbled ground` });
     else if (routeKm > 0 && unknown / routeKm > UNKNOWN_SURFACE_SHARE) rules.push({ rule: "surface", status: "partial", dataGap: true, detail: `the surface of ${Math.round((unknown / routeKm) * 100)}% of the route is not on the map` });
     else rules.push({ rule: "surface", status: "met" });
   }

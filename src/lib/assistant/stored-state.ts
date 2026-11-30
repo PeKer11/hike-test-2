@@ -3,6 +3,7 @@ import { isAccess } from "@/lib/walk/access";
 
 import type { AttractionCategory } from "@/lib/types";
 
+import { DROP_FOR_RULE, MAX_OFFER_OPTIONS, MAX_OFFER_POINTS, type Offer } from "./offers";
 import { expireCandidates, type AssistantState, type Candidate } from "./state";
 
 const KINDS = new Set<string>(["food", "nature", "park", "museum", "landmark", "viewpoint", "religious", "shopping", "entertainment", "other"]);
@@ -34,6 +35,35 @@ const cleanText = (v: unknown, max: number): string => (typeof v === "string" ? 
 
 const NUMERIC_PARAMS = ["timeMinutes", "radiusKm", "endDistanceKm", "maxWalkKm", "paceMinPerKm"] as const;
 
+const finite = (v: unknown, max: number): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max;
+const DROPPABLE = new Set<string>(Object.values(DROP_FOR_RULE));
+
+/** A stored offer, cut to what a tap may use. The stored verdict is only used to skip routing the same line again. */
+export function cleanOffer(raw: unknown): Offer | undefined {
+  const r = raw as Partial<Offer> | undefined;
+  const origin = parseOrigin(r?.origin);
+  if (!origin || !Array.isArray(r?.options)) return undefined;
+  const options = r.options.slice(0, MAX_OFFER_OPTIONS).flatMap((o) => {
+    const label = cleanText(o?.label, 70);
+    if (!label || !Array.isArray(o.stopIds) || !finite(o.walkKm, 1000) || !finite(o.totalMin, 10_000)) return [];
+    const stopIds = o.stopIds.filter((x): x is string => typeof x === "string").slice(0, 20);
+    const line = Array.isArray(o.geometry) && o.geometry.length > 1 && o.geometry.length <= MAX_OFFER_POINTS ? o.geometry.map(parseOrigin) : undefined;
+    const geometry = line && line.every((p) => p !== null) ? line : undefined;
+    const verdict = o.verdict && Array.isArray(o.verdict.rules) && finite(o.verdict.walkKm, 1000) ? o.verdict : undefined;
+    const set = o.set ?? {};
+    const drop = Array.isArray(set.drop) ? set.drop.filter((d) => DROPPABLE.has(d)) : [];
+    const clean = {
+      ...(finite(set.startAt, 1e14) ? { startAt: set.startAt } : {}),
+      ...(set.startNow === true ? { startNow: true } : {}),
+      ...(drop.length ? { drop } : {}),
+      ...(finite(set.acceptRoughKm, 5) ? { acceptRoughKm: set.acceptRoughKm } : {}),
+      ...(set.weatherAnswered === true ? { weatherAnswered: true } : {}),
+    };
+    return stopIds.length ? [{ label, stopIds, walkKm: o.walkKm, totalMin: o.totalMin, ...(verdict ? { verdict } : {}), ...(geometry ? { geometry } : {}), ...(Object.keys(clean).length ? { set: clean } : {}) }] : [];
+  });
+  return options.length ? { origin, options } : undefined;
+}
+
 export function asState(raw: unknown): AssistantState {
   const s = (raw ?? {}) as Partial<AssistantState>;
   const params = { ...(s.params ?? {}) } as Record<string, unknown>;
@@ -48,6 +78,9 @@ export function asState(raw: unknown): AssistantState {
   }
   const grade = params.maxGradePct;
   if (grade !== undefined && !(typeof grade === "number" && Number.isFinite(grade) && grade > 0 && grade <= 30)) delete params.maxGradePct;
+  const rough = params.acceptRoughKm;
+  if (rough !== undefined && !(typeof rough === "number" && Number.isFinite(rough) && rough >= 0 && rough <= 5)) delete params.acceptRoughKm;
+  const offer = cleanOffer(s.offer);
   const candidates = (Array.isArray(s.candidates) ? expireCandidates(s.candidates, Date.now()) : [])
     .filter((c): c is Candidate => typeof c?.id === "string" && typeof c.placeId === "string" && parseOrigin(c.coordinates) !== null)
     .slice(0, MAX_STORED_CANDIDATES);
@@ -57,6 +90,8 @@ export function asState(raw: unknown): AssistantState {
     candidates: candidates.map((c) => ({ ...c, name: cleanText(c.name, MAX_STORED_NAME) })),
     chosen: Array.isArray(s.chosen) ? s.chosen.filter((x): x is string => typeof x === "string").slice(0, MAX_STORED_CANDIDATES) : [],
     limitsSettled: s.limitsSettled === true,
+    ...(offer ? { offer } : {}),
+    ...(typeof s.weatherAnswer === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.weatherAnswer) ? { weatherAnswer: s.weatherAnswer } : {}),
     ...(s.noRepeatFromLoop === true ? { noRepeatFromLoop: true } : {}),
     ...(cleanExclude(s.exclude) ? { exclude: cleanExclude(s.exclude) } : {}),
     ...(s.safetyClear && Array.isArray(s.safetyClear.rules) && s.safetyClear.rules.length

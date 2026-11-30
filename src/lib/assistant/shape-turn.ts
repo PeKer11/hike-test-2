@@ -35,7 +35,8 @@ export async function runShapeTurn(
 ): Promise<TurnResult | null> {
   void deps;
   const { message } = input;
-  let state = input.state;
+  // A shape message answers nothing that was offered before it.
+  let state: AssistantState = { ...input.state, offer: undefined };
   if (!state.chosen.length || !state.origin || !state.limitsSettled) return null;
   if (input.walking && !state.loopHome) return null;
   const text = message.trim();

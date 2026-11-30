@@ -68,6 +68,8 @@ interface WalkPlanApiRequest {
   fixedOrder?: boolean;
   /** A route the assistant already checked; used as is when it matches the request (see usablePresetGeometry). */
   presetGeometry?: unknown;
+  /** The stroller / wheelchair mode the assistant's line was checked in. */
+  presetAccess?: unknown;
   /** Never walk the same street twice: the route is re-planned around repeats. */
   noRepeat?: boolean;
   /** The line the walker already walked: the way home of a loop avoids it. */
@@ -769,8 +771,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       plan.totalMinutes += (extraM / 1000) * walkingPaceMinPerKm;
     };
 
-    // A stroller / wheelchair walk is always routed here with its own router mode: a preset may come from a builder that did not know.
-    const preset = isAccess(body.access) ? null : usablePresetGeometry(body.presetGeometry, origin, body.fixedOrder === true && hasExplicit);
+    // A stroller / wheelchair walk keeps a preset only when it was checked in the same mode: another builder may not have known.
+    const preset = isAccess(body.access) && body.presetAccess !== body.access ? null : usablePresetGeometry(body.presetGeometry, origin, body.fixedOrder === true && hasExplicit);
     if (preset) {
       geometry = preset;
       routeQuality = analyzeRoute(preset, [], { closeTo: closeAt });

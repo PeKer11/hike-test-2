@@ -17,6 +17,7 @@ import { asState, parseOrigin } from "@/lib/assistant/stored-state";
 import { currentWalkNote, parseCurrentWalk, seedCurrentWalk, seedWalkingParams } from "@/lib/assistant/current-walk";
 import { getPreferredCategoryWeights, getProfileDefaults } from "@/lib/preferences/preference-store";
 import { runAssistantTurn, TurnCancelledError, type TurnMessage } from "@/lib/assistant/turn";
+import { isOfferTap, runOfferTurn } from "@/lib/assistant/offer-turn";
 import { isShapeMessage, runShapeTurn } from "@/lib/assistant/shape-turn";
 import { noRetraceFromText, routeShapeFromText } from "@/lib/walk/chat/constraints";
 import { buildMemoryNote } from "@/lib/preferences/memory-note";
@@ -252,11 +253,12 @@ export async function POST(request: Request): Promise<NextResponse> {
     if (token) await defaultTurnLock().release(lockKey, token).catch(() => undefined);
   };
   let shapeTurn = null;
-  if (images.length === 0 && isShapeMessage(typed)) {
+  const offerTap = images.length === 0 && isOfferTap(state, typed);
+  if (offerTap || (images.length === 0 && isShapeMessage(typed))) {
     // The same hold as a model turn's (it routes several times, and the same Stop reaches it).
     shapeLock = await defaultTurnLock().acquire(lockKey, TURN_LOCK_TTL_MS);
     if (!shapeLock) return NextResponse.json({ code: "busy", error: "Still working on your last message." }, { status: 409 });
-    shapeTurn = await runShapeTurn({ state, message: typed, walking: body.walking === true }).catch((err) => {
+    shapeTurn = await (offerTap ? runOfferTurn({ state, message: typed }) : runShapeTurn({ state, message: typed, walking: body.walking === true })).catch((err) => {
       console.error("[assistant] shape turn failed:", redactForLog(err));
       return null;
     });
@@ -362,7 +364,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     const reply = result.turn.reply || "…";
     // Per-turn values: rebuilt every message, never stored or sent back.
-    const { knownFacts: _facts, loopHome: _home, ...turnState } = result.turn.state;
+    const { knownFacts: _facts, loopHome: _home, checks: _checks, lastOffer: _lastOffer, ...turnState } = result.turn.state;
     await supabase.from("assistant_messages").insert([
       { chat_id: chatId, user_id: user.id, role: "user", content: message },
       { chat_id: chatId, user_id: user.id, role: "assistant", content: reply },

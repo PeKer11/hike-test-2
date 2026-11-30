@@ -57,6 +57,7 @@ export interface VerdictParams {
   avoidDangerous?: boolean;
   stayInArea?: string;
   viaStreets?: string[];
+  acceptRoughKm?: number;
 }
 
 /** A via street counts as walked along when at least this much of the route runs on it. */
@@ -222,7 +223,7 @@ export function evaluateRoute(input: VerdictInput): Verdict {
       r.detail = "climbing is not included (no height data) and the walk is close to the time limit";
     }
   }
-  if (input.access) rules.push(...accessRules(detail, input.access, walkKm, input.maxGradePct));
+  if (input.access) rules.push(...accessRules(detail, input.access, walkKm, input.maxGradePct, params.acceptRoughKm));
   rules.push(...limits, ...(input.extraRules ?? []));
   return makeVerdict(rules, walkKm, walkMin, input.visitMin, input.climbMin);
 }

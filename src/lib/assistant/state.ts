@@ -1,6 +1,7 @@
 import type { AttractionCategory, Coordinates } from "@/lib/types";
 import type { WeeklyHours } from "@/lib/walk/opening-hours";
 import type { Verdict } from "@/lib/walk/rule-verdict";
+import type { Offer } from "./offers";
 
 /** What the walker has said about the walk. Anything unset means "no limit". */
 export interface WalkParams {
@@ -38,6 +39,8 @@ export interface WalkParams {
   /** Stroller or wheelchair: routes avoid steps and steep slopes, and the pace is slower. */
   access?: Access;
   maxGradePct?: number;
+  /** Rough ground (km) the walker accepted for this walk by tapping a server chip. */
+  acceptRoughKm?: number;
   /** Public transport: ride back from where the walk ends to the start. */
   transit?: { back?: boolean };
 }
@@ -125,6 +128,12 @@ export interface AssistantState {
   safetyClear?: { rules: string[]; armed: boolean; label?: string };
   /** Recent route checks (verdict + visiting order), so build_walk reuses what estimate_walk found. In-memory only. Only the newest check keeps its route geometry. */
   checks?: Array<{ key: string; verdict: Verdict; orderIds: string[]; geometry?: Coordinates[] }>;
+  /** The ways forward the server offered in its last reply; good for the walker's next message only. Stored. */
+  offer?: Offer;
+  /** The offer the walker is answering now, for accept_offer. In-memory only. */
+  lastOffer?: Offer;
+  /** The day (walker's zone) the walker already answered "start later?": check_weather does not ask again. Stored. */
+  weatherAnswer?: string;
   /** The walk on the map this turn, sent by the client. Never stored (asState copies only whitelisted fields). */
   current?: { ids: string[]; source: "plan" | "saved" | "walking"; totalMin?: number; remainingMin?: number; pace?: { plannedMinPerKm: number; measuredKmh?: number; spareMin?: number }; constraints?: { budgetLeftMin?: number; loop?: boolean; excludedCategories: AttractionCategory[] } };
   /** Mid-walk only: where the walk began, which is where a loop closes (`origin` is then the walker's position). Set every turn, never stored. */

@@ -8,6 +8,7 @@ import { isRouteCached, orsRoute, routeDetail } from "@/lib/walk/ors-route";
 import { BudgetExceeded, budgeted, makeBudget, type RoutingBudget } from "@/lib/walk/routing-budget";
 import type { AvoidPolygons } from "@/lib/walk/clean-route";
 import { ACCESS_PROFILES } from "@/lib/walk/access";
+import type { OfferWhat } from "./offers";
 import { satisfies } from "@/lib/walk/stop-order";
 import { scheduleFor } from "./schedule";
 import { brokenKm, brokenRules, evaluateRoute, unavailableVerdict, type RuleId, type Verdict } from "@/lib/walk/rule-verdict";
@@ -34,7 +35,7 @@ const GIVE_UP_WITH: Partial<Record<RuleId, string>> = {
   transit: "set_transit back false",
   no_steps: "set_walk_params access none",
   max_grade: "set_walk_params access none",
-  surface: "set_walk_params access none",
+  surface: "only the app's own chip can accept it; keep access as it is",
   accessible_stops: "set_walk_params access none",
 };
 
@@ -48,7 +49,13 @@ export interface Alternative {
   totalMin: number;
   repeatedKm?: number;
   outsideKm?: number;
+  /** For the server's own chips; stripped before the model sees the alternative (see publicAlternatives). */
+  what?: OfferWhat;
+  verdict?: Verdict;
+  geometry?: Coordinates[];
 }
+
+export const publicAlternatives = (alts: Alternative[]) => alts.map(({ what: _what, verdict: _verdict, geometry: _geometry, ...shown }) => shown);
 
 export interface Judged {
   verdict: Verdict;
@@ -233,7 +240,7 @@ export async function routeAndJudge(
   // Keeping this very route and giving up one rule costs no further routing.
   for (const rule of broken) {
     const left = broken.filter((r) => r !== rule);
-    alts.push({ option: `keep this route and give up: ${rule}${GIVE_UP_WITH[rule] ? ` (${GIVE_UP_WITH[rule]})` : ""}`, stop_ids: result.orderIds, rulesBroken: left, ...summary(verdict), km: brokenKm(verdict) });
+    alts.push({ option: `keep this route and give up: ${rule}${GIVE_UP_WITH[rule] ? ` (${GIVE_UP_WITH[rule]})` : ""}`, stop_ids: result.orderIds, rulesBroken: left, ...summary(verdict), km: brokenKm(verdict), what: { kind: "giveUp", rule, amount: verdict.rules.find((r) => r.rule === rule)?.value }, verdict, geometry: mainGeometry });
   }
   let checks = 0;
   const maxChecks = loop ? LOOP_ALTERNATIVE_CHECKS : Infinity;
@@ -245,7 +252,7 @@ export async function routeAndJudge(
         const r = await judge(rest, 2);
         const left = brokenRules(r.verdict);
         if (left.length < broken.length || brokenKm(r.verdict) < brokenKm(verdict)) {
-          alts.push({ option: `drop ${best[k].name}`, stop_ids: rest.map((s) => s.id), rulesBroken: left, ...summary(r.verdict), km: brokenKm(r.verdict) });
+          alts.push({ option: `drop ${best[k].name}`, stop_ids: rest.map((s) => s.id), rulesBroken: left, ...summary(r.verdict), km: brokenKm(r.verdict), what: { kind: "drop", name: best[k].name }, verdict: r.verdict, geometry: r.geometry });
         }
         if (r.verdict.ok) {
           // A clean route exists without this stop: try another place of the same kind in its place.
@@ -256,7 +263,7 @@ export async function routeAndJudge(
             const swapped = best.map((s, i) => (i === k ? alt : s));
             const sr = await judge(swapped, 1);
             if (sr.verdict.ok) {
-              alts.push({ option: `replace ${best[k].name} with ${alt.name}`, stop_ids: swapped.map((s) => s.id), rulesBroken: [], ...summary(sr.verdict), km: 0 });
+              alts.push({ option: `replace ${best[k].name} with ${alt.name}`, stop_ids: swapped.map((s) => s.id), rulesBroken: [], ...summary(sr.verdict), km: 0, what: { kind: "swap", from: best[k].name, to: alt.name }, verdict: sr.verdict, geometry: sr.geometry });
               break;
             }
           }
@@ -269,6 +276,6 @@ export async function routeAndJudge(
   // Giving up the walker's safety rule is the last suggestion, never the first.
   const rank = (a: Alternative & { km: number }) => (a.option === "keep this route and give up: avoid_dangerous" ? 1 : 0);
   alts.sort((a, b) => rank(a) - rank(b) || a.rulesBroken.length - b.rulesBroken.length || a.km - b.km);
-  result.alternatives = alts.slice(0, MAX_ALTERNATIVES).map((a) => ({ option: a.option, stop_ids: a.stop_ids, rulesBroken: a.rulesBroken, walkKm: a.walkKm, totalMin: a.totalMin, repeatedKm: a.repeatedKm, outsideKm: a.outsideKm }));
+  result.alternatives = alts.slice(0, MAX_ALTERNATIVES).map(({ km: _km, ...a }) => a);
   return result;
 }

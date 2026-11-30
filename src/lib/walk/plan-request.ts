@@ -9,6 +9,8 @@ export interface PlanRequestArgs {
     autoResume?: boolean;
     fixedOrder?: boolean;
     presetGeometry?: Coordinates[];
+    /** The stroller / wheelchair mode `presetGeometry` was checked in. */
+    presetAccess?: "stroller" | "wheelchair";
     fillRemainingTime?: boolean;
     heading?: number;
     /** The walker's words asked to discover: the planner may mix in a kind they do not pick, and fill up to eight stops. */
@@ -57,6 +59,7 @@ export function walkPlanRequestBody(a: PlanRequestArgs): Record<string, unknown>
     explicitAttractions: a.aiStops ?? a.keep,
     fixedOrder: a.aiStops || options?.fixedOrder === true ? true : undefined,
     presetGeometry: a.aiGeometry ?? options?.presetGeometry,
+    presetAccess: a.aiGeometry ? undefined : options?.presetAccess,
     ...a.routeRules,
     ...(a.noRepeat === undefined ? {} : { noRepeat: a.noRepeat }),
     avoidTrack: a.noRepeat && a.avoidTrack && a.avoidTrack.length >= 2 ? thinPath(a.avoidTrack, AVOID_MAX_POINTS) : undefined,

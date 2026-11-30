@@ -13,6 +13,7 @@ import { coarseCoords, UNTRUSTED_SYSTEM_RULE, wrapUntrusted } from "@/lib/llm/sa
 import { BilledFailureError } from "@/lib/llm/types";
 import { confirmLabel, isHebrew, keepLabel, relaxations, warningLine } from "./safety-diff";
 import { ASSISTANT_SYSTEM } from "./prompt";
+import { reasonLine, renderOffer, type Offer, type OfferDraft } from "./offers";
 import { gateProposals, type ProposedMemory } from "@/lib/preferences/memory-proposal";
 import type { AssistantState, BuildAction } from "./state";
 import { makeBudget } from "@/lib/walk/routing-budget";
@@ -41,6 +42,18 @@ export function claimsChange(reply: string): boolean {
     if (!NEGATED.test(reply.slice(Math.max(0, m.index - 40), m.index))) return true;
   }
   return false;
+}
+
+/** One line per tool call, with no places or coordinates: what ran, and whether it was refused and why. */
+function logTool(name: string, output: string): void {
+  if (process.env.NODE_ENV === "test") return;
+  try {
+    const o = JSON.parse(output) as { error?: string; walkKm?: number; verdict?: { walkKm?: number; rules?: Array<{ rule: string; status: string }> } };
+    const broken = o.verdict?.rules?.filter((r) => r.status === "not_met").map((r) => r.rule) ?? [];
+    console.info(`[assistant] tool ${name} km=${o.verdict?.walkKm ?? o.walkKm ?? "-"} broken=${broken.join(",") || "-"} refused=${o.error ? "yes" : "no"}`);
+  } catch {
+    // a log line is never worth failing a turn for
+  }
 }
 
 export interface TurnMessage {
@@ -106,6 +119,9 @@ export async function runAssistantTurn(
   let askLimits = false;
   let unchecked: string[] = [];
   let choices: string[] | undefined;
+  let draft: OfferDraft | undefined;
+  // An accepted option that came out different when re-checked, offered again with its real numbers.
+  let changed: Offer | undefined;
   let honestChoice: string[] | undefined;
   let defaultAreaStart: { name: string; coordinates: NonNullable<AssistantState["origin"]> } | undefined;
   const offered: ProposedMemory[] = [];
@@ -125,6 +141,21 @@ export async function runAssistantTurn(
     const confirmed = !imageTurn && safetyClear.label !== undefined && last?.content.trim() === safetyClear.label;
     state = confirmed ? { ...rest, safetyClear: { ...safetyClear, armed: true } } : rest;
   }
+  // An offer is good for the walker's next message only: it leaves the stored state now, and a new one replaces it.
+  if (state.offer) {
+    const { offer, ...rest } = state;
+    state = imageTurn ? rest : { ...rest, lastOffer: offer };
+  }
+  // The server's chips win over any the model offered: their numbers come from the real check.
+  const offerNow = () => {
+    const offer = action ? undefined : (changed ?? (draft && state.origin ? renderOffer(draft, state.origin, hebrew) : undefined));
+    const { lastOffer: _last, ...kept } = state;
+    state = offer ? { ...kept, offer } : kept;
+    return {
+      chips: offer?.options.map((o) => o.label),
+      reason: !action && draft ? reasonLine(draft, hebrew) : "",
+    };
+  };
   const ceiling = input.costCeilingMicros ?? ceilingMicros("ASSISTANT_TURN_CEILING_USD", 0.25);
   const fits = (msgs: ChatMessage[], tools: ToolDef[], out: number) =>
     billedMicros < ceiling && billedMicros + estimateCallMicros(input.choice.model, { messages: msgs, tools, maxOutputTokens: out }) <= ceiling;
@@ -160,6 +191,7 @@ export async function runAssistantTurn(
     wrapUntrusted({ source: "limits", text: `Limits so far: ${JSON.stringify(state.params)} (a missing field means no limit).`, maxChars: 4_000 }),
     input.memoryNote ? wrapUntrusted({ source: "memory", text: input.memoryNote, maxChars: 4_000 }) : "",
     known ? wrapUntrusted({ source: "places", text: known, maxChars: 6_000 }) : "",
+    state.lastOffer ? wrapUntrusted({ source: "offer", text: `Options the app offered in its last reply (accept_offer takes the number): ${state.lastOffer.options.map((o, n) => `${n + 1}. ${o.label}`).join("; ")}`, maxChars: 600 }) : "",
     input.summary ? wrapUntrusted({ source: "summary", text: `Summary of the earlier conversation:\n${input.summary}`, maxChars: 3_000 }) : "",
   ].filter(Boolean);
   const messages: ChatMessage[] = [
@@ -198,7 +230,9 @@ export async function runAssistantTurn(
     if (cancelled()) throw new TurnCancelledError(billedMicros);
 
     if (response.toolCalls.length === 0) {
-      return { reply: finish((response.content ?? "").trim()), state, action, choices: choices ?? honestChoice, ...proposed(), billedMicros };
+      const { chips, reason } = offerNow();
+      const reply = finish([reason, (response.content ?? "").trim()].filter(Boolean).join("\n\n"));
+      return { reply, state, action, choices: chips ?? choices ?? honestChoice, ...proposed(), billedMicros };
     }
     messages.push({ role: "assistant", content: response.content, tool_calls: response.toolCalls });
     for (const tc of response.toolCalls) {
@@ -219,6 +253,10 @@ export async function runAssistantTurn(
         continue;
       }
       state = run.state;
+      if (run.offer) changed = run.offer;
+      logTool(tc.function.name, run.output);
+      // A route answer replaces the pending offer (or clears it); a weather one never hides a refused route's options.
+      if (run.offerDraft !== undefined && !(run.offerDraft?.kind === "weather" && draft?.kind === "route")) draft = run.offerDraft ?? undefined;
       // A safety clear was just refused: the server, not the model, offers the confirm button.
       if (state.safetyClear && !state.safetyClear.armed && !state.safetyClear.label) {
         const label = confirmLabel(state.safetyClear.rules, hebrew);
@@ -259,8 +297,11 @@ export async function runAssistantTurn(
       if (final) billedMicros += estimateCostMicros(input.choice.model, final.inTok, final.outTok);
       if (cancelled()) throw new TurnCancelledError(billedMicros);
       // Said by the server, so a rule that was not fully checked is never left out of the reply.
-      const reply = finish(`${(final?.content ?? "").trim()}${unchecked.length ? `\n\n${hebrew ? "⚠ לא הצלחתי לאמת עד הסוף" : "⚠ Could not fully verify"}: ${unchecked.join(", ")}` : ""}`.trim());
-      return { reply, state, action, askLimits, choices: choices ?? honestChoice, ...proposed(), billedMicros };
+      const { chips, reason } = offerNow();
+      // A pending safety confirm keeps its own two buttons.
+      const confirming = Boolean(state.safetyClear && !state.safetyClear.armed);
+      const reply = finish(`${reason ? `${reason}\n\n` : ""}${(final?.content ?? "").trim()}${unchecked.length ? `\n\n${hebrew ? "⚠ לא הצלחתי לאמת עד הסוף" : "⚠ Could not fully verify"}: ${unchecked.join(", ")}` : ""}`.trim());
+      return { reply, state, action, askLimits, choices: (confirming ? choices : chips ?? choices) ?? honestChoice, ...proposed(), billedMicros };
     }
   }
   if (cancelled()) throw new TurnCancelledError(billedMicros);
@@ -280,11 +321,12 @@ export async function runAssistantTurn(
   const stopLine = hebrew
     ? "זה לקח יותר מדי זמן לחשב. אפשר לצמצם (פחות מקומות או אזור קטן יותר)?"
     : "This took too long to work out. Could you narrow it down (fewer places or a smaller area)?";
+  const { chips, reason } = offerNow();
   return {
-    reply: finish(wrapUp?.content?.trim() || stopLine),
+    reply: finish([reason, wrapUp?.content?.trim() || stopLine].filter(Boolean).join("\n\n")),
     state,
     action,
-    choices: choices ?? honestChoice,
+    choices: chips ?? choices ?? honestChoice,
     ...proposed(),
     billedMicros,
   };

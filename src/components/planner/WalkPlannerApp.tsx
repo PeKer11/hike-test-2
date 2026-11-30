@@ -1711,6 +1711,7 @@ export function WalkPlannerApp({
       fixedOrder?: boolean;
       /** The route the assistant already checked: shown as is (this build only, never on automatic rebuilds). */
       presetGeometry?: Coordinates[];
+      presetAccess?: "stroller" | "wheelchair";
       /** Route rules from the assistant; remembered so automatic rebuilds keep them. */
       routeRules?: AssistantBuild["routeRules"];
       pinnedIds?: string[];
@@ -5228,7 +5229,7 @@ export function WalkPlannerApp({
                       },
                       // Only the stops Sol checked: the queued saved places were shown to it every turn, so one it left out
                       // did not fit (or was refused); adding it back here would build a walk nobody checked.
-                      { keepAttractions: stops, fixedOrder: build.fixedOrder, presetGeometry: build.geometry, aiDecided: true, fillRemainingTime: false, routeRules: build.routeRules, autoResume: walkPhaseRef.current === "walking" },
+                      { keepAttractions: stops, fixedOrder: build.fixedOrder, presetGeometry: build.geometry, presetAccess: build.routeRules?.access, aiDecided: true, fillRemainingTime: false, routeRules: build.routeRules, autoResume: walkPhaseRef.current === "walking" },
                     ).then((p) => p !== null);
                   }}
                   getCurrentWalk={() => {

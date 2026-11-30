@@ -27,8 +27,10 @@ import { legPace, MAX_DWELL_MIN, timeline, type BreakPlan, type StopPlan, type T
 import { formatRecalledWalks, type LoadWalks } from "./recall-walks";
 import { scheduleFor } from "./schedule";
 import { withTransitBack } from "./transit";
+import { CLAIMS_A_ROUTE, DROP_FOR_RULE, drifted, giveUp, movedFrom, needsFreshCheck, renderOffer, type DraftOption, type Offer, type OfferDraft } from "./offers";
+import { isHebrew } from "./safety-diff";
 import { scheduleOf } from "@/lib/walk/schedule-rules";
-import { loadEnv, needsRouteCheck, routeAndJudge, TURN_ROUTING_CALLS, type Judged } from "./route-check";
+import { loadEnv, needsRouteCheck, routeAndJudge, publicAlternatives, TURN_ROUTING_CALLS, type Judged } from "./route-check";
 
 /** Rules set_walk_params will not drop in a single turn. */
 const SAFETY_CLEAR = new Set(["access", "max_grade", "stay_in_area", "avoid_dangerous"]);
@@ -274,6 +276,15 @@ export const ASSISTANT_TOOLS: ToolDef[] = [
   {
     type: "function",
     function: {
+      name: "accept_offer",
+      description:
+        "Build one of the options the app offered in its last reply (listed in the background as numbered offered options), when the walker's typed message accepts it. option is its number, starting at 1. The app builds exactly what was offered.",
+      parameters: { type: "object", properties: { option: { type: "number" } }, required: ["option"], additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "remember",
       description:
         "Offer to save ONE lasting fact about the walker for future chats: a diet, a mobility limit, who they walk with, a strong like or dislike, a habit. Short phrase in the walker's language using their own words, e.g. 'does not eat meat', 'walks with a stroller'. The app asks the walker to confirm with a tap: never say it is saved. Only things that stay true beyond this walk; never a one-off request, a place, or a limit for this walk. When it contradicts something you already remember, set replaces to that remembered fact's exact text.",
@@ -442,6 +453,11 @@ export interface ToolRun {
   choices?: string[];
   /** Something Sol offers to remember; only the walker's tap saves it (R6-4). */
   proposedMemory?: ProposedMemory;
+  /** The ways forward this call found; the server turns them into chips. Null: this call checked a route and found nothing to offer. */
+  offerDraft?: OfferDraft | null;
+  /** A rendered offer (only from acceptOffer, with `drift`). */
+  offer?: Offer;
+  drift?: { offeredKm: number; foundKm: number };
   /** A default town start to announce without pausing the planning turn. */
   defaultAreaStart?: { name: string; coordinates: Coordinates };
 }
@@ -451,6 +467,8 @@ interface Estimate {
   walkMin: number;
   visitMin: number;
   totalMin: number;
+  /** On a loop, the walk back to the start: part of walkKm, not one of the legs. */
+  wayBack?: { km: number; min: number };
   legs: Array<{ to: string; km: number; min: number; pace: number; arrive?: string; rest_min?: number }>;
   /** The timeline of this walk (clock times, rests). */
   t: Timeline;
@@ -518,6 +536,7 @@ async function estimateWalk(
   const ruled = !ordered && extra?.order ? bestOrderWithRules(dist, loop && !extra.order.endAt, stops.map((s) => ({ id: s.id, category: s.category })), extra.order) : null;
   const sequence = ordered ? stops.map((_, i) => i + 1) : (ruled ?? bestOrder(dist, loop));
   let at = 0;
+  let wayBack: Estimate["wayBack"];
   const legs: Estimate["legs"] = [];
   const visited: Candidate[] = [];
   const legMeters: number[] = [];
@@ -535,6 +554,7 @@ async function estimateWalk(
     const back = dist[at][0] ?? 0;
     meters += back;
     legMeters.push(back);
+    wayBack = { km: Math.round(back / 100) / 10, min: Math.round((back / 1000) * pace) };
   }
   const walkKm = Math.round(meters / 100) / 10;
   const t = timeline(visited.map((s) => ({ id: s.id, visitMin: visitMinutes(s.category) })), legMeters.map((m) => m / 1000), plans, pace, null, extra?.breaks);
@@ -545,7 +565,8 @@ async function estimateWalk(
     if (sched?.[i]) l.arrive = sched[i].arrive;
     if (t.legs[i]?.restMin) l.rest_min = t.legs[i].restMin;
   });
-  return { walkKm, walkMin, visitMin, totalMin: walkMin + visitMin, legs, t, order: visited, approx, ignored: t.ignored };
+  return {
+    ...(wayBack ? { wayBack } : {}), walkKm, walkMin, visitMin, totalMin: walkMin + visitMin, legs, t, order: visited, approx, ignored: t.ignored };
 }
 
 function num(value: unknown): number | undefined {
@@ -603,6 +624,92 @@ function dayLabel(todayIso: string, dateIso: string): string {
 
 /** Makes and saves one variant of the walker's walk; the answer is what the model is told (no coordinates). */
 export type MakeVariantFn = (walkId: string, request: VariantRequest) => Promise<Record<string, unknown>>;
+
+/** The ways forward from a refused route that one tap can build: each meets every rule once its own setting applies. */
+function routeOffer(judged: Judged): OfferDraft | undefined {
+  const options: DraftOption[] = [];
+  for (const a of judged.alternatives ?? []) {
+    if (a.rulesBroken.length || !a.what || !a.verdict) continue;
+    const base = { what: a.what, stopIds: a.stop_ids, walkKm: a.walkKm, totalMin: a.totalMin, geometry: a.geometry };
+    if (a.what.kind !== "giveUp") {
+      options.push({ ...base, verdict: a.verdict });
+      continue;
+    }
+    const rule = a.what.rule;
+    const drop = DROP_FOR_RULE[rule];
+    if (rule === "surface" && a.what.amount !== undefined) options.push({ ...base, verdict: giveUp(a.verdict, rule), set: { acceptRoughKm: Math.min(5, a.what.amount) } });
+    else if (drop) options.push({ ...base, verdict: giveUp(a.verdict, rule), set: { drop: [drop] } });
+  }
+  const broken = judged.verdict.rules.filter((r) => r.status === "not_met").map((r) => ({ rule: r.rule, value: r.value }));
+  return broken.length ? { kind: "route", broken, options } : undefined;
+}
+
+/** The walker's local day, for "already answered today". */
+function localDay(params: WalkParams, atMs: number): string {
+  const zone = zoneOf(params);
+  return new Date(atMs + (zone ? (tzOffsetMin(zone, atMs) ?? 0) : 0) * 60000).toISOString().slice(0, 10);
+}
+
+/** "Start later?" as two chips, for the stops of the newest route check. */
+function weatherOffer(state: AssistantState, better: { at: string; date: string }, startKnown: boolean): OfferDraft | undefined {
+  const check = state.checks?.[0];
+  const zone = zoneOf(state.params);
+  const startAt = zone ? localTimeOnDay(better.at, zone, Date.parse(`${better.date}T12:00:00Z`)) : null;
+  if (!check || check.verdict.broken || check.verdict.unavailable || startAt === null) return undefined;
+  const base = { stopIds: check.orderIds, walkKm: check.verdict.walkKm, totalMin: check.verdict.totalMin, verdict: check.verdict, geometry: check.geometry };
+  return {
+    kind: "weather",
+    broken: [],
+    options: [
+      { ...base, what: { kind: "startAt", at: better.at, tomorrow: better.date !== localDay(state.params, Date.now()) }, set: { startAt, weatherAnswered: true } },
+      { ...base, what: { kind: startKnown ? "keepStart" : "startNow" }, set: { ...(startKnown ? {} : { startNow: true }), weatherAnswered: true } },
+    ],
+  };
+}
+
+/**
+ * Builds option `index` of the offer the walker is answering: its settings are applied, and the stored checked line is
+ * reused, so what is built is what the chip said. With no usable line it is routed again, and a route that comes out
+ * different is offered back instead of built (`drift`).
+ */
+export async function acceptOffer(index: number, input: AssistantState, budget: RoutingBudget): Promise<ToolRun> {
+  const offer = input.lastOffer;
+  const option = offer?.options[index];
+  if (!offer || !option) return { output: JSON.stringify({ error: "there is no such offered option" }), state: input };
+  const set = option.set ?? {};
+  const params = { ...input.params };
+  let noRepeatFromLoop = input.noRepeatFromLoop;
+  for (const key of set.drop ?? []) {
+    delete params[key];
+    if (key === "noRepeat") noRepeatFromLoop = undefined;
+  }
+  if (set.acceptRoughKm !== undefined) params.acceptRoughKm = set.acceptRoughKm;
+  if (set.startAt !== undefined) params.startAt = Math.max(set.startAt, Date.now());
+  if (set.startNow) params.startAt = Date.now();
+  const state: AssistantState = {
+    ...input,
+    params,
+    noRepeatFromLoop,
+    // The tapped stops are the walk now (rough ground accepted for them stays accepted).
+    chosen: option.stopIds,
+    ...(set.weatherAnswered ? { weatherAnswer: localDay(params, Date.now()) } : {}),
+  };
+  const setsClock = set.startAt !== undefined || set.startNow === true;
+  const reuse = Boolean(option.verdict && option.geometry && !needsFreshCheck(option, setsClock) && state.origin && !movedFrom(offer, state.origin));
+  state.checks = reuse ? [{ key: checkKey(option.stopIds, params, true), verdict: option.verdict!, orderIds: option.stopIds, geometry: option.geometry }] : [];
+  const run = await runTool("build_walk", JSON.stringify({ stop_ids: option.stopIds, ordered: true }), state, budget);
+  if (!run.action) return { ...run, state: { ...run.state, chosen: input.chosen } };
+  if (reuse) return run;
+  const built = (JSON.parse(run.output) as { verdict?: Verdict }).verdict;
+  if (!built || built.unavailable || !drifted(option.walkKm, built.walkKm)) return run;
+  const foundKm = Math.round(built.walkKm * 10) / 10;
+  const again = renderOffer(
+    { kind: "route", broken: [], options: [{ what: { kind: "giveUp", rule: "max_walk" }, stopIds: option.stopIds, walkKm: built.walkKm, totalMin: built.totalMin, verdict: built, geometry: run.action.geometry }] },
+    run.action.origin,
+    isHebrew(option.label),
+  );
+  return { output: JSON.stringify({ error: "the route changed since it was offered", offered_km: option.walkKm, found_km: foundKm }), state: { ...run.state, chosen: input.chosen }, offer: again, drift: { offeredKm: Math.round(option.walkKm * 10) / 10, foundKm } };
+}
 
 export async function runTool(
   name: string,
@@ -984,11 +1091,19 @@ export async function runTool(
       return { output: JSON.stringify({ ok: true, shown: true }), state, askLimits: true };
     }
 
+    if (name === "accept_offer") {
+      const n = typeof args.option === "number" ? Math.round(args.option) : 0;
+      return acceptOffer(n - 1, state, budget);
+    }
+
     if (name === "offer_choices") {
       const options = Array.isArray(args.options)
         ? args.options.filter((o): o is string => typeof o === "string" && o.trim().length > 0).map((o) => o.trim().slice(0, 40)).slice(0, 6)
         : [];
       if (options.length < 2) return { output: JSON.stringify({ error: "need 2-6 options" }), state };
+      if (options.some((o) => CLAIMS_A_ROUTE.test(o))) {
+        return { output: JSON.stringify({ error: "chips may not state a route's distance or time: the app writes those on its own chips from a real check. Offer the options without numbers, or check a route with estimate_walk." }), state };
+      }
       return { output: JSON.stringify({ ok: true, shown: true }), state, choices: options };
     }
 
@@ -1014,6 +1129,7 @@ export async function runTool(
     }
 
     if (name === "find_clean_walk") {
+      delete state.params.acceptRoughKm;
       const origin = state.origin;
       if (!origin) return { output: JSON.stringify({ error: "no start point yet: ask where they are" }), state };
       const count = Math.min(6, Math.max(2, Math.round(num(args.count) ?? 5)));
@@ -1166,12 +1282,13 @@ export async function runTool(
           stop_ids: judged.orderIds,
           stops: judged.orderIds.map((id) => byId.get(id)),
           verdict: judged.verdict,
-          ...(judged.alternatives?.length ? { alternatives: judged.alternatives } : {}),
+          ...(judged.alternatives?.length ? { alternatives: publicAlternatives(judged.alternatives) } : {}),
           ...(missingVia.length ? { streets_not_found: missingVia } : {}),
           sets_checked: routed,
           ...(approx ? { note_distances: "distances between places are estimates (the matrix service was unavailable); the final route is still checked on real streets" } : {}),
         }),
         state,
+        offerDraft: routeOffer(judged) ?? null,
       };
     }
 
@@ -1181,6 +1298,10 @@ export async function runTool(
       const startKnown = typeof state.params.startAt === "number";
       const startIn = startKnown ? Math.min(60, Math.max(0, Math.floor((state.params.startAt! - Date.now()) / 3_600_000))) : typeof args.start_in_hours === "number" && args.start_in_hours >= 0 ? Math.min(args.start_in_hours, 60) : 0;
       const minutes = typeof args.duration_minutes === "number" && args.duration_minutes > 0 ? args.duration_minutes : (state.params.timeMinutes ?? 120);
+      // Asked and answered today: say what the forecast says nowhere again, and propose no other start.
+      if (state.weatherAnswer === localDay(state.params, Date.now())) {
+        return { output: JSON.stringify({ ok: true, accepted: true, note: "the walker already chose when to start today: do not ask again or propose another start" }), state };
+      }
       try {
         const res = await fetch(forecastUrl(state.origin.lat, state.origin.lng), { headers: { "User-Agent": appUserAgent() }, signal: AbortSignal.timeout(6_000) });
         if (!res.ok) return { output: JSON.stringify({ error: "forecast unavailable: say the weather was not checked" }), state };
@@ -1196,7 +1317,7 @@ export async function runTool(
         const recommendation = better
           ? { at: better.at, day: dayLabel(hours[0].time.slice(0, 10), better.date), ...(better.shorterMin ? { shorterMin: better.shorterMin } : {}), sunset: sunsets[better.date]?.slice(11, 16), avoids: [...(wet ? ["rain/thunderstorm"] : []), ...(dark ? ["finishing after sunset"] : [])] }
           : undefined;
-        return { output: JSON.stringify({ ok: issues.length === 0, startKnown, ...(recommendation ? { recommendation, next: "propose this recommendation in ONE sentence (start time, why, sunset) plus at most one alternative (shorterMin), then ask one question; do not list the issues separately" } : {}), checkedHours: Math.min(Math.ceil(minutes / 60), Math.max(0, hours.length - Math.floor(startIn))), issues, ...(wet ? { nextDryStartInHours: dryStart, ...(dryStart !== null ? { nextDryStartAt: hours[dryStart].time.slice(11, 16) } : {}), ...(recommendation ? {} : { hint: dryStart === null ? "no dry window in the forecast (about 3 days): say so" : "offer to start later at that time, or pick indoor places" }) } : {}), ...(dark ? { endsAfterDark: true, ...(recommendation ? {} : { note: "the walk ends after sunset: say so and prefer lit, busy streets" }) } : {}), attribution: FORECAST_ATTRIBUTION }), state };
+        return { output: JSON.stringify({ ok: issues.length === 0, startKnown, ...(recommendation ? { recommendation, next: "propose this recommendation in ONE sentence (start time, why, sunset) plus at most one alternative (shorterMin), then ask one question; do not list the issues separately" } : {}), checkedHours: Math.min(Math.ceil(minutes / 60), Math.max(0, hours.length - Math.floor(startIn))), issues, ...(wet ? { nextDryStartInHours: dryStart, ...(dryStart !== null ? { nextDryStartAt: hours[dryStart].time.slice(11, 16) } : {}), ...(recommendation ? {} : { hint: dryStart === null ? "no dry window in the forecast (about 3 days): say so" : "offer to start later at that time, or pick indoor places" }) } : {}), ...(dark ? { endsAfterDark: true, ...(recommendation ? {} : { note: "the walk ends after sunset: say so and prefer lit, busy streets" }) } : {}), attribution: FORECAST_ATTRIBUTION }), state, ...(better ? { offerDraft: weatherOffer(state, better, startKnown) } : {}) };
       } catch {
         return { output: JSON.stringify({ error: "forecast unavailable: say the weather was not checked" }), state };
       }
@@ -1277,6 +1398,8 @@ export async function runTool(
         .map((id) => state.candidates.find((c) => c.id === id))
         .filter((c): c is Candidate => Boolean(c));
       if (picked.length === 0) return { output: JSON.stringify({ error: "no valid stop ids" }), state };
+      // Rough ground was accepted for one walk: other stops are another walk, checked strictly again.
+      if (state.params.acceptRoughKm !== undefined && picked.map((c) => c.id).sort().join() !== [...state.chosen].sort().join()) delete state.params.acceptRoughKm;
       if (!state.origin) return { output: JSON.stringify({ error: "no start point yet: ask where they are" }), state };
       const ordered = args.ordered === true;
       const est = await estimateWalk(state.origin, picked, (state.params.paceMinPerKm ?? DEFAULT_PACE_MIN_PER_KM) * (state.params.access ? ACCESS_PROFILES[state.params.access].paceFactor : 1), ordered, state.params.endDistanceKm === 0, state.params.stops, { order: state.params.order, breaks: state.params.breaks, startAt: state.params.startAt, timeZone: zoneOf(state.params), access: state.params.access, home: state.loopHome });
@@ -1314,7 +1437,7 @@ export async function runTool(
       }
       if (!cached) state.checks = rememberCheck(state, picked.map((c) => c.id), ordered, judged);
       if (name === "estimate_walk") {
-        return { output: JSON.stringify({ walkKm: judged.verdict.walkKm, walkMin: judged.verdict.walkMin, ...(judged.verdict.climbMin !== undefined ? { climbMin: judged.verdict.climbMin } : {}), visitMin: judged.verdict.visitMin, totalMin: judged.verdict.totalMin, legs: est.legs.map((l, i) => { const at = judged.verdict.schedule?.find((x) => x.id === est.order[i]?.id)?.arrive; return at ? { ...l, arrive: at } : l; }), ...(est.ignored.length ? { stop_plan_ignored: est.ignored } : {}), verdict: judged.verdict, ...(judged.alternatives?.length ? { alternatives: judged.alternatives } : {}) }), state };
+        return { output: JSON.stringify({ walkKm: judged.verdict.walkKm, walkMin: judged.verdict.walkMin, ...(judged.verdict.climbMin !== undefined ? { climbMin: judged.verdict.climbMin } : {}), visitMin: judged.verdict.visitMin, totalMin: judged.verdict.totalMin, legs: est.legs.map((l, i) => { const at = judged.verdict.schedule?.find((x) => x.id === est.order[i]?.id)?.arrive; return at ? { ...l, arrive: at } : l; }), ...(est.wayBack ? { way_back: est.wayBack, legs_note: "legs and way_back are estimates; only walkKm is the checked distance of the whole walk" } : {}), ...(est.ignored.length ? { stop_plan_ignored: est.ignored } : {}), verdict: judged.verdict, ...(judged.alternatives?.length ? { alternatives: publicAlternatives(judged.alternatives) } : {}) }), state, offerDraft: routeOffer(judged) ?? null };
       }
       if (!state.limitsSettled) {
         return { output: JSON.stringify({ error: "limits not asked yet: call ask_limits first" }), state };
@@ -1333,7 +1456,7 @@ export async function runTool(
       // The rules are enforced here, not in the prompt: build exactly the order that was checked, and only when no rule is broken.
       if (judged.verdict.broken) {
         const onlyLimits = judged.verdict.rules.every((r) => r.status !== "not_met" || r.rule === "time" || r.rule === "max_walk");
-        return { output: JSON.stringify({ error: onlyLimits ? "does not fit" : "route breaks the walker's rules", verdict: judged.verdict, ...(judged.alternatives?.length ? { alternatives: judged.alternatives } : {}) }), state };
+        return { output: JSON.stringify({ error: onlyLimits ? "does not fit" : "route breaks the walker's rules", verdict: judged.verdict, ...(judged.alternatives?.length ? { alternatives: publicAlternatives(judged.alternatives) } : {}) }), state, offerDraft: routeOffer(judged) ?? null };
       }
       builtVerdict = judged.verdict;
       // The map must show the route that was checked, not a second one the planner computes.
@@ -1346,8 +1469,9 @@ export async function runTool(
             builtVerdict = again.verdict;
           }
         }
-        builtGeometry = judged.geometry;
       }
+      // Whenever there is a checked line, the map gets that line.
+      if (judged.geometry && !judged.verdict.unavailable) builtGeometry = judged.geometry;
       notChecked = judged.verdict.rules.filter((r) => r.status === "not_checked" || r.status === "partial");
       args.stop_ids = judged.orderIds;
       args.ordered = true;
