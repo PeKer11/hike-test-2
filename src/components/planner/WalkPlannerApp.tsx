@@ -38,7 +38,7 @@ import { AssistantChat, type AssistantBuild } from "@/components/assistant/Assis
 import type { WalkCompanionInput } from "@/lib/types/walk-companion";
 import { walkPlanRequestBody } from "@/lib/walk/plan-request";
 import type { ChatAction, ProposalRoute } from "@/lib/walk/chat/reply";
-import { basisCheck, previewFromPlan, violationText, type ProposalBasis, type ProposalPreview, appliedNote, fitTolerance, pickFit } from "@/lib/walk/chat/proposal";
+import { basisCheck, previewFromPlan, violationText, type ProposalBasis, type ProposalPreview, appliedNote, endClock, fitTolerance, pickFit } from "@/lib/walk/chat/proposal";
 import { budgetRepair, validatePlan, BUDGET_SLACK_MIN } from "@/lib/walk/plan-validator";
 import type {
   Attraction,
@@ -2541,7 +2541,14 @@ export function WalkPlannerApp({
       if (ps && violations.length > 0) {
         const over = violations.some((v) => v.kind === "budget");
         const fix = over ? budgetRepair(onRoute.filter((a) => kept.some((k) => k.id === a.id)), ps, placedAdds.map((a) => a.id)) : null;
-        return { status: "violates", violations, planMin: Math.round(data.totalMinutes), ...(fix ? { repair: { id: fix.id, name: fix.name } } : {}) };
+        return {
+          status: "violates",
+          violations,
+          planMin: Math.round(data.totalMinutes),
+          totalDistM: Math.round(data.totalDistanceMeters),
+          endClock: endClock(Date.now(), data.totalMinutes),
+          ...(fix ? { repair: { id: fix.id, name: fix.name } } : {}),
+        };
       }
       const askedMin = fit ?? change.gate?.hard.budget?.minutes;
       return {

@@ -202,6 +202,11 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = f
                               {ways.drop}
                             </Button>
                           )}
+                          {ways.retry && (
+                            <Button type="button" onClick={() => chat.retryPreview(m.id)} className="min-h-9 px-4 text-[13px]">
+                              {ways.retry}
+                            </Button>
+                          )}
                           {ways.over && (
                             <Button type="button" variant="secondary" onClick={() => chat.approveOver(m.id)} className="min-h-9 px-4 text-[13px]">
                               {ways.over}

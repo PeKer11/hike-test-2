@@ -13,6 +13,7 @@ vi.mock("@/lib/walk/ors-route", () => ({
   },
   isRouteCached: () => false,
   routeDetail: () => undefined,
+  joinRouteDetail: () => {},
 }));
 
 import { parseCurrentWalk, seedCurrentWalk } from "@/lib/assistant/current-walk";

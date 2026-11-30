@@ -57,7 +57,15 @@ export type ProposalPreview =
    * The dry run breaks what the walker asked for (time, loop, a kind of place): no Approve. `repair` is the stop to
    * offer to drop when the walk is over the stated time; `planMin` is what approving anyway would cost.
    */
-  | { status: "violates"; violations: Violation[]; planMin: number; repair?: { id: string; name: string } };
+  | {
+      status: "violates";
+      violations: Violation[];
+      planMin: number;
+      repair?: { id: string; name: string };
+      /** The measured route's length and finish time, so "approve anyway" is not a blind choice. */
+      totalDistM?: number;
+      endClock?: string;
+    };
 
 const T = {
   en: {
@@ -65,6 +73,10 @@ const T = {
     loopVia: (names: string) => `Loop: ${names} · back to the start`,
     sameVia: (names: string) => `Same stops: ${names}`,
     loopThrough: (names: string) => `Loop through ${names}`,
+    outAndBack: (names: string) => `There and back: ${names}`,
+    unchecked: "I couldn't check for another way back just now.",
+    retry: "Try again",
+    min: "min",
     fromNow: (m: string) => `${m} min from now`,
     asked: (m: number) => `you asked for ${m}`,
     closest: (m: string, asked: number) => `Closest: ${m} min (you asked for ${asked}), nothing else suitable nearby`,
@@ -96,6 +108,10 @@ const T = {
     loopVia: (names: string) => `מסלול מעגלי: ${names} · חזרה להתחלה`,
     sameVia: (names: string) => `אותן עצירות: ${names}`,
     loopThrough: (names: string) => `מסלול מעגלי דרך ${names}`,
+    outAndBack: (names: string) => `הלוך-חזור: ${names}`,
+    unchecked: "לא הצלחתי לבדוק עכשיו דרך חזרה אחרת.",
+    retry: "נסו שוב",
+    min: "דק׳",
     fromNow: (m: string) => `${m} דק׳ מעכשיו`,
     asked: (m: number) => `ביקשת ${m}`,
     closest: (m: string, asked: number) => `הכי קרוב: ${m} דק׳ (ביקשת ${asked}), אין עוד מקום מתאים קרוב`,
@@ -131,7 +147,7 @@ export function violationText(violations: Violation[], lang: ChatLang, repairNam
     if (v.kind === "budget" && v.homeOnly) return t.homeOnly(v.planMin);
     if (v.kind === "budget") return t.budget(v.planMin, v.limitMin) + (repairName ? ` ${t.dropAsk(repairName)}` : "");
     if (v.kind === "loop") return t.loop;
-    if (v.kind === "retrace") return t.retrace(v.repeatedKm.toFixed(1));
+    if (v.kind === "retrace") return v.unchecked ? t.unchecked : t.retrace(v.repeatedKm.toFixed(1));
     if (v.kind === "excluded_category") return t.excludedKind(v.stop);
     if (v.kind === "excluded_place") return t.excludedPlace(v.stop);
     return t.missingKeep(v.stop);
@@ -140,12 +156,17 @@ export function violationText(violations: Violation[], lang: ChatLang, repairNam
 }
 
 /** The violating card's two ways out: drop the offered stop, or go over the stated time on purpose. */
-export function violationButtons(preview: Extract<ProposalPreview, { status: "violates" }>, lang: ChatLang): { drop: string | null; over: string | null } {
+export function violationButtons(preview: Extract<ProposalPreview, { status: "violates" }>, lang: ChatLang): { drop: string | null; over: string | null; retry: string | null } {
   const t = T[lang];
   // Time and retracing are the walker's to give up; anything else gets no "go anyway".
   const waivable = preview.violations.length > 0 && preview.violations.every((v) => v.kind === "budget" || v.kind === "retrace");
   const retrace = preview.violations.some((v) => v.kind === "retrace");
-  return { drop: preview.repair ? t.dropButton(preview.repair.name) : null, over: waivable ? (retrace ? t.anyway : t.overButton(preview.planMin)) : null };
+  const unchecked = preview.violations.some((v) => v.kind === "retrace" && v.unchecked);
+  return {
+    drop: preview.repair ? t.dropButton(preview.repair.name) : null,
+    over: waivable ? (retrace ? t.anyway : t.overButton(preview.planMin)) : null,
+    retry: unchecked ? t.retry : null,
+  };
 }
 
 /** Minutes over the asked time that still count as that time. */
@@ -197,14 +218,21 @@ export function proposalLines(
           ...adds.map((a) => `+ ${a.name}${a.afterName ? ` (${t.after(a.afterName)})` : ""}`),
           ...dropNames.map((n) => `− ${n}`),
         ];
-  const line1 = parts.join(" · ");
+  // A loop whose measured line walks the same street home is not called a loop.
+  const retraces = preview?.status === "violates" && preview.violations.some((v) => v.kind === "retrace" && !v.unchecked);
+  const line1 = retraces && p.route?.loop ? t.outAndBack([routeNames, ...added].filter(Boolean).join(" · ")) : parts.join(" · ");
   // No preview at all (no way to compute one): the card still works, it just has no numbers.
   if (!preview) return { line1, line2: null, actionable: true };
   if (preview.status === "computing") return { line1, line2: t.computing, actionable: false };
   if (preview.status === "failed") return { line1: preview.uncalculated ? t.uncalculated : t.failed, line2: null, actionable: false };
   if (preview.status === "nofit") return { line1: t.nofit(preview.name), line2: null, actionable: false };
   if (preview.status === "present") return { line1: t.present(preview.name), line2: null, actionable: false };
-  if (preview.status === "violates") return { line1, line2: violationText(preview.violations, lang, preview.repair?.name), actionable: false };
+  if (preview.status === "violates") {
+    const numbers = preview.endClock
+      ? [`${preview.planMin} ${t.min}`, ...(preview.totalDistM !== undefined ? [`${(preview.totalDistM / 1000).toFixed(1)} ${t.km}`] : []), `${t.end} ${preview.endClock}`].join(" · ")
+      : "";
+    return { line1, line2: [violationText(preview.violations, lang, preview.repair?.name), numbers].filter(Boolean).join(" · "), actionable: false };
+  }
   const approx = preview.status === "estimate" ? "~" : "";
   // The new walk's own totals, never differences: a signed number reads as the walk's length, and is not.
   const total = `${approx}${Math.round(preview.totalMin)}`;

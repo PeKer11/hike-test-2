@@ -160,6 +160,8 @@ export interface WalkChat {
   settle: (key: string, result: { ok: boolean; note?: string }) => void;
   /** A card over the walker's stated time, or retracing a street: approve it anyway (the walker drops that limit). */
   approveOver: (messageId: number) => void;
+  /** Measures an open card again, after a check that did not finish. */
+  retryPreview: (messageId: number) => void;
   /** Clear the conversation and the per-walk question count (call when a walk ends). */
   reset: () => void;
   /** One add-stop card for a place picked outside the chat (What's around): Approve / No, nothing changes before. */
@@ -351,6 +353,16 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
         setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, used: false, outcome: undefined } : m)));
         if (result === "recheck") startPreview(messageId, action);
       }
+    },
+    [startPreview],
+  );
+
+  const retryPreview = useCallback(
+    (messageId: number) => {
+      const message = messagesRef.current.find((m) => m.id === messageId);
+      const action = message?.actions.find((a) => a.kind === "proposal");
+      if (!message || message.used || usedIds.current.has(messageId) || action?.kind !== "proposal") return;
+      startPreview(messageId, action);
     },
     [startPreview],
   );
@@ -698,5 +710,5 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
     previewRef.current?.controller.abort();
   }, []);
 
-  return { messages, pending, llmUsed, send, openTick, openWith, runAction, decline, repair, approveOver, settle, reset, propose };
+  return { messages, pending, llmUsed, send, openTick, openWith, runAction, decline, repair, approveOver, retryPreview, settle, reset, propose };
 }

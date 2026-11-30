@@ -19,6 +19,7 @@ vi.mock("@/lib/walk/ors-route", () => ({
   orsRoute: (w: Coordinates[], avoid: unknown) => router(w, avoid),
   isRouteCached: () => false,
   routeDetail: (g: Coordinates[]) => details.get(g),
+  joinRouteDetail: () => {},
 }));
 vi.mock("@/lib/walk/forbidden-ways", async (orig) => ({
   ...(await orig<typeof import("@/lib/walk/forbidden-ways")>()),

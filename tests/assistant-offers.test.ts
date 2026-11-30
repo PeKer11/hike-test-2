@@ -13,6 +13,7 @@ vi.mock("@/lib/walk/ors-route", () => ({
   },
   isRouteCached: () => false,
   routeDetail: () => undefined,
+  joinRouteDetail: () => {},
 }));
 vi.mock("@/lib/api/ors-client", () => ({
   getMatrix: vi.fn(async () => {

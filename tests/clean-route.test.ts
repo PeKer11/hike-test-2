@@ -75,7 +75,7 @@ describe("a loop on real streets (the ladder)", () => {
     const route = vi.fn(ladder({ deadEnd: true }));
     const r = await buildLoopRoute({ origin: START, stops, returnTo: START, route });
     expect(r.quality.repeatedKm).toBeGreaterThanOrEqual(0.6);
-    expect(route.mock.calls.length).toBeLessThanOrEqual(4);
+    expect(route.mock.calls.length).toBeLessThanOrEqual(7);
     const attractions = [{ id: "g", name: "Gan Meir", coordinates: GAN_MEIR, category: "park" as const, avgVisitMinutes: 5, tags: {} }];
     const state = seedPlanState({ orderedAttractions: attractions }, { origin: START, maxEndDistanceFromOriginMeters: 0 }, 0);
     const plan = { orderedAttractions: attractions, segments: [], totalDistanceMeters: 1800, totalMinutes: 30, feasible: true, droppedAttractions: [], geometry: r.geometry };

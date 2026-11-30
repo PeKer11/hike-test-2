@@ -1,10 +1,10 @@
 import type { Coordinates } from "@/lib/types";
 import { redactForLog } from "@/lib/utils/redact";
 import { haversineDistance } from "@/lib/utils/geo";
-import { buildCleanRoute, buildLoopRoute } from "@/lib/walk/clean-route";
+import { buildCleanRoute, buildLoopRoute, type CleanRouteResult } from "@/lib/walk/clean-route";
 import { fetchForbiddenWays, matchesStreet, type ForbiddenWay } from "@/lib/walk/forbidden-ways";
 import type { Boundary } from "@/lib/walk/loop-search";
-import { isRouteCached, orsRoute, routeDetail } from "@/lib/walk/ors-route";
+import { isRouteCached, joinRouteDetail, orsRoute, routeDetail } from "@/lib/walk/ors-route";
 import { BudgetExceeded, budgeted, makeBudget, type RoutingBudget } from "@/lib/walk/routing-budget";
 import type { AvoidPolygons } from "@/lib/walk/clean-route";
 import { ACCESS_PROFILES } from "@/lib/walk/access";
@@ -170,11 +170,15 @@ export async function routeAndJudge(
       if (params.avoidDangerous && env.forbidden.failed) forbiddenWays.push(...(detail?.stateRoads ?? []));
     }
     // A loop that must not repeat a street: steer the way out and the way home separately (avoiding repeats over the
-    // whole route blocks the way out too). Stroller / wheelchair routes need the router's detail of one whole line.
-    const clean =
-      loop && params.noRepeat === true && !profile
-        ? await buildLoopRoute({ origin, stops: stops.map((s) => s.coordinates), returnTo: home, route, forbiddenWays })
-        : await buildCleanRoute({ waypoints, route, noRepeat: params.noRepeat === true, forbiddenWays, maxAttempts });
+    // whole route blocks the way out too). Stroller and wheelchair walks too: the two lines' router detail is joined.
+    let clean: CleanRouteResult;
+    if (loop && params.noRepeat === true) {
+      const joined = await buildLoopRoute({ origin, stops: stops.map((s) => s.coordinates), returnTo: home, route, forbiddenWays });
+      joinRouteDetail(joined.parts.out, joined.parts.home, joined.geometry);
+      clean = joined;
+    } else {
+      clean = await buildCleanRoute({ waypoints, route, noRepeat: params.noRepeat === true, forbiddenWays, maxAttempts });
+    }
     const legKms = legKmsFromGeometry(clean.geometry, waypoints);
     const heights = routeDetail(clean.geometry)?.legs;
     const t = timeline(

@@ -31,7 +31,7 @@ import {
 import { AVOID_MAX_POINTS, buildCleanRoute, buildLoopRoute, type CleanRouteResult } from "@/lib/walk/clean-route";
 import { isAccess, routeModeFor } from "@/lib/walk/access";
 import { accessRules } from "@/lib/walk/access-rules";
-import { orsRoute, routeDetail } from "@/lib/walk/ors-route";
+import { joinRouteDetail, orsRoute, routeDetail } from "@/lib/walk/ors-route";
 import { fetchForbiddenWays } from "@/lib/walk/forbidden-ways";
 import { outsideKm } from "@/lib/walk/loop-search";
 import { fetchTownBoundary } from "@/lib/walk/town-boundary";
@@ -759,7 +759,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
     // 4. Fetch ORS geometry for the ordered route (origin → attraction 1 → 2 → ...)
     let geometry: Coordinates[] | undefined;
-    let routeQuality: Pick<RouteQuality, "endGapM" | "closesLoop" | "repeatedKm" | "forbiddenKm"> | undefined;
+    let routeQuality: (Pick<RouteQuality, "endGapM" | "closesLoop" | "repeatedKm" | "forbiddenKm"> & { unchecked?: boolean }) | undefined;
     // A loop closes at the real start, which mid-walk is not where this route begins.
     const closeAt = returnToStart ? (returnTo ?? origin) : undefined;
     const cleanLoop = returnToStart && body.noRepeat === true;
@@ -811,8 +811,8 @@ export async function POST(request: Request): Promise<NextResponse> {
           const route = (w: Coordinates[], a: Parameters<typeof orsRoute>[1]) => orsRoute(w, a, accessMode);
           const forbiddenWays = forbidden.map((w) => w.path);
           let clean: CleanRouteResult;
-          // A stroller / wheelchair route needs the router's own detail of one whole line, which a joined loop has not.
-          if (cleanLoop && !access) {
+          let loopUnchecked = false;
+          if (cleanLoop) {
             const loop = await buildLoopRoute({
               origin,
               stops: plan.orderedAttractions.map((a) => a.coordinates),
@@ -823,13 +823,16 @@ export async function POST(request: Request): Promise<NextResponse> {
             });
             // Either leg may have been steered the longer way: the whole line is what gets walked.
             addExtraMetres(loop.geometry);
+            // The stroller and wheelchair checks read the router's detail of the line that gets walked.
+            joinRouteDetail(loop.parts.out, loop.parts.home, loop.geometry);
+            loopUnchecked = loop.unchecked === true;
             clean = loop;
           } else {
             clean = await buildCleanRoute({ waypoints, noRepeat: body.noRepeat === true, forbiddenWays, route });
           }
           geometry = clean.geometry;
           const { endGapM, closesLoop, repeatedKm, forbiddenKm } = clean.quality;
-          const summary = { endGapM, closesLoop, repeatedKm, forbiddenKm };
+          const summary = { endGapM, closesLoop, repeatedKm, forbiddenKm, ...(loopUnchecked ? { unchecked: true } : {}) };
           routeQuality = summary;
           if (body.noRepeat && summary.repeatedKm > 0.1) {
             warnings.push(`Could not avoid walking ${summary.repeatedKm} km of street twice.`);

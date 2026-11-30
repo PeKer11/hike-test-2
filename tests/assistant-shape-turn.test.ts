@@ -8,6 +8,7 @@ vi.mock("@/lib/walk/ors-route", () => ({
   orsRoute: (w: Coordinates[], avoid: never) => router(w, avoid),
   isRouteCached: () => false,
   routeDetail: () => undefined,
+  joinRouteDetail: () => {},
 }));
 vi.mock("@/lib/api/ors-client", () => ({
   getMatrix: vi.fn(async () => {

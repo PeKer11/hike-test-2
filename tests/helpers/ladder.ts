@@ -6,6 +6,7 @@
 import type { Coordinates } from "@/lib/types";
 import { haversineDistance } from "@/lib/utils/geo";
 import type { AvoidPolygons } from "@/lib/walk/clean-route";
+import { OrsNoRouteError } from "@/lib/walk/ors-errors";
 
 export const NORTH = 32.519;
 export const SOUTH = 32.5179;
@@ -85,7 +86,7 @@ export function ladder(opts: { deadEnd?: boolean; touch?: boolean } = {}) {
         }
       }
     }
-    if (!dist.has(to)) throw new Error("no route");
+    if (!dist.has(to)) throw new OrsNoRouteError("no route");
     const path = [to];
     while (path[0] !== from) path.unshift(back.get(path[0])!);
     return path;

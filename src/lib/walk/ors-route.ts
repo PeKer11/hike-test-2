@@ -35,6 +35,24 @@ export function routeDetail(geometry: Coordinates[]): RouteDetail | undefined {
   return details.get(geometry);
 }
 
+/**
+ * The router's detail for a loop joined from two of its lines. The way home counts as one leg, even when it was routed
+ * through a via point. A fact either line lacks is unknown for the whole loop.
+ */
+export function joinRouteDetail(out: Coordinates[], home: Coordinates[], joined: Coordinates[]): void {
+  const a = details.get(out);
+  const b = details.get(home);
+  if (!a || !b) return;
+  const both = <T>(x: T[] | null | undefined, y: T[] | null | undefined) => (x && y ? [...x, ...y] : null);
+  const homeLeg = b.legs?.reduce((sum, l) => ({ distanceM: sum.distanceM + l.distanceM, ascentM: sum.ascentM + l.ascentM }), { distanceM: 0, ascentM: 0 });
+  details.set(joined, {
+    named: [...a.named, ...b.named],
+    stateRoads: both(a.stateRoads, b.stateRoads),
+    legs: a.legs && homeLeg ? [...a.legs, homeLeg] : null,
+    ...(a.steps !== undefined ? { steps: both(a.steps, b.steps), grades: both(a.grades, b.grades), surfaces: both(a.surfaces, b.surfaces) } : {}),
+  });
+}
+
 const CACHE_MAX = 200;
 const cache = new Map<string, Coordinates[]>();
 

@@ -12,7 +12,8 @@ export type Violation =
   /** `homeOnly`: no stop fits, and the way back alone is already longer than the time. */
   | { kind: "budget"; planMin: number; limitMin: number; homeOnly?: boolean }
   | { kind: "loop"; endGapM: number }
-  | { kind: "retrace"; repeatedKm: number }
+  /** `unchecked`: the search for another way did not finish, so one may exist. */
+  | { kind: "retrace"; repeatedKm: number; unchecked?: boolean }
   | { kind: "excluded_category"; stop: string; category: AttractionCategory }
   | { kind: "excluded_place"; stop: string }
   | { kind: "missing_keep"; stop: string };
@@ -27,7 +28,7 @@ const RETRACE_MIN_KM = 0.15;
 const WALKED_CHECK_MAX_POINTS = 600;
 
 export function validatePlan(
-  plan: WalkPlan & { routeQuality?: { closesLoop?: boolean; endGapM?: number } },
+  plan: WalkPlan & { routeQuality?: { closesLoop?: boolean; endGapM?: number; unchecked?: boolean } },
   s: PlanState,
   now: number,
   /** `walked`: the track walked before this line was asked for. */
@@ -50,7 +51,7 @@ export function validatePlan(
       if (!closes) out.push({ kind: "loop", endGapM: Math.round(gap ?? 0) });
     }
     if (wantsNoRepeat && quality && quality.repeatedKm > RETRACE_MIN_KM) {
-      out.push({ kind: "retrace", repeatedKm: quality.repeatedKm });
+      out.push({ kind: "retrace", repeatedKm: quality.repeatedKm, ...(plan.routeQuality?.unchecked ? { unchecked: true } : {}) });
     }
   }
   // A kind the walker said no to: only a stop this change brings in (one already on the walk is theirs to drop).
