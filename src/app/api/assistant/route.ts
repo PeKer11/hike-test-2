@@ -1,5 +1,5 @@
 import { needsDeepThinking } from "@/lib/assistant/effort";
-import { asksOtherKinds, themeFromText } from "@/lib/assistant/theme";
+import { asksOtherKinds, themeFromPrimary, themeFromText } from "@/lib/assistant/theme";
 import { exploreNote } from "@/lib/assistant/prompt";
 import { NextResponse } from "next/server";
 
@@ -17,8 +17,8 @@ import { EMPTY_STATE, type AssistantState } from "@/lib/assistant/state";
 import { asState, parseOrigin } from "@/lib/assistant/stored-state";
 import { currentWalkNote, parseCurrentWalk, seedCurrentWalk, seedWalkingParams } from "@/lib/assistant/current-walk";
 import { getPreferredCategoryWeights, getProfileDefaults } from "@/lib/preferences/preference-store";
-import { runAssistantTurn, TurnCancelledError, type TurnMessage } from "@/lib/assistant/turn";
-import { isOfferTap, runOfferTurn } from "@/lib/assistant/offer-turn";
+import { runAssistantTurn, TurnCancelledError, type TurnMessage, type TurnResult } from "@/lib/assistant/turn";
+import { isHandoff, isOfferTap, runOfferTurn } from "@/lib/assistant/offer-turn";
 import { isShapeMessage, runShapeTurn } from "@/lib/assistant/shape-turn";
 import { noRetraceFromText, routeShapeFromText } from "@/lib/walk/chat/constraints";
 import { buildMemoryNote } from "@/lib/preferences/memory-note";
@@ -53,6 +53,8 @@ interface AssistantRequest {
   /** Where the walker is now (GPS or map pin); only used while no start is set. */
   origin?: unknown;
   limits?: unknown;
+  /** The main attraction type the app's button picked (ids); `[]` removes it. */
+  primary?: unknown;
   /** Names of saved places the walker queued for this walk. */
   queued?: unknown;
   /** True while a walk is in progress: origin is the walker's live position and replaces the chat's start. */
@@ -253,16 +255,23 @@ export async function POST(request: Request): Promise<NextResponse> {
     shapeLock = null;
     if (token) await defaultTurnLock().release(lockKey, token).catch(() => undefined);
   };
-  let shapeTurn = null;
+  let shapeTurn: TurnResult | null = null;
+  /** Server words for this turn's model call: trusted, so they carry no place names or walker text. */
+  let handoffNote = "";
   const offerTap = images.length === 0 && isOfferTap(state, typed);
   if (offerTap || (images.length === 0 && isShapeMessage(typed))) {
     // The same hold as a model turn's (it routes several times, and the same Stop reaches it).
     shapeLock = await defaultTurnLock().acquire(lockKey, TURN_LOCK_TTL_MS);
     if (!shapeLock) return NextResponse.json({ code: "busy", error: "Still working on your last message." }, { status: 409 });
-    shapeTurn = await (offerTap ? runOfferTurn({ state, message: typed }) : runShapeTurn({ state, message: typed, walking: body.walking === true })).catch((err) => {
+    const answered = await (offerTap ? runOfferTurn({ state, message: typed }) : runShapeTurn({ state, message: typed, walking: body.walking === true })).catch((err) => {
       console.error("[assistant] shape turn failed:", redactForLog(err));
       return null;
     });
+    if (answered && isHandoff(answered)) {
+      // The tapped option could not be built and had nothing to offer instead: the model plans again.
+      state = answered.handoff.state;
+      handoffNote = answered.handoff.note;
+    } else shapeTurn = answered;
     if (request.signal.aborted || (await defaultTurnLock().isCancelled(lockKey).catch(() => false))) {
       await unlockShape();
       return NextResponse.json({ error: "cancelled" }, { status: 499 });
@@ -270,9 +279,11 @@ export async function POST(request: Request): Promise<NextResponse> {
     // Not answered here after all: the model's turn takes the lock itself.
     if (!shapeTurn) await unlockShape();
   }
+  // The words of a tapped option are the app's own: they set no rules.
+  const walkerWords = handoffNote ? "" : typed;
   // A loop said together with something else: the words set it before the model runs, and the model is told not to undo it.
   // Mid-walk "back to where I started" is heading back, not a loop.
-  const shape = routeShapeFromText(typed, { walking: body.walking === true });
+  const shape = routeShapeFromText(walkerWords, { walking: body.walking === true });
   let shapeNote = "";
   if (!shapeTurn && images.length === 0 && shape.loop === true && !state.params.order?.endAt && !state.params.transit?.back) {
     const implied = state.params.endDistanceKm !== 0 && state.params.noRepeat === undefined;
@@ -290,13 +301,21 @@ export async function POST(request: Request): Promise<NextResponse> {
     shapeNote = "\nSet from the walker's words this turn: no street twice. Do not clear it.";
   }
 
-  // "A food and markets walk" becomes a rule the server enforces, set from the walker's own words before the model runs.
-  if (!shapeTurn && images.length === 0 && body.walking !== true) {
-    const theme = themeFromText(typed);
+  // The main kind of attraction ("food and markets") is a rule the server enforces. The app's button says it as
+  // data and wins; typed words are the fallback (and the model may set it with set_theme).
+  if (!shapeTurn && body.walking !== true) {
+    const primary = themeFromPrimary(body.primary);
+    const theme = primary ?? (primary === undefined && images.length === 0 ? themeFromText(walkerWords) : null);
     if (theme) {
-      state = { ...state, params: { ...state.params, theme } };
-      shapeNote += `\nSet from the walker's words this turn: a themed walk, ${theme.only ? "only" : "including"} ${theme.kinds.join(", ")}. Use find_theme_places. Do not clear the theme.`;
-    } else if (state.params.theme?.only && asksOtherKinds(typed)) {
+      // "…and a museum too" in the same message: the theme leads, it is no longer alone.
+      const only = theme.only && !(primary && asksOtherKinds(walkerWords));
+      state = { ...state, params: { ...state.params, theme: { ...theme, only } } };
+      shapeNote += `\nThe walk's main attraction type is set: ${only ? "only" : "including"} ${theme.kinds.join(", ")}. Use find_theme_places, then find_clean_walk. Do not clear the theme.`;
+    } else if (primary === null) {
+      const { theme: _removed, ...params } = state.params;
+      state = { ...state, params, themeGap: undefined };
+      shapeNote += "\nThe walker removed the main attraction type: do not set a theme again unless they ask for one in words.";
+    } else if (state.params.theme?.only && asksOtherKinds(walkerWords)) {
       // Asked for another kind of place as well: the theme stays, no longer alone.
       state = { ...state, params: { ...state.params, theme: { ...state.params.theme, only: false } } };
     }
@@ -317,7 +336,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           void defaultTurnLock().isCancelled(`assistant:${user.id}`).then((c) => c && stop.abort()).catch(() => undefined);
         }, 1500);
         try {
-        const turn = await runAssistantTurn({ summary, history, state, choice, effort: choice.provider === "anthropic" && !process.env.LLM_REASONING_EFFORT_T3 && needsDeepThinking(message, state) ? "high" : effort, tasteNote: taste, memoryNote: memoryNote + shapeNote, cancel: AbortSignal.any([request.signal, stop.signal]), loadWalks: () => listMyWalks(supabase, user.id, 50), makeVariantFn: variantMaker(supabase, user.id), costCeilingMicros: turnCeiling, places });
+        const turn = await runAssistantTurn({ summary, history, state, choice, effort: choice.provider === "anthropic" && !process.env.LLM_REASONING_EFFORT_T3 && needsDeepThinking(message, state) ? "high" : effort, tasteNote: taste, memoryNote, turnNote: shapeNote + handoffNote, cancel: AbortSignal.any([request.signal, stop.signal]), loadWalks: () => listMyWalks(supabase, user.id, 50), makeVariantFn: variantMaker(supabase, user.id), costCeilingMicros: turnCeiling, places });
         let billed = turn.billedMicros;
         let newSummary = summary;
         let newSummarized = summarizedCount;

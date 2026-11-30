@@ -85,9 +85,17 @@ export function asState(raw: unknown): AssistantState {
   const rough = params.acceptRoughKm;
   if (rough !== undefined && !(typeof rough === "number" && Number.isFinite(rough) && rough >= 0 && rough <= 5)) delete params.acceptRoughKm;
   const offer = cleanOffer(s.offer);
-  const candidates = (Array.isArray(s.candidates) ? expireCandidates(s.candidates, Date.now()) : [])
-    .filter((c): c is Candidate => typeof c?.id === "string" && typeof c.placeId === "string" && parseOrigin(c.coordinates) !== null)
-    .slice(0, MAX_STORED_CANDIDATES);
+  const valid = (Array.isArray(s.candidates) ? expireCandidates(s.candidates, Date.now()) : [])
+    .filter((c): c is Candidate => typeof c?.id === "string" && typeof c.placeId === "string" && parseOrigin(c.coordinates) !== null);
+  // The newest places, plus every older one something still points at: an offer or the walk must find its stops.
+  const named = new Set<unknown>([
+    ...(Array.isArray(s.chosen) ? s.chosen : []),
+    ...(offer?.options.flatMap((o) => o.stopIds) ?? []),
+    ...Object.keys((s.params?.stops as object | undefined) ?? {}),
+    ...[s.params?.order?.first, s.params?.order?.last, s.params?.order?.endAt, ...(s.params?.order?.before?.flat() ?? [])],
+  ]);
+  const newest = valid.length - MAX_STORED_CANDIDATES;
+  const candidates = valid.filter((c, i) => i >= newest || named.has(c.id));
   return {
     origin: parseOrigin(s.origin),
     params: params as AssistantState["params"],

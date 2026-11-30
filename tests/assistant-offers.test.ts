@@ -20,7 +20,8 @@ vi.mock("@/lib/api/ors-client", () => ({
   }),
 }));
 
-import { runOfferTurn, isOfferTap } from "@/lib/assistant/offer-turn";
+import { isHandoff, runOfferTurn, isOfferTap } from "@/lib/assistant/offer-turn";
+import type { TurnResult } from "@/lib/assistant/turn";
 import { CLAIMS_A_ROUTE, giveUp } from "@/lib/assistant/offers";
 import { EMPTY_STATE, type AssistantState } from "@/lib/assistant/state";
 import { asState } from "@/lib/assistant/stored-state";
@@ -28,6 +29,12 @@ import { runTool } from "@/lib/assistant/tools";
 import { runAssistantTurn } from "@/lib/assistant/turn";
 import { accessRules } from "@/lib/walk/access-rules";
 
+/** A tap answered by the server itself (not handed to the model). */
+const tapped = async (input: Parameters<typeof runOfferTurn>[0]): Promise<TurnResult | null> => {
+  const r = await runOfferTurn(input);
+  if (r && isHandoff(r)) throw new Error(`handed to the model: ${r.handoff.note}`);
+  return r;
+};
 const state = (params: AssistantState["params"] = {}): AssistantState => ({
   ...EMPTY_STATE,
   origin: START,
@@ -63,7 +70,7 @@ describe("server-owned offers", () => {
 
   it("an offer made before the limits were discussed still builds on a tap", async () => {
     const first = await ask({ ...state({ endDistanceKm: 0, timeMinutes: 60 }), limitsSettled: false }, "כמה זה ייקח", script(tool("estimate_walk", BOTH), say("מה תרצה?")) as never);
-    const r = await runOfferTurn({ state: first.state, message: first.choices![0] });
+    const r = await tapped({ state: first.state, message: first.choices![0] });
     expect(r!.action).toBeDefined();
   });
 
@@ -80,7 +87,7 @@ describe("server-owned offers", () => {
     const option = stored.offer!.options[0];
     expect(isOfferTap(stored, option.label)).toBe(true);
     routed.mockClear();
-    const r = await runOfferTurn({ state: stored, message: option.label });
+    const r = await tapped({ state: stored, message: option.label });
     expect(routed).not.toHaveBeenCalled();
     expect(r!.action!.stops.map((s) => s.id)).toEqual(option.stopIds);
     expect(r!.action!.geometry!.length).toBeGreaterThan(1);
@@ -93,7 +100,7 @@ describe("server-owned offers", () => {
     const first = await refused();
     const offer = first.state.offer!;
     const option = { ...offer.options[0], walkKm: offer.options[0].walkKm + 3, geometry: undefined, verdict: undefined };
-    const r = await runOfferTurn({ state: { ...first.state, offer: { ...offer, options: [option] } }, message: option.label });
+    const r = await tapped({ state: { ...first.state, offer: { ...offer, options: [option] } }, message: option.label });
     expect(r!.action).toBeUndefined();
     expect(r!.reply).toContain("לא בניתי אותו בלי לשאול");
     expect(r!.choices).toEqual(r!.state.offer!.options.map((o) => o.label));

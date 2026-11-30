@@ -21,6 +21,8 @@ export interface RuleResult {
   detail?: string;
   /** partial / not_checked only because data is missing: other stops would not fix it. */
   dataGap?: true;
+  /** open_hours not_met: the places that are closed when the walker gets there, for the app's own sentence. */
+  stops?: Array<{ name: string; closesAt?: string; closedAt?: string }>;
 }
 
 export interface Verdict {
@@ -43,6 +45,8 @@ export interface Verdict {
   restMin?: number;
   /** Minutes the ride back adds after the walk ends (waiting included). */
   transitMin?: number;
+  /** The start the clock rules assumed ("now") when the walker stated none, epoch ms. */
+  startAssumedAt?: number;
   /** Clock time of arriving and leaving each stop, when the start time is known. */
   schedule?: Array<{ id: string; arrive: string; leave: string }>;
 }

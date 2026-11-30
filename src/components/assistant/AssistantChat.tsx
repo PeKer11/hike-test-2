@@ -407,6 +407,18 @@ function LimitsBox({
 const BUSY_RETRIES = 75;
 const BUSY_RETRY_MS = 2000;
 
+/** The chip that also says the walk's main attraction type, sent as data and not only as words. */
+const FOOD_CHIP = "Food & Markets";
+
+/** The pill's name for the main attraction type the chat holds. */
+const primaryLabel = (theme: NonNullable<WalkParams["theme"]>, lang: "en" | "he"): string => {
+  const market = theme.kinds.includes("market");
+  const food = theme.kinds.some((k) => k !== "market");
+  if (market && food) return lang === "he" ? "אוכל ושווקים" : "Food & Markets";
+  return market ? (lang === "he" ? "שווקים" : "Markets") : lang === "he" ? "אוכל" : "Food";
+};
+const REMOVE_PRIMARY = { he: "להסיר את סוג האטרקציה", en: "Remove the main attraction type" } as const;
+
 /** The theme chips. `id` is the English label (what a picked chip is remembered by); `message` is what the assistant is sent. */
 const THEMES = [
   { id: "Must-see Places", label: { en: "Must-see Places", he: "אתרי חובה" }, message: { en: "Show me the must-see places", he: "הראו לי את אתרי החובה" }, image: "/images/assistant/must-see.jpg" },
@@ -470,6 +482,9 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
   }, [speakingIdx]);
   useEffect(() => () => stopSpeaking(), []);
   const [themes, setThemes] = useState<string[]>([]);
+  // The main attraction type the chat holds (from the server); removing it is told to the server with the next message.
+  const [walkTheme, setWalkTheme] = useState<WalkParams["theme"]>(undefined);
+  const removedPrimaryRef = useRef(false);
   const [images, setImages] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [limitsOpen, setLimitsOpen] = useState(false);
@@ -634,6 +649,8 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     setMessages((rows ?? []) as Message[]);
     const candidates = ((chat?.state as Partial<AssistantState> | null)?.candidates ?? []) as Candidate[];
     setPlaces(candidates);
+    setWalkTheme((chat?.state as Partial<AssistantState> | null)?.params?.theme);
+    removedPrimaryRef.current = false;
     const lastReply = [...((rows ?? []) as Message[])].reverse().find((m) => m.role === "assistant")?.content ?? "";
     onPlacesChange(mentionedPlaces(lastReply, candidates).map((c) => toAttraction(c)));
     setShowChats(false);
@@ -662,6 +679,8 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     setChatId(null);
     setMessages([]);
     setPlaces([]);
+    setWalkTheme(undefined);
+    removedPrimaryRef.current = false;
     onPlacesChange([]);
     setShowChats(false);
     setError(null);
@@ -737,7 +756,8 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     setPending(true);
     try {
       const currentWalk = getCurrentWalkRef.current?.() ?? null;
-      const body = JSON.stringify({ chatId, message: typed, ...(currentWalk ? { current: currentWalk } : {}), origin, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, defaults, ...(queuedRef.current.length ? { queued: queuedRef.current } : {}), ...(walkingRef.current ? { walking: true } : {}), ...(sentImages.length ? { images: sentImages } : {}), ...(override?.limits ? { limits: override.limits } : {}), ...(isExploreRequest(typed) ? { explore: true } : {}) });
+      const primary = !override && themes.includes(FOOD_CHIP) ? ["food_markets"] : removedPrimaryRef.current ? [] : undefined;
+      const body = JSON.stringify({ chatId, message: typed, ...(primary ? { primary } : {}), ...(currentWalk ? { current: currentWalk } : {}), origin, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, defaults, ...(queuedRef.current.length ? { queued: queuedRef.current } : {}), ...(walkingRef.current ? { walking: true } : {}), ...(sentImages.length ? { images: sentImages } : {}), ...(override?.limits ? { limits: override.limits } : {}), ...(isExploreRequest(typed) ? { explore: true } : {}) });
       // 409 "busy": an earlier turn of this user is still finishing on the server (e.g. one that was stopped).
       // Wait for it instead of leaving an unanswered bubble; Stop still cancels the wait.
       let response: Response;
@@ -763,6 +783,8 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
       if (so && !walkingRef.current && (!origin || Math.abs(so.lat - origin.lat) > 1e-6 || Math.abs(so.lng - origin.lng) > 1e-6)) onSetOrigin(so);
       setMessages((m) => [...m, { role: "assistant", content: data.reply }]);
       setPlaces(data.state.candidates);
+      setWalkTheme(data.state.params.theme);
+      removedPrimaryRef.current = false;
       onPlacesChange(mentionedPlaces(data.reply, data.state.candidates).map((c) => toAttraction(c)));
       setStatedLimits({
         timeMinutes: data.state.params.timeMinutes ?? null,
@@ -1087,6 +1109,21 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
 
         {(error || mic.error) && <p className="px-[8px] pt-1 text-[13px] text-red-700">{error ?? mic.error}</p>}
 
+        {walkTheme && !walking ? (
+          <button
+            type="button"
+            aria-label={`${REMOVE_PRIMARY[lang]}: ${primaryLabel(walkTheme, lang)}`}
+            disabled={pending}
+            className="mx-[8px] mt-[6px] flex min-h-9 shrink-0 items-center gap-1.5 self-start rounded-full border border-tk-line bg-tk-bubble px-3 text-[14px] font-semibold text-tk-ink"
+            onClick={() => {
+              removedPrimaryRef.current = true;
+              setWalkTheme(undefined);
+            }}
+          >
+            {primaryLabel(walkTheme, lang)}
+            <CloseIcon className="h-4 w-4" />
+          </button>
+        ) : null}
         <form ref={formRef} onSubmit={(e) => void send(e)} className="shrink-0 space-y-[6px] border-t border-tk-hair bg-cream px-[8px] pb-[8px] pt-[6px]">
           <div className="flex flex-wrap items-center gap-[7px]">
             <input

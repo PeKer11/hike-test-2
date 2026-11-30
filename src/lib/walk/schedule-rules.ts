@@ -72,18 +72,22 @@ export function scheduleRules(i: ScheduleInput): RuleResult[] {
   const visited = i.stops.filter((s) => s.category !== "area" && (byId.get(s.id)?.leaveMin ?? 0) > (byId.get(s.id)?.arriveMin ?? 0));
   if (visited.length) {
     const bad: string[] = [];
+    const shut: NonNullable<RuleResult["stops"]> = [];
     let unknown = 0;
     for (const s of visited) {
       const a = byId.get(s.id)!;
       const state = openThrough(s.hours, i.startAt + a.arriveMin * MIN, a.leaveMin - a.arriveMin, off);
       if (state === "unknown") unknown += 1;
-      else if (state === "closed") bad.push(`${s.name}: closed at ${clockOf(a.arriveMin)}`);
-      else if (state === "closes_during") {
+      else if (state === "closed") {
+        bad.push(`${s.name}: closed at ${clockOf(a.arriveMin)}`);
+        shut.push({ name: s.name, closedAt: clockOf(a.arriveMin) });
+      } else if (state === "closes_during") {
         const left = minutesUntilClose(s.hours, i.startAt + a.arriveMin * MIN, off);
         bad.push(`${s.name}: closes ${left !== null ? `${clockOf(a.arriveMin + left)}` : "during the stay"}, before the visit ends`);
+        shut.push({ name: s.name, ...(left !== null ? { closesAt: clockOf(a.arriveMin + left) } : {}) });
       }
     }
-    if (bad.length) rules.push({ rule: "open_hours", status: "not_met", value: bad.length, detail: bad.join("; ") });
+    if (bad.length) rules.push({ rule: "open_hours", status: "not_met", value: bad.length, detail: bad.join("; "), stops: shut });
     else if (unknown === visited.length) rules.push({ rule: "open_hours", status: "not_checked", dataGap: true, detail: "no opening hours known for these places" });
     else if (unknown) rules.push({ rule: "open_hours", status: "partial", dataGap: true, detail: `${unknown} of ${visited.length} places have no opening hours` });
     else rules.push({ rule: "open_hours", status: "met" });

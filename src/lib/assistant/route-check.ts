@@ -66,6 +66,23 @@ export interface Judged {
   alternatives?: Alternative[];
 }
 
+/** The clock rules of a stored line, judged again without the router (a new start time, same walk). */
+export function judgeClock(origin: Candidate["coordinates"], stops: Candidate[], geometry: Coordinates[], params: WalkParams, loopHome?: Candidate["coordinates"]): ReturnType<typeof scheduleFor> {
+  const profile = params.access ? ACCESS_PROFILES[params.access] : undefined;
+  const waypoints = [origin, ...stops.map((s) => s.coordinates), ...(params.endDistanceKm === 0 ? [loopHome ?? origin] : [])];
+  const t = timeline(
+    stops.map((c) => ({ id: c.id, visitMin: stopMinutes(c, params) })),
+    legKmsFromGeometry(geometry, waypoints),
+    params.stops,
+    (params.paceMinPerKm ?? DEFAULT_PACE_MIN_PER_KM) * (profile?.paceFactor ?? 1),
+    null,
+    params.breaks,
+  );
+  return scheduleFor(params, stops, t);
+}
+
+export const closedOnArrival = (rules: Verdict["rules"]): boolean => rules.some((r) => r.rule === "open_hours" && r.status === "not_met");
+
 /** True when the walker's rules need a real route to be checked (limits alone are checked on the estimate). */
 export function needsRouteCheck(params: WalkParams): boolean {
   return params.endDistanceKm === 0 || params.noRepeat === true || Boolean(params.avoidStreets?.length) || params.avoidDangerous === true || Boolean(params.stayInArea) || Boolean(params.viaStreets?.length) || Boolean(params.access);
@@ -189,6 +206,7 @@ export async function routeAndJudge(
     });
     if (t.restMin) verdict.restMin = Math.round(t.restMin);
     if (sched.schedule) verdict.schedule = sched.schedule;
+    if (sched.startAssumedAt !== undefined) verdict.startAssumedAt = sched.startAssumedAt;
     return { verdict, stops, geometry: clean.geometry };
   }
 

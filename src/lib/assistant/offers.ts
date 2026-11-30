@@ -77,7 +77,7 @@ const DRIFT_SHARE = 0.1;
 /** Further than this from where the options were checked, their stored lines no longer start at the walker. */
 export const OFFER_ORIGIN_M = 50;
 /** Rules whose answer depends on the clock: a new start time makes an older verdict stale. */
-const CLOCK_RULES = new Set<RuleId>(["open_hours", "stop_time", "end_by", "meal", "transit"]);
+export const CLOCK_RULES = new Set<RuleId>(["open_hours", "stop_time", "end_by", "meal", "transit"]);
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const short = (name: string) => (name.length > MAX_NAME ? `${name.slice(0, MAX_NAME - 1)}…` : name);

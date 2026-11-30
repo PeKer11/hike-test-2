@@ -104,6 +104,17 @@ export function themeFromText(text: string): WalkTheme | null {
   return { kinds, only };
 }
 
+/** The main attraction types the app's own buttons send as data. */
+const PRIMARY: Record<string, WalkTheme> = { food_markets: { kinds: [...THEME_KINDS], only: true } };
+
+/** What the app's button said: a theme, `null` when the walker removed it, `undefined` when this message says nothing. */
+export function themeFromPrimary(raw: unknown): WalkTheme | null | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  if (!raw.length) return null;
+  const id = raw.find((x): x is string => typeof x === "string" && Object.hasOwn(PRIMARY, x));
+  return id ? { ...PRIMARY[id], kinds: [...PRIMARY[id].kinds] } : undefined;
+}
+
 /** A stored theme, cut to the known kinds. */
 export function cleanTheme(raw: unknown): WalkTheme | undefined {
   const t = raw as Partial<WalkTheme> | undefined;

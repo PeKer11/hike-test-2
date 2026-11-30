@@ -61,11 +61,11 @@ describe("POST /api/assistant memory (R6-4)", () => {
 describe("POST /api/assistant: words that preset the route's shape (review M2)", () => {
   it("'no street twice' alone on a one-way walk sets no_repeat and no loop", async () => {
     await post("בלי לחזור על אותו רחוב פעמיים");
-    const input = runAssistantTurn.mock.calls[0][0] as { state: { params: Record<string, unknown> }; memoryNote: string };
+    const input = runAssistantTurn.mock.calls[0][0] as { state: { params: Record<string, unknown> }; turnNote: string };
     expect(input.state.params.endDistanceKm).toBeUndefined();
     expect(input.state.params.noRepeat).toBe(true);
-    expect(input.memoryNote).toContain("Set from the walker's words this turn: no street twice");
-    expect(input.memoryNote).not.toContain("this turn: loop");
+    expect(input.turnNote).toContain("Set from the walker's words this turn: no street twice");
+    expect(input.turnNote).not.toContain("this turn: loop");
   });
 });
 
@@ -101,9 +101,9 @@ describe("POST /api/assistant: heading back mid-walk presets no loop (re-review 
   it.each(["take me back to where I started", "אני עייף רוצה לחזור לנקודת ההתחלה"])("%s", async (message) => {
     const start = { lat: 32.519, lng: 34.946 };
     await post(message, { walking: true, origin: start, current: { source: "walking", start, stops: [{ name: "א", coordinates: start }] } });
-    const input = runAssistantTurn.mock.calls[0][0] as { state: { params: Record<string, unknown> }; memoryNote: string };
+    const input = runAssistantTurn.mock.calls[0][0] as { state: { params: Record<string, unknown> }; turnNote: string };
     expect(input.state.params.endDistanceKm).toBeUndefined();
-    expect(input.memoryNote).not.toContain("Set from the walker's words");
+    expect((input as unknown as { turnNote: string }).turnNote).not.toContain("Set from the walker's words");
   });
 });
 
@@ -127,5 +127,30 @@ describe("POST /api/assistant: per-turn values are not stored (re-review SHOULD 
     const body = await (await post("תציע גן")).json();
     expect(body.state).not.toHaveProperty("knownFacts");
     expect(body.state).not.toHaveProperty("loopHome");
+  });
+});
+
+describe("POST /api/assistant: the app's button says the main attraction type as data", () => {
+  type Input = { state: { params: { theme?: { kinds: string[]; only: boolean } } }; turnNote: string; memoryNote: string };
+  const input = () => runAssistantTurn.mock.calls[0][0] as unknown as Input;
+
+  it("sets the rule whatever the words are, as an instruction and not as data", async () => {
+    await post("תביא טיול בסביבה כיפי", { primary: ["food_markets"] });
+    expect(input().state.params.theme).toMatchObject({ only: true });
+    expect(input().turnNote).toContain("main attraction type is set");
+    expect(input().memoryNote).not.toContain("main attraction type");
+  });
+
+  it("with another kind in the words, the theme leads but is not alone", async () => {
+    await post("ותוסיף גם פארק", { primary: ["food_markets"] });
+    expect(input().state.params.theme).toMatchObject({ only: false });
+  });
+
+  it("ignores unknown ids, and [] removes it even when the words name food", async () => {
+    await post("תוסיף עוד מקום", { primary: ["casino"] });
+    expect(input().state.params.theme).toBeUndefined();
+    runAssistantTurn.mockClear();
+    await post("טיול אוכל ושווקים", { primary: [] });
+    expect(input().state.params.theme).toBeUndefined();
   });
 });
