@@ -22,7 +22,7 @@ function Isolated({ text }: { text: string }) {
  * The in-walk "Ask" pill: expands to one input and the replies. With `open` / `onOpenChange` the HUD owns the open state
  * and draws the open chat full screen (`fill`); without them the box keeps its own.
  */
-export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = false, draft }: { chat: WalkChat; lang: ChatLang; open?: boolean; onOpenChange?: (open: boolean) => void; /** Full screen: the box takes all of it, the list is the one scroller and the input is pinned below. */ fill?: boolean; draft?: { current: string } }) {
+export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = false, draft, mapLineKey }: { /** The card whose measured route the map can show. */ mapLineKey?: string; chat: WalkChat; lang: ChatLang; open?: boolean; onOpenChange?: (open: boolean) => void; /** Full screen: the box takes all of it, the list is the one scroller and the input is pinned below. */ fill?: boolean; draft?: { current: string } }) {
   const copy = CHAT_COPY[lang];
   const [localOpen, setLocalOpen] = useState(false);
   const controlled = openProp !== undefined;
@@ -193,6 +193,11 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = f
                         {numbered ? <Isolated text={lines.line2} /> : lines.line2}
                       </p>
                     )}
+                    {fill && mapLineKey === proposal.key && (numbered || m.preview?.status === "violates") ? (
+                      <button type="button" onClick={() => setOpen(false)} className="min-h-9 text-[14px] font-semibold text-terra underline underline-offset-2">
+                        {copy.showOnMap}
+                      </button>
+                    ) : null}
                     {m.preview?.status === "violates" && (() => {
                       const ways = violationButtons(m.preview, lang);
                       return (

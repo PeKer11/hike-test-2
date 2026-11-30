@@ -18,6 +18,8 @@ export const CHAT_COPY: Record<
     /** The empty full-screen chat: one line and the quick commands, which work without the AI. */
     empty: string;
     quick: string[];
+    /** Closes the chat so the card's route can be seen, drawn dashed. */
+    showOnMap: string;
     send: string;
     newest: string;
     approve: string;
@@ -43,6 +45,7 @@ export const CHAT_COPY: Record<
     placeholder: "cafe, water, skip, shorter…",
     empty: "Ask about the walk, or tap one:",
     quick: ["Coffee", "Water", "Toilet", "Shorter"],
+    showOnMap: "Show on the map",
     send: "Send",
     newest: "Newest messages",
     approve: "Approve",
@@ -67,6 +70,7 @@ export const CHAT_COPY: Record<
     placeholder: "קפה, מים, דלג, קצר יותר…",
     empty: "שאלו על ההליכה, או לחצו:",
     quick: ["קפה", "מים", "שירותים", "קצר יותר"],
+    showOnMap: "להראות על המפה",
     send: "שלחו",
     newest: "להודעות החדשות",
     approve: "אשר",

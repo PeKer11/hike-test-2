@@ -12,7 +12,8 @@ import { useFollowPause } from "@/lib/hooks/useFollowPause";
 import { WALK_FOLLOW_ZOOM } from "@/lib/walk/walk-cadence";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 
-import { GoogleCallouts, GoogleCurrentPosition, GooglePreviewMarkers, GoogleStopMarkers } from "@/components/map/GoogleMarkers";
+import { GoogleCallouts, GoogleCurrentPosition, GoogleEndMarkers, GooglePreviewMarkers, GoogleStopMarkers } from "@/components/map/GoogleMarkers";
+import { endMarkers } from "@/components/map/pins";
 import { GoogleRecommendedLayer } from "@/components/map/GoogleRecommendedLayer";
 import type { MapViewProps } from "@/components/map/MapView";
 import type { Coordinates } from "@/lib/types";
@@ -251,6 +252,7 @@ export default function GoogleMapView({
   const isPhone = useIsPhone();
   const colors = routeColors(theme === "dark" ? "dark" : "light");
   const trail = walkedTrail(theme === "dark" ? "dark" : "light", mapType);
+  const ends = endMarkers(routeGeometry, waypoints, currentPosition);
 
   return (
     // Google's logo and terms link must stay visible, so while the walk HUD is up the map ends above it.
@@ -301,7 +303,8 @@ export default function GoogleMapView({
           {previewRoutes?.map((r) => (
             <Line key={r.id} path={r.geometry} color={r.highlighted ? "#c15f3c" : "#1e3d2f"} weight={r.highlighted ? 5 : 3} opacity={r.highlighted ? 0.95 : 0.55} zIndex={3} dashed arrows />
           ))}
-          <GoogleStopMarkers waypoints={waypoints} pinnedIds={pinnedIds} onTogglePin={onTogglePin} nextStopId={nextStopId} lang={lang} />
+          <GoogleEndMarkers ends={ends} />
+          <GoogleStopMarkers finishStopId={ends.finishStopId} waypoints={waypoints} pinnedIds={pinnedIds} onTogglePin={onTogglePin} nextStopId={nextStopId} lang={lang} />
           <GooglePreviewMarkers places={previewPlaces ?? []} />
           <GoogleRecommendedLayer enabled={topRated} onNote={onTopRatedNote} onAddToWalk={onAddToWalk} addedIds={addedIds} lang={lang === "he" ? "he" : "en"} tapTick={topRatedTap} paused={mapCovered} cameraPlaced={Boolean(currentPosition || fitPath?.length || previewPlaces?.length || waypoints.length || (focusTick ?? 0) > 0)} />
           {currentPosition ? <GoogleCurrentPosition position={currentPosition} accuracyM={currentAccuracyM} headingDeg={currentHeadingDeg} headingStore={headingStore} /> : null}

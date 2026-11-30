@@ -4754,6 +4754,15 @@ export function WalkPlannerApp({
     },
   });
 
+  // The newest card that is still open, with the route it was measured on: drawn dashed so approving is not blind.
+  const cardLine = (() => {
+    const stored = proposalPreviewRef.current;
+    if (!walkMode || !stored?.plan.geometry) return null;
+    const open = walkChat.messages.some((m) => !m.used && !m.superseded && m.actions.some((a) => a.kind === "proposal" && a.key === stored.key));
+    return open ? { key: stored.key, geometry: stored.plan.geometry } : null;
+  })();
+
+
   askForStopRef.current = () =>
     walkChat.openWith(
       walkSettingsRef.current.stopSuggestionMode === "ask"
@@ -6148,6 +6157,8 @@ export function WalkPlannerApp({
           onCalloutSelect={walkMode ? setSelectedCallout : undefined}
           previewRoutes={walkPreview
             ? [{ id: `walk-${walkPreview.id}`, geometry: walkPreview.geometry, highlighted: true }]
+            : cardLine
+            ? [{ id: `card-${cardLine.key}`, geometry: cardLine.geometry, highlighted: true }]
             : optionsOffer?.options.map((o, i) => ({
                 id: `${o.theme}-${i}`,
                 geometry: o.geometry,
@@ -6238,7 +6249,7 @@ export function WalkPlannerApp({
                   }
                 : null
             }
-            chat={(c) => <WalkChatBox chat={walkChat} lang={uiLang === "he" ? "he" : "en"} open={c.open} onOpenChange={c.setOpen} fill={c.fill} draft={c.draft} />}
+            chat={(c) => <WalkChatBox chat={walkChat} lang={uiLang === "he" ? "he" : "en"} open={c.open} onOpenChange={c.setOpen} fill={c.fill} draft={c.draft} mapLineKey={cardLine?.key} />}
             openTick={walkChat.openTick}
             sheet={directionSheet}
             stats={walkStats}

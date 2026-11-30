@@ -6,13 +6,14 @@ import { useEffect, useRef, useState } from "react";
 import { pinHint } from "@/components/map/pin-hint";
 import { isGpsDebugOn } from "@/lib/geo/gps-debug";
 import { calloutHtml } from "@/components/map/PoiCallouts";
-import { markerIconHtml } from "@/components/map/MapMarkers";
+import { pinHtml, START_SIZE, startHtml, endMarkers } from "@/components/map/pins";
 import { HALO_FILL_OPACITY, HALO_MIN_ACCURACY_M, HALO_STROKE_OPACITY, WalkerMarkerShape, WALKER_COLOR } from "@/components/map/WalkerMarker";
 import type { Attraction, Coordinates, Waypoint } from "@/lib/types";
 import type { HeadingStore } from "@/lib/walk/heading-store";
 import type { Announcement } from "@/lib/walk/poi-announcer";
 
-const OFFSET = { width: 0, height: -14 } as const;
+const OFFSET = { width: 0, height: -48 } as const;
+const PIN_NAME = "absolute right-full top-1 me-1 w-max rounded bg-paper/95 text-[13px] font-semibold shadow";
 
 /** Numbered stops: tap toggles the pin (when allowed) and opens the same info the Leaflet popup showed. */
 export function GoogleStopMarkers({
@@ -21,7 +22,10 @@ export function GoogleStopMarkers({
   onTogglePin,
   nextStopId,
   lang = "en",
+  finishStopId,
 }: {
+  /** The walk ends at this stop: its pin carries the flag. */
+  finishStopId?: string;
   waypoints: Waypoint[];
   pinnedIds?: string[];
   onTogglePin?: (waypointId: string) => void;
@@ -36,7 +40,6 @@ export function GoogleStopMarkers({
   return (
     <>
       {waypoints.map((waypoint, index) => {
-        const color = waypoint.isStart ? "#dc2626" : waypoint.isEnd ? "#16a34a" : "#2563eb";
         const label = String(index + 1);
         return (
           <AdvancedMarker
@@ -49,14 +52,15 @@ export function GoogleStopMarkers({
               setOpenId(waypoint.id);
             }}
           >
-            <div className="flex items-center gap-1" data-testid="map-stop-marker">
-              <span className="rounded-full" style={nextStopId === waypoint.id ? { boxShadow: "0 0 0 3px var(--tk-sun)" } : undefined} dangerouslySetInnerHTML={{ __html: markerIconHtml(label, color, pinnedIds.includes(waypoint.id)) }} />
+            {/* The name is out of the flow, so the marker's anchor stays the pin's own tip. */}
+            <div className="relative" data-testid="map-stop-marker">
+              <span className="block" dangerouslySetInnerHTML={{ __html: pinHtml({ label, pinned: pinnedIds.includes(waypoint.id), next: nextStopId === waypoint.id, finish: finishStopId === waypoint.id }) }} />
               {nextStopId === undefined ? (
-                <span dir="auto" className="rounded bg-paper/95 px-1 text-[13px] font-semibold shadow">
+                <span dir="auto" className={`${PIN_NAME} px-1`}>
                   {label} – {waypoint.name}
                 </span>
               ) : nextStopId === waypoint.id ? (
-                <span dir="auto" className="max-w-[18ch] truncate rounded bg-paper/95 px-1.5 text-[13px] font-semibold shadow">
+                <span dir="auto" className={`${PIN_NAME} max-w-[18ch] truncate px-1.5`}>
                   {waypoint.name}
                 </span>
               ) : null}
@@ -81,6 +85,24 @@ export function GoogleStopMarkers({
             <span className="sr-only">{openIndex + 1}</span>
           </div>
         </InfoWindow>
+      ) : null}
+    </>
+  );
+}
+
+/** Where the walk starts and ends, under the stops and the walker. */
+export function GoogleEndMarkers({ ends }: { ends: ReturnType<typeof endMarkers> }) {
+  return (
+    <>
+      {ends.start ? (
+        <AdvancedMarker position={ends.start} zIndex={320} anchorLeft="-50%" anchorTop="-50%">
+          <span style={{ display: "block", width: START_SIZE, height: START_SIZE }} dangerouslySetInnerHTML={{ __html: startHtml() }} />
+        </AdvancedMarker>
+      ) : null}
+      {ends.finish ? (
+        <AdvancedMarker position={ends.finish} zIndex={345}>
+          <span className="block" dangerouslySetInnerHTML={{ __html: pinHtml({ finish: true }) }} />
+        </AdvancedMarker>
       ) : null}
     </>
   );

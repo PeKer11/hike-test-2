@@ -31,7 +31,7 @@ vi.mock("react-leaflet", () => ({
   Tooltip: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
 }));
 
-const { MapMarkers, markerIconHtml, PIN_RING_COLOR } = await import(
+const { MapMarkers } = await import(
   "@/components/map/MapMarkers"
 );
 
@@ -54,31 +54,45 @@ const stops = [
   waypoint("w4", { isEnd: true }),
 ];
 
+const { pinHtml, startHtml, endMarkers, PIN_RING_COLOR } = await import("@/components/map/pins");
+
 afterEach(cleanup);
 
-describe("markerIconHtml", () => {
-  it("rings a pinned marker and leaves an unpinned one with the hairline outline", () => {
-    expect(markerIconHtml("2", "#2563eb", true)).toContain(
-      `box-shadow:0 0 0 3px ${PIN_RING_COLOR}`,
-    );
-    expect(markerIconHtml("2", "#2563eb", false)).toContain(
-      "box-shadow:0 0 0 1px rgba(0,0,0,0.15)",
-    );
+describe("pinHtml", () => {
+  it("rings a pinned marker and leaves an unpinned one without the ring", () => {
+    expect(pinHtml({ label: "2", pinned: true })).toContain(`box-shadow:0 0 0 3px ${PIN_RING_COLOR}`);
+    expect(pinHtml({ label: "2" })).not.toContain(PIN_RING_COLOR);
   });
 
-  it("keeps the stop's own colour and number when it is pinned", () => {
-    const pinned = markerIconHtml("3", "#2563eb", true);
-
-    expect(pinned).toContain("background:#2563eb");
-    expect(pinned).toContain(">3<");
+  it("is the 3D pin with the stop's number, with none of the old flat colours", () => {
+    const html = pinHtml({ label: "3", pinned: true });
+    expect(html).toContain("pin-map.png");
+    expect(html).toContain(">3<");
+    expect(html).not.toMatch(/#dc2626|#16a34a|#2563eb/);
   });
 
-  it("does not paint a pinned stop the start marker's red", () => {
-    // The "red dot" this feature was sketched as would have been unreadable
-    // against the start marker, which is already #dc2626.
-    expect(markerIconHtml("3", "#2563eb", true)).not.toContain(
-      "background:#dc2626",
-    );
+  it("marks the next stop and the finish differently", () => {
+    expect(pinHtml({ label: "1", next: true })).toContain("data-halo");
+    expect(pinHtml({ label: "3", finish: true })).toContain("data-flag");
+    expect(pinHtml({ finish: true })).toContain('data-pin="finish"');
+    expect(startHtml()).toContain('data-pin="start"');
+  });
+});
+
+describe("endMarkers", () => {
+  const at = (lat: number, lng = 34) => ({ lat, lng });
+  const stop = { id: "s", name: "S", coordinates: at(32.01), required: true, isStart: true, isEnd: true };
+
+  it("a loop has one flag, at its start", () => {
+    expect(endMarkers([at(32), at(32.01), at(32)], [stop])).toEqual({ finish: at(32) });
+  });
+
+  it("a walk that ends at a stop flags that stop's pin, and marks the start", () => {
+    expect(endMarkers([at(32), at(32.01)], [stop])).toEqual({ start: at(32), finishStopId: "s" });
+  });
+
+  it("leaves the start disc out while the walker stands on it, and flags an end away from any stop", () => {
+    expect(endMarkers([at(32), at(32.02)], [stop], at(32))).toEqual({ finish: at(32.02) });
   });
 });
 
