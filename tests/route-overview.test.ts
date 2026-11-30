@@ -8,15 +8,16 @@ describe("fitPadding", () => {
     expect(fitPadding(false, true).top).toBe(24);
   });
 
-  it("is a small margin all round on a phone, where the controls overlay the corner", () => {
-    expect(fitPadding(true, true)).toEqual({ top: 72, right: 24, bottom: 24, left: 24 });
+  it("is a small margin on a phone, and clears the button column while walking", () => {
+    expect(fitPadding(true, true)).toEqual({ top: 72, right: 72, bottom: 24, left: 24 });
+    expect(fitPadding(false, true)).toEqual({ top: 24, right: 24, bottom: 24, left: 24 });
   });
 
   it("leaves room on both sides on a wide screen, where the zoom control sits on the end side", () => {
     const wide = fitPadding(true, false);
     expect(wide.right).toBe(64);
     expect(wide.left).toBe(64); // symmetric: the control is on the left in Hebrew
-    expect(wide.right).toBeGreaterThan(fitPadding(true, true).right);
+    expect(wide.right).toBeGreaterThan(fitPadding(false, true).right);
   });
 });
 

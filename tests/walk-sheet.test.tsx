@@ -519,12 +519,12 @@ describe("the walk sheet: drag and snap", () => {
     expect(sheet().style.height).toBe("450px");
   });
 
-  it("a tap on the deck does not toggle; only the handle does", () => {
+  it("a tap anywhere on the deck toggles, as the handle does", () => {
     render(<WalkHud alert={null} stats={stats} nextStop={{ name: "Bauhaus Center", minutes: 6 }} half={<p>half content</p>} onDetails={vi.fn()} onEndWalk={vi.fn()} />);
     fireEvent.click(screen.getByTestId("walk-turn-deck"));
-    expect(sheetState()).toBe("peek");
-    fireEvent.click(handle());
     expect(sheetState()).toBe("half");
+    fireEvent.click(handle());
+    expect(sheetState()).toBe("peek");
   });
 
   const touch = (type: string, y: number) => {

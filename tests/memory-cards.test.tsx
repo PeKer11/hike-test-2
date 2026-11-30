@@ -38,7 +38,7 @@ afterEach(() => {
 
 const props = { origin: { lat: 32.08, lng: 34.78 }, isBuilding: false, onPlacesChange: vi.fn(), onBuild: vi.fn(), onFocusPlace: vi.fn(), walkReady: false, onStart: vi.fn(), onSetOrigin: vi.fn(), lang: "he" as const };
 async function say(text: string) {
-  fireEvent.change(screen.getByPlaceholderText(/הבימה/), { target: { value: text } });
+  fireEvent.change(screen.getByPlaceholderText(/מה בא לכם/), { target: { value: text } });
   fireEvent.click(screen.getByRole("button", { name: "שליחה" }));
   await act(async () => {});
 }

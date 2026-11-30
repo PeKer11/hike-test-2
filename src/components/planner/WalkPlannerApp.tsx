@@ -2,6 +2,7 @@
 
 import { useConsentSync, useServerConsent } from "@/lib/hooks/useConsentSync";
 import { setActiveAccess, accessBody } from "@/lib/walk/active-access";
+import { isAccess } from "@/lib/walk/access";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -1524,6 +1525,14 @@ export function WalkPlannerApp({
   // automatic rebuilds that pin `keepAttractions` reuse them, a fresh manual
   // build drops them.
   const routeRulesRef = useRef<AssistantBuild["routeRules"]>(undefined);
+  // Redraws the walk screen when the access chip changes the rules above.
+  const [, setAccessRev] = useState(0);
+  const turnAccessOff = () => {
+    const { access: _off, presetAccess: _preset, ...rest } = (routeRulesRef.current ?? {}) as Record<string, unknown>;
+    routeRulesRef.current = rest as AssistantBuild["routeRules"];
+    setActiveAccess(undefined);
+    setAccessRev((n) => n + 1);
+  };
 
   // The saved_walks row of the walk on screen, so finishing it updates the same row.
   const savedWalkIdRef = useRef<Promise<string | null> | null>(null);
@@ -6178,6 +6187,10 @@ export function WalkPlannerApp({
         )}
         {walkMode && (
           <ScreenBoundary name="walk-hud" {...guard}><WalkHud
+            access={(() => {
+              const mode = (routeRulesRef.current as { access?: unknown } | undefined)?.access;
+              return isAccess(mode) ? { mode, onRemove: turnAccessOff } : null;
+            })()}
             alert={offRouteCard ? null : walkAlert}
             center={offRouteCard}
             sharing={

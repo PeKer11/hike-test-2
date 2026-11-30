@@ -47,6 +47,10 @@ export const walkCopy = {
         backToPlan: "Back to previous plan",
         backToWalk: "Back to walk",
         backToMap: "Back to map",
+        ask: "Ask Traike…",
+        arrive: "Arrive",
+        accessChip: { stroller: "Stroller", wheelchair: "Wheelchair" },
+        accessOff: "Turn off the access mode",
       },
       he: {
         details: "פרטים",
@@ -63,6 +67,10 @@ export const walkCopy = {
         backToPlan: "חזרה לתכנון הקודם",
         backToWalk: "חזרה להליכה",
         backToMap: "חזרה למפה",
+        ask: "שאלו את Traike…",
+        arrive: "הגעה",
+        accessChip: { stroller: "עגלה", wheelchair: "כיסא גלגלים" },
+        accessOff: "לכבות מצב נגישות",
       },
     },
     /** The GPS chip: shown only while the position is still being found or is weak. */
@@ -138,7 +146,7 @@ export const walkCopy = {
   statsHe: {
     pace: "קצב הליכה",
     paceUnit: 'קמ"ש',
-    paused: "עצירה",
+    paused: "עומדים",
     unknown: "—",
     timeToFinish: "כולל ביקורים",
     timeUnit: "דק׳",

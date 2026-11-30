@@ -44,8 +44,9 @@ describe("full-screen chat", () => {
     expect(screen.getByTestId("assistant-chat-box")).toBe(box);
     expect(push).toHaveBeenCalledWith(expect.objectContaining({ traikeChatFull: true }), "");
     const exit = screen.getByRole("button", { name: "יציאה ממסך מלא" });
-    // The exit lives in the chat box itself, not in the title bar.
-    expect(box.contains(exit)).toBe(true);
+    // Full screen has its own slim header (like the walk chat); the exit is there and the start picker is folded away.
+    expect(screen.getByTestId("chat-full-header").contains(exit)).toBe(true);
+    expect(box.contains(exit)).toBe(false);
     fireEvent.click(exit);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByTestId("assistant-chat-box")).toBe(box);

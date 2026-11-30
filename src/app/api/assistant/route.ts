@@ -55,6 +55,8 @@ interface AssistantRequest {
   limits?: unknown;
   /** The main attraction type the app's button picked (ids); `[]` removes it. */
   primary?: unknown;
+  /** The walker removed the stroller / wheelchair pill. */
+  clearAccess?: unknown;
   /** Names of saved places the walker queued for this walk. */
   queued?: unknown;
   /** True while a walk is in progress: origin is the walker's live position and replaces the chat's start. */
@@ -258,6 +260,13 @@ export async function POST(request: Request): Promise<NextResponse> {
   let shapeTurn: TurnResult | null = null;
   /** Server words for this turn's model call: trusted, so they carry no place names or walker text. */
   let handoffNote = "";
+  let accessNote = "";
+  // The pill's ✕: stroller / wheelchair routing is off for this chat.
+  if (body.clearAccess === true && state.params.access) {
+    const { access: _off, ...params } = state.params;
+    state = { ...state, params };
+    accessNote = "\nThe walker turned the stroller / wheelchair mode off: do not set it again unless they ask for it in this message or later.";
+  }
   const offerTap = images.length === 0 && isOfferTap(state, typed);
   if (offerTap || (images.length === 0 && isShapeMessage(typed))) {
     // The same hold as a model turn's (it routes several times, and the same Stop reaches it).
@@ -336,7 +345,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           void defaultTurnLock().isCancelled(`assistant:${user.id}`).then((c) => c && stop.abort()).catch(() => undefined);
         }, 1500);
         try {
-        const turn = await runAssistantTurn({ summary, history, state, choice, effort: choice.provider === "anthropic" && !process.env.LLM_REASONING_EFFORT_T3 && needsDeepThinking(message, state) ? "high" : effort, tasteNote: taste, memoryNote, turnNote: shapeNote + handoffNote, cancel: AbortSignal.any([request.signal, stop.signal]), loadWalks: () => listMyWalks(supabase, user.id, 50), makeVariantFn: variantMaker(supabase, user.id), costCeilingMicros: turnCeiling, places });
+        const turn = await runAssistantTurn({ summary, history, state, choice, effort: choice.provider === "anthropic" && !process.env.LLM_REASONING_EFFORT_T3 && needsDeepThinking(message, state) ? "high" : effort, tasteNote: taste, memoryNote, turnNote: shapeNote + handoffNote + accessNote, cancel: AbortSignal.any([request.signal, stop.signal]), loadWalks: () => listMyWalks(supabase, user.id, 50), makeVariantFn: variantMaker(supabase, user.id), costCeilingMicros: turnCeiling, places });
         let billed = turn.billedMicros;
         let newSummary = summary;
         let newSummarized = summarizedCount;

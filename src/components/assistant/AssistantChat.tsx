@@ -186,7 +186,7 @@ const COPY = {
     startWalk: "התחלת הליכה",
     simulate: "הדמיה (פי 10)",
     thinking: "חושב…",
-    placeholder: "כיכר הבימה, שוק, נמל יפו…",
+    placeholder: "מה בא לכם? שוק, פארק, קפה…",
     addImage: "הוספת תמונה",
     removeImage: "הסרת תמונה",
     customWalk: "הליכה משלי",
@@ -418,6 +418,12 @@ const primaryLabel = (theme: NonNullable<WalkParams["theme"]>, lang: "en" | "he"
   return market ? (lang === "he" ? "שווקים" : "Markets") : lang === "he" ? "אוכל" : "Food";
 };
 const REMOVE_PRIMARY = { he: "להסיר את סוג האטרקציה", en: "Remove the main attraction type" } as const;
+const PILL = "flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-tk-line bg-tk-bubble px-3 text-[14px] font-semibold text-tk-ink";
+/** Stroller and wheelchair routing changes what gets built, so it is always on screen while it is on. */
+const ACCESS_LABEL = { he: { stroller: "עגלה", wheelchair: "כיסא גלגלים" }, en: { stroller: "Stroller", wheelchair: "Wheelchair" } } as const;
+const REMOVE_ACCESS = { he: "לכבות מצב נגישות", en: "Turn off the access mode" } as const;
+/** The slim header of the full-screen chat. */
+const FULL_HEAD = { he: { back: "חזרה", start: "המיקום שלי", chosen: "נקודת התחלה", menu: "עוד אפשרויות" }, en: { back: "Back", start: "My location", chosen: "Start point", menu: "More" } } as const;
 
 /** The theme chips. `id` is the English label (what a picked chip is remembered by); `message` is what the assistant is sent. */
 const THEMES = [
@@ -485,6 +491,11 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
   // The main attraction type the chat holds (from the server); removing it is told to the server with the next message.
   const [walkTheme, setWalkTheme] = useState<WalkParams["theme"]>(undefined);
   const removedPrimaryRef = useRef(false);
+  const [walkAccess, setWalkAccess] = useState<WalkParams["access"]>(undefined);
+  const removedAccessRef = useRef(false);
+  // Full screen keeps the start picker and the chat list/new/preferences row behind two header buttons.
+  const [startOpen, setStartOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [images, setImages] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [limitsOpen, setLimitsOpen] = useState(false);
@@ -651,6 +662,8 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     setPlaces(candidates);
     setWalkTheme((chat?.state as Partial<AssistantState> | null)?.params?.theme);
     removedPrimaryRef.current = false;
+    setWalkAccess((chat?.state as Partial<AssistantState> | null)?.params?.access);
+    removedAccessRef.current = false;
     const lastReply = [...((rows ?? []) as Message[])].reverse().find((m) => m.role === "assistant")?.content ?? "";
     onPlacesChange(mentionedPlaces(lastReply, candidates).map((c) => toAttraction(c)));
     setShowChats(false);
@@ -681,6 +694,8 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     setPlaces([]);
     setWalkTheme(undefined);
     removedPrimaryRef.current = false;
+    setWalkAccess(undefined);
+    removedAccessRef.current = false;
     onPlacesChange([]);
     setShowChats(false);
     setError(null);
@@ -757,7 +772,7 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
     try {
       const currentWalk = getCurrentWalkRef.current?.() ?? null;
       const primary = !override && themes.includes(FOOD_CHIP) ? ["food_markets"] : removedPrimaryRef.current ? [] : undefined;
-      const body = JSON.stringify({ chatId, message: typed, ...(primary ? { primary } : {}), ...(currentWalk ? { current: currentWalk } : {}), origin, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, defaults, ...(queuedRef.current.length ? { queued: queuedRef.current } : {}), ...(walkingRef.current ? { walking: true } : {}), ...(sentImages.length ? { images: sentImages } : {}), ...(override?.limits ? { limits: override.limits } : {}), ...(isExploreRequest(typed) ? { explore: true } : {}) });
+      const body = JSON.stringify({ chatId, message: typed, ...(primary ? { primary } : {}), ...(removedAccessRef.current ? { clearAccess: true } : {}), ...(currentWalk ? { current: currentWalk } : {}), origin, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, defaults, ...(queuedRef.current.length ? { queued: queuedRef.current } : {}), ...(walkingRef.current ? { walking: true } : {}), ...(sentImages.length ? { images: sentImages } : {}), ...(override?.limits ? { limits: override.limits } : {}), ...(isExploreRequest(typed) ? { explore: true } : {}) });
       // 409 "busy": an earlier turn of this user is still finishing on the server (e.g. one that was stopped).
       // Wait for it instead of leaving an unanswered bubble; Stop still cancels the wait.
       let response: Response;
@@ -785,6 +800,8 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
       setPlaces(data.state.candidates);
       setWalkTheme(data.state.params.theme);
       removedPrimaryRef.current = false;
+      setWalkAccess(data.state.params.access);
+      removedAccessRef.current = false;
       onPlacesChange(mentionedPlaces(data.reply, data.state.candidates).map((c) => toAttraction(c)));
       setStatedLimits({
         timeMinutes: data.state.params.timeMinutes ?? null,
@@ -847,7 +864,23 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
       {...(fullScreen ? { role: "dialog", "aria-modal": true, "aria-label": t.title } : {})}
       style={fullScreen && visible ? ({ "--tk-vv-top": `${visible.top}px`, "--tk-vv-h": `${visible.height}px` } as CSSProperties) : undefined}
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-y border-tk-hair bg-tk-bar px-4 py-2">
+      {fullScreen ? (
+        <div data-testid="chat-full-header" className="flex shrink-0 items-center gap-2 border-b border-tk-hair px-3 py-1.5">
+          <button ref={fullButtonRef} type="button" aria-label={FULL_LABEL[lang].exit} className={PILL} onClick={() => setFull(false)}>
+            <CollapseIcon className="h-4 w-4" />
+            {FULL_HEAD[lang].back}
+          </button>
+          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-tk-ink">{t.title}</span>
+          <button type="button" aria-expanded={startOpen} className={`${PILL} max-w-[42%]`} onClick={() => setStartOpen((v) => !v)}>
+            <span aria-hidden className="tk-champagne-ring" />
+            <span className="truncate">{origin ? FULL_HEAD[lang].chosen : FULL_HEAD[lang].start}</span>
+          </button>
+          <button type="button" aria-label={FULL_HEAD[lang].menu} aria-expanded={menuOpen} className={`${PILL} !px-3.5`} onClick={() => setMenuOpen((v) => !v)}>
+            ⋯
+          </button>
+        </div>
+      ) : null}
+      <div hidden={fullScreen && !menuOpen} className={`${fullScreen && !menuOpen ? "!hidden " : ""}flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-y border-tk-hair bg-tk-bar px-4 py-2`}>
         <span className="whitespace-nowrap text-[15px] font-semibold text-tk-ink">
           {t.title}
         </span>
@@ -888,7 +921,9 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
       </div>
 
       <div className={fullScreen ? "tk-chat-full-body" : "pb-[13px]"}>
-        <StartLocationPicker origin={origin} onPick={onSetOrigin} onApproximate={onFocusArea} lang={lang} />
+        <div hidden={fullScreen && !startOpen}>
+          <StartLocationPicker origin={origin} onPick={onSetOrigin} onApproximate={onFocusArea} lang={lang} />
+        </div>
         {settingsOpen && (
           <div className="mx-[17px] mt-[8px]">
             <AssistantSettings defaults={defaults} onChange={setDefaults} lang={lang} />
@@ -924,17 +959,17 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
         <div className="tk-chat-box mx-[12px] mt-[10px] flex flex-col rounded-[12px] border-[1.5px] border-[var(--tk-ctl)]" data-testid="assistant-chat-box"
           ref={boxRef}
         >
-        {onFullScreenChange ? (
-          // Inside the box in both states, so entering and leaving full screen happen from the chat itself.
+        {onFullScreenChange && !fullScreen ? (
+          // Inside the box, so full screen is entered from the chat itself. Leaving it is in the full-screen header.
           <button
             ref={fullButtonRef}
             type="button"
-            aria-label={fullScreen ? FULL_LABEL[lang].exit : FULL_LABEL[lang].enter}
-            className="mx-[8px] mt-[6px] flex min-h-9 shrink-0 items-center gap-1.5 self-end rounded-full border border-tk-line bg-tk-bubble px-3 text-[14px] font-semibold text-tk-ink"
-            onClick={() => setFull(!fullScreen)}
+            aria-label={FULL_LABEL[lang].enter}
+            className={`${PILL} mx-[8px] mt-[6px] self-end`}
+            onClick={() => setFull(true)}
           >
-            {fullScreen ? <CollapseIcon className="h-4 w-4" /> : <ExpandIcon className="h-4 w-4" />}
-            {fullScreen ? FULL_LABEL[lang].exit : FULL_LABEL[lang].short}
+            <ExpandIcon className="h-4 w-4" />
+            {FULL_LABEL[lang].short}
           </button>
         ) : null}
         <div className="relative min-h-[120px] flex-1">
@@ -1055,14 +1090,6 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
               ))}
             </div>
           )}
-          {walkReady && !pending && !isBuilding && (
-            <div className="grid grid-cols-2 gap-2">
-              <Button onClick={() => onStart(false)}>{t.startWalk}</Button>
-              <Button variant="secondary" onClick={() => onStart(true)}>
-                {t.simulate}
-              </Button>
-            </div>
-          )}
           {pending && <p className="text-[13px] text-charcoal/60">{t.thinking}</p>}
           {messages.length === 0 && !pending && !isBuilding && (
             // Theme shortcuts, only in an empty chat; typing still works.
@@ -1109,21 +1136,49 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
 
         {(error || mic.error) && <p className="px-[8px] pt-1 text-[13px] text-red-700">{error ?? mic.error}</p>}
 
-        {walkTheme && !walking ? (
-          <button
-            type="button"
-            aria-label={`${REMOVE_PRIMARY[lang]}: ${primaryLabel(walkTheme, lang)}`}
-            disabled={pending}
-            className="mx-[8px] mt-[6px] flex min-h-9 shrink-0 items-center gap-1.5 self-start rounded-full border border-tk-line bg-tk-bubble px-3 text-[14px] font-semibold text-tk-ink"
-            onClick={() => {
-              removedPrimaryRef.current = true;
-              setWalkTheme(undefined);
-            }}
-          >
-            {primaryLabel(walkTheme, lang)}
-            <CloseIcon className="h-4 w-4" />
-          </button>
+        {(walkTheme || walkAccess) && !walking ? (
+          <div className="mx-[8px] mt-[6px] flex shrink-0 flex-wrap gap-2">
+            {walkTheme ? (
+              <button
+                type="button"
+                aria-label={`${REMOVE_PRIMARY[lang]}: ${primaryLabel(walkTheme, lang)}`}
+                disabled={pending}
+                className={PILL}
+                onClick={() => {
+                  removedPrimaryRef.current = true;
+                  setWalkTheme(undefined);
+                }}
+              >
+                {primaryLabel(walkTheme, lang)}
+                <CloseIcon className="h-4 w-4" />
+              </button>
+            ) : null}
+            {walkAccess ? (
+              <button
+                type="button"
+                data-testid="access-pill"
+                aria-label={`${REMOVE_ACCESS[lang]}: ${ACCESS_LABEL[lang][walkAccess]}`}
+                disabled={pending}
+                className={PILL}
+                onClick={() => {
+                  removedAccessRef.current = true;
+                  setWalkAccess(undefined);
+                }}
+              >
+                {ACCESS_LABEL[lang][walkAccess]}
+                <CloseIcon className="h-4 w-4" />
+              </button>
+            ) : null}
+          </div>
         ) : null}
+        {walkReady && !pending && !isBuilding && (
+          <div data-testid="assistant-walk-actions" className="mx-[8px] mt-[6px] grid shrink-0 grid-cols-2 gap-2 pb-[6px]">
+            <Button onClick={() => onStart(false)}>{t.startWalk}</Button>
+            <Button variant="secondary" onClick={() => onStart(true)}>
+              {t.simulate}
+            </Button>
+          </div>
+        )}
         <form ref={formRef} onSubmit={(e) => void send(e)} className="shrink-0 space-y-[6px] border-t border-tk-hair bg-cream px-[8px] pb-[8px] pt-[6px]">
           <div className="flex flex-wrap items-center gap-[7px]">
             <input

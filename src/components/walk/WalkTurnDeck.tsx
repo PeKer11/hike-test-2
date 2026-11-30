@@ -16,8 +16,11 @@ export function WalkTurnDeck({
   name,
   minutes,
   minUnit,
+  arriveLabel,
   compact = false,
 }: {
+  /** Says what the clock at the end of the line is. */
+  arriveLabel?: string;
   /** Chat mode: one 44px line ("next: X · 7 min") so the chat gets the room. */
   compact?: boolean;
   /** "Next stop" in the walker's language. */
@@ -66,7 +69,8 @@ export function WalkTurnDeck({
           {label} · <bdi>{name}</bdi>
         </span>
         {minutes !== null ? (
-          <span className="tk-time-tag">
+          <span className="tk-time-tag shrink-0">
+            {arriveLabel ? <>{arriveLabel} </> : null}
             <bdi dir="ltr">{etaClock(minutes)}</bdi>
           </span>
         ) : null}

@@ -37,7 +37,7 @@ function failWith(status: number, body: unknown) {
 
 async function sendHebrew() {
   render(<AssistantChat {...props} lang="he" />);
-  fireEvent.change(screen.getByPlaceholderText(/כיכר הבימה/), { target: { value: "קפה ליד הים" } });
+  fireEvent.change(screen.getByPlaceholderText(/מה בא לכם/), { target: { value: "קפה ליד הים" } });
   fireEvent.click(screen.getByRole("button", { name: "שליחה" }));
 }
 

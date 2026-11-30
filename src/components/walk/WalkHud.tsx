@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MapCredits } from "@/components/map/MapCredits";
 import { WalkAlertCard, type WalkAlert } from "@/components/walk/WalkAlertCard";
 import { WalkChatScreen } from "@/components/walk/WalkChatScreen";
-import { CheckIcon, StopIcon, WarnIcon } from "@/components/ui/icons";
+import { CheckIcon, CloseIcon, StopIcon, WarnIcon } from "@/components/ui/icons";
 import { TraikeLockup } from "@/components/ui/TraikeMark";
 import { WalkSheet, type SheetState } from "@/components/walk/WalkSheet";
 import { WalkStatsBar, type WalkStatsData } from "@/components/walk/WalkStatsBar";
@@ -49,6 +49,8 @@ interface WalkHudProps {
   onEndWalk: () => void;
   /** Other data credits that apply now (WorldCover, Open-Meteo), added to the routing credit at the bottom of the sheet. */
   creditExtras?: string[];
+  /** The walk is routed for a stroller / wheelchair; one tap turns that off for later rebuilds. */
+  access?: { mode: "stroller" | "wheelchair"; onRemove: () => void } | null;
 }
 
 /**
@@ -61,7 +63,7 @@ interface WalkHudProps {
  * map ends exactly above it (Google's logo and terms stay visible; Leaflet's
  * attribution is lifted clear of it).
  */
-export function WalkHud({ alert, notice = null, sharing = null, center, sheet, chat, stats, gpsState = "idle", lang = "en", nextStop, stopProgress = null, half, openTick = 0, onDetails, onEndWalk, creditExtras }: WalkHudProps) {
+export function WalkHud({ alert, notice = null, sharing = null, center, sheet, chat, stats, gpsState = "idle", lang = "en", nextStop, stopProgress = null, half, openTick = 0, onDetails, onEndWalk, creditExtras, access = null }: WalkHudProps) {
   const [sheetState, setSheetState] = useState<SheetState>("peek");
   // A direction offer (inside the sheet) and the off-route card (over the map) both need room: when one appears, a raised sheet steps down to peek.
   const needsRoom = Boolean(sheet) || Boolean(center);
@@ -151,16 +153,18 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
         <TraikeLockup
           data-testid="walk-logo"
           markSize={26}
-          textClassName="text-[20px]"
+          textClassName="sr-only"
           className="pointer-events-none shrink-0 select-none text-[#FFF7EC] [text-shadow:0_0_3px_rgba(27,38,32,0.7),0_1px_8px_rgba(27,38,32,0.6)]"
         />
         {stopProgress && stopProgress.total > 0 ? (
           <span dir="auto" data-testid="walk-stop-chip" className="tk-paper-tag pointer-events-auto !gap-1.5 !px-2.5 !text-[15px]">
             <span aria-hidden className="tk-champagne-ring !border-[var(--tk-tk-ink)] !bg-[var(--tk-cream)]" />
-            <span className="min-w-0 truncate">
-              {t.stopOf(stopProgress.index, stopProgress.total)}
-              {stats?.timeToFinishMin != null ? <> · {t.ends} <bdi dir="ltr">{etaClock(stats.timeToFinishMin)}</bdi></> : null}
-            </span>
+            <span className="min-w-0 truncate">{t.stopOf(stopProgress.index, stopProgress.total)}</span>
+            {stats?.timeToFinishMin != null ? (
+              <span className="shrink-0 whitespace-nowrap">
+                {" · "}{t.ends} <bdi dir="ltr">{etaClock(stats.timeToFinishMin)}</bdi>
+              </span>
+            ) : null}
           </span>
         ) : null}
       </div>
@@ -171,8 +175,31 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
         onState={setSheetState}
         onDragChange={onDragChange}
         label={t.handle}
-        deck={nextStop ? <WalkTurnDeck label={t.nextStop} name={nextStop.name} minutes={nextStop.minutes} minUnit={t.minUnit} /> : undefined}
+        deck={nextStop ? <WalkTurnDeck label={t.nextStop} name={nextStop.name} minutes={nextStop.minutes} minUnit={t.minUnit} arriveLabel={t.arrive} /> : undefined}
       >
+        {/* At rest the way to the chat is in plain sight: no drag to discover. */}
+        {sheetState === "peek" && typeof chat === "function" ? (
+          <button
+            type="button"
+            data-testid="walk-ask-bar"
+            onClick={() => setChatOpen(true)}
+            className="flex min-h-12 shrink-0 items-center gap-2.5 rounded-full border-[1.5px] border-terra bg-cream px-4 text-start text-[16px] font-semibold text-tk-ink shadow-[0_3px_10px_rgba(196,103,58,0.28)]"
+          >
+            <span aria-hidden className="tk-champagne-ring" />
+            <span className="min-w-0 flex-1 truncate">{t.ask}</span>
+          </button>
+        ) : null}
+        {access ? (
+          <button
+            type="button"
+            data-testid="walk-access-chip"
+            aria-label={`${t.accessOff}: ${t.accessChip[access.mode]}`}
+            onClick={access.onRemove}
+            className="flex min-h-9 shrink-0 items-center gap-2 self-start rounded-full bg-forest/10 px-3 text-[14px] font-semibold text-forest"
+          >
+            {t.accessChip[access.mode]} <CloseIcon className="h-4 w-4" />
+          </button>
+        ) : null}
         {sheet ?? (alert ? <WalkAlertCard key={alert.id} alert={alert} /> : null)}
         {gpsLabel ? (
           <div

@@ -56,7 +56,7 @@ describe("validatePlan", () => {
     const out = validatePlan(plan([A, B], { geometry: line }), s, T0);
     expect(out.map((v) => v.kind)).toEqual(["retrace"]);
     expect(violationText(out, "he")).toMatch(/^לא מצאתי דרך חזרה בלי ללכת שוב \d\.\d ק״מ באותו רחוב\.$/);
-    expect(violationButtons({ status: "violates", violations: out, planMin: 25 }, "he")).toEqual({ drop: null, over: "לאשר בכל זאת" });
+    expect(violationButtons({ status: "violates", violations: out, planMin: 25 }, "he")).toEqual({ drop: null, over: "לאשר בכל זאת", retry: null });
     expect(validatePlan(plan([A, B], { geometry: line }), applyOps(s, [{ op: "relax", what: "no_repeat" }], T0).state, T0)).toEqual([]);
   });
 
@@ -102,9 +102,9 @@ describe("the violating card", () => {
   });
 
   it("offers the drop and the walk over time as its two ways out", () => {
-    expect(violationButtons(preview, "he")).toEqual({ drop: "להוריד את Old Cathedral", over: "לאשר 69 דק׳" });
+    expect(violationButtons(preview, "he")).toEqual({ drop: "להוריד את Old Cathedral", over: "לאשר 69 דק׳", retry: null });
     const loop: ProposalPreview = { status: "violates", violations: [{ kind: "loop", endGapM: 900 }], planMin: 40 };
-    expect(violationButtons(loop, "en")).toEqual({ drop: null, over: null });
+    expect(violationButtons(loop, "en")).toEqual({ drop: null, over: null, retry: null });
     expect(proposalLines(card, loop, "en").line2).toBe("This route doesn't end back at the start.");
   });
 });

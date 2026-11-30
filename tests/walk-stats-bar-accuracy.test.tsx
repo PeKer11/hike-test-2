@@ -39,6 +39,6 @@ describe("WalkStatsBar: low location accuracy", () => {
     expect(speedCell()).toMatch(/^5\.4/);
     cleanup();
     render(<WalkStatsBar stats={{ ...STATS, speedState: "paused", kmh: 0, lowAccuracy: true }} lang="he" />);
-    expect(speedCell()).toBe("עצירה");
+    expect(speedCell()).toBe("עומדים");
   });
 });

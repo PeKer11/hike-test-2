@@ -307,21 +307,22 @@ export function WalkSheet({
         }}
         onPointerUp={(e) => end(e.clientY)}
         onPointerCancel={() => end(null)}
+        // A tap anywhere on the header (the handle's own click arrives here too) opens or closes the sheet.
+        onClick={() => {
+          if (dragged.current) {
+            dragged.current = false;
+            return;
+          }
+          tap();
+        }}
       >
         {deck}
         <button
           type="button"
           aria-label={label}
-          onClick={() => {
-            if (dragged.current) {
-              dragged.current = false;
-              return;
-            }
-            tap();
-          }}
           className={`mx-auto flex h-7 w-full shrink-0 items-center justify-center ${deck ? "absolute inset-x-0 top-0 z-10" : ""}`}
         >
-          <span aria-hidden className={`h-1 w-9 rounded-full ${deck ? "bg-[rgba(255,247,236,0.5)]" : "bg-charcoal/25"}`} />
+          <span aria-hidden className={`h-1.5 w-12 rounded-full ${deck ? "bg-[rgba(255,247,236,0.85)]" : "bg-charcoal/40"}`} />
         </button>
       </div>
       <div ref={body} data-testid="walk-sheet-body" className="flex min-h-0 flex-1 touch-pan-y flex-col gap-2 overflow-y-auto overscroll-contain px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-2">
