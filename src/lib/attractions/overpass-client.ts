@@ -407,7 +407,8 @@ function corridorStatements(a: string): string {
   way["leisure"~"park|garden|nature_reserve|miniature_golf|water_park|amusement_arcade|escape_game|bowling_alley"]${a};
   way["landuse"="forest"]${a};
   way["natural"~"wood|water|beach"]${a};
-  node["amenity"~"drinking_water|toilets"]${a};`;
+  node["amenity"~"drinking_water|toilets"]${a};
+  way["amenity"="toilets"]${a};`;
 }
 
 // The ring: only what is worth a detour. Viewpoints, attractions, museums,
@@ -489,6 +490,8 @@ function elementToNearbyPlace(el: OverpassElement): NearbyPlace | null {
   // Practical amenities (water, toilets): never callouts. The discovery loader
   // splits them off by `tags.amenity` and keeps them for the companion.
   const amenity = amenityKindOfTags(tags);
+  // A toilet that is not open to a passer-by is not an answer.
+  if (amenity === "toilets" && /^(private|no)$/.test(tags.access ?? "")) return null;
   if (amenity) {
     return {
       id: `osm-${el.type}-${el.id}`,

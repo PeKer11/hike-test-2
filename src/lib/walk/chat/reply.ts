@@ -80,6 +80,7 @@ const T = {
       `Nearest ${kind}${name ? `: ${name}` : ""}, about ${m} m away.`,
     notFound: (kind: string) => `I don't see a ${kind} near your route yet.`,
     unsupported: (kind: string) => `I can't look up a ${kind} yet.`,
+    noToilets: "No public toilet is marked nearby. Cafes and malls usually have one for customers.",
     detour: "Take me there",
     drop: (name: string) => `Skip ${name}`,
     dropText: (name: string) => `I can drop ${name} to make the walk shorter.`,
@@ -106,6 +107,7 @@ const T = {
       `${kind} הכי קרוב${name ? `: ${name}` : ""}, בערך ${m} מ׳ מכאן.`,
     notFound: (kind: string) => `עוד לא רואה ${kind} ליד המסלול.`,
     unsupported: (kind: string) => `עדיין אי אפשר לחפש ${kind}.`,
+    noToilets: "אין שירותים ציבוריים מסומנים קרוב. בבתי קפה ובקניונים יש בדרך כלל שירותים ללקוחות.",
     detour: "קחו אותי לשם",
     drop: (name: string) => `לדלג על ${name}`,
     dropText: (name: string) => `אפשר לוותר על ${name} כדי לקצר את ההליכה.`,
@@ -148,7 +150,7 @@ export function resolveChat(intent: ParsedIntent, ctx: ChatContext, lang: ChatLa
         const m = haversineDistance(ctx.position, item.coordinates);
         if (m <= CHAT_AMENITY_RADIUS_M && (best === null || m < best.m)) best = { item, m };
       }
-      if (!best) return { text: t.notFound(kindName), actions: [] };
+      if (!best) return { text: kind === "toilets" ? t.noToilets : t.notFound(kindName), actions: [] };
       return {
         text: t.found(kindName, best.item.name, Math.round(best.m / 10) * 10),
         actions: [{ kind: "detour", item: best.item, label: t.detour }],

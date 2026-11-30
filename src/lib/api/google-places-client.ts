@@ -213,6 +213,17 @@ export function searchNearbyTypes(
   }, true);
 }
 
+/** Public toilets near `center`, nearest first. Name and location only, so the cheaper request tier. */
+export function searchPublicToilets(center: Coordinates, radiusMeters: number): Promise<GooglePlace[]> {
+  return post(SEARCH_NEARBY_URL, {
+    includedTypes: ["public_bathroom"],
+    maxResultCount: 5,
+    languageCode: "he",
+    rankPreference: "DISTANCE",
+    locationRestriction: { circle: { center: { latitude: center.lat, longitude: center.lng }, radius: Math.min(50000, Math.max(100, radiusMeters)) } },
+  });
+}
+
 /** Every kind a walker might be told about, in one nearby request (Google caps it at 20). */
 const ALL_KINDS_TYPES = Array.from(
   new Set(Object.values(CATEGORY_TYPES).flat()),

@@ -380,6 +380,31 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
     depsRef.current.onAction(actions[0]);
   };
 
+  /** One public toilet from Google for this tap; `none` is what to say when there is none or the search cannot run. */
+  const searchToilet = useCallback(
+    (ctx: ChatContext, none: string) => {
+      const { lang, doFetch } = depsRef.current;
+      const id = push("app", CHAT_COPY[lang].thinking);
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), CHAT_REQUEST_TIMEOUT_MS);
+      void (async () => {
+        try {
+          const res = await (doFetch ?? fetch)("/api/walk-toilets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ position: ctx.position }), signal: abort.signal });
+          const data = res.ok ? ((await res.json().catch(() => null)) as { toilet?: { id: string; name: string; coordinates: Coordinates } | null } | null) : null;
+          if (!data?.toilet) return replace(id, none);
+          const item = { id: data.toilet.id, kind: "toilets" as const, name: data.toilet.name, coordinates: data.toilet.coordinates };
+          const reply = resolveChat({ intent: "find", amenity: "toilets" }, { ...ctx, amenities: [item] }, lang);
+          replace(id, reply.text, reply.actions);
+        } catch {
+          replace(id, none);
+        } finally {
+          clearTimeout(timer);
+        }
+      })();
+    },
+    [push, replace],
+  );
+
   const send = useCallback(
     (raw: string) => {
       const text = raw.trim().slice(0, MAX_TEXT);
@@ -467,6 +492,11 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
       const parsed = parseIntent(text, ctx.stops);
       if (parsed.intent !== "unknown") {
         const reply = resolveChat(parsed, ctx, lang);
+        // The map data on the phone shows no toilet nearby: one search for a public one, then the same answer shape.
+        if (parsed.intent === "find" && parsed.amenity === "toilets" && reply.actions.length === 0 && isSignedIn) {
+          searchToilet(ctx, reply.text);
+          return;
+        }
         const radius = radiusFromText(text);
         const actions = radius ? reply.actions.map((a) => (a.kind === "add-stop" ? { ...a, radiusM: radius } : a)) : reply.actions;
         const card = cardFor(actions, ctx.stops, String(nextId.current));
@@ -551,7 +581,9 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
       })();
       };
 
-      if (!isSignedIn || !freeChat || freeChatOff.current) return legacy();
+      // The quick buttons are fixed questions: answered on the device for everyone, with no model call.
+      const quick = CHAT_COPY[lang].quick.includes(text);
+      if (quick || !isSignedIn || !freeChat || freeChatOff.current) return legacy();
       // Free-form model chat first (owner only for now); anything else falls back to the keyword chat.
       const myRequest = ++requestId.current;
       const thinkingId = push("app", copy.thinking);
@@ -661,7 +693,7 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
         }
       })();
     },
-    [push, replace, runAction, decline, startPreview],
+    [push, replace, runAction, decline, startPreview, searchToilet],
   );
 
   const openWith = useCallback(

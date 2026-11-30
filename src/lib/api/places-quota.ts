@@ -64,6 +64,20 @@ export function createPlacesGate(options: {
   };
 }
 
+/**
+ * The whole app's daily gate on top of each walker's own, so the app stops with its own words before Google's quota
+ * starts refusing (PLACES_PROJECT_DAILY_CAP, 33 a day by default: about the free tier over a month).
+ */
+export function createProjectPlacesGate(perTurnCap: number, env: Record<string, string | undefined> = process.env): PlacesGate {
+  const v = Number(env.PLACES_PROJECT_DAILY_CAP);
+  return createPlacesGate({ key: "places:project", dailyCap: Number.isFinite(v) && v > 0 ? Math.round(v) : 33, perTurnCap });
+}
+
+/** Both gates must allow the call. */
+export function bothGates(a: PlacesGate, b: PlacesGate): PlacesGate {
+  return { take: async (n = 1) => (await a.take(n)) && (await b.take(n)) };
+}
+
 /** Daily Google Places call cap for a signed-in walker, by plan (PLACES_DAILY_CAP_FREE / _PAID; owners get 2000). */
 export function placesDailyCap(plan: "free" | "paid", owner: boolean, env: Record<string, string | undefined> = process.env): number {
   if (owner) return 2_000;
