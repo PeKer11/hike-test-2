@@ -146,6 +146,16 @@ describe("the chat box: the composer never covers the messages", () => {
     expect(chip()).toBeNull();
   });
 
+  it("the empty chat's cards sit at the end of the list, by an auto margin that leaves overflow scrollable", () => {
+    render(<AssistantChat {...props} fullScreen onFullScreenChange={vi.fn()} />);
+    const cards = screen.getByTestId("assistant-themes");
+    const column = cards.parentElement!;
+    expect(cards.classList.contains("mt-auto")).toBe(true);
+    expect(column.lastElementChild).toBe(cards);
+    for (const name of ["flex", "flex-col", "min-h-full"]) expect(column.classList.contains(name)).toBe(true);
+    expect(column.className).not.toContain("justify-end");
+  });
+
   it("the composer is one line, in a row with Send", () => {
     render(<AssistantChat {...props} />);
     const input = screen.getByPlaceholderText(/מה בא לכם/);

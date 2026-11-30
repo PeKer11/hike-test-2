@@ -1012,7 +1012,8 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
           // Out of the flow, so the messages never size the box. At either end a swipe carries on into the page.
           className="absolute inset-0 touch-pan-y overflow-y-auto px-[8px]"
         >
-          <div className="space-y-2 py-[8px]">
+          {/* At least as tall as the list, so the empty chat's cards can sit at its end. An auto margin, not justify-end: overflow stays scrollable. */}
+          <div className="flex min-h-full flex-col space-y-2 py-[8px]">
           {messages.map((m, i) => (
             <div
               key={i}
@@ -1119,8 +1120,8 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
           )}
           {pending && <p className="text-[13px] text-charcoal/60">{t.thinking}</p>}
           {messages.length === 0 && !pending && !isBuilding && (
-            // Theme shortcuts, only in an empty chat; typing still works.
-            <div className="grid grid-cols-2 gap-[7px]">
+            // Theme shortcuts, only in an empty chat, just above the composer; typing still works.
+            <div className="mt-auto grid grid-cols-2 gap-[7px]" data-testid="assistant-themes">
               {THEMES.map((th) => (
                 <button
                   key={th.id}
