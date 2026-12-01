@@ -63,6 +63,8 @@ export interface MapViewProps {
   nextStopId?: string | null;
   /** Top-rated layer on/off (Google map only), driven from Details. */
   topRated?: boolean;
+  /** With the rated layer on: show every place Google's search returned, not only the starred ones (no extra search). */
+  googleAll?: boolean;
   onTopRatedNote?: (note: string) => void;
   /** Goes up each time the walker taps the top-rated layer on. */
   topRatedTap?: number;

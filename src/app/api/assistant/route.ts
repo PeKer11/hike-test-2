@@ -13,7 +13,7 @@ import {
   SUMMARIZE_AFTER,
   summarizeConversation,
 } from "@/lib/assistant/summary";
-import { accessSource } from "@/lib/walk/access-words";
+import { accessAllowed, accessSource } from "@/lib/walk/access-words";
 import { defaultParams, parseDefaults, tasteNote } from "@/lib/assistant/defaults";
 import { tzOffsetMin } from "@/lib/walk/clock";
 import { EMPTY_STATE, type AssistantState } from "@/lib/assistant/state";
@@ -269,9 +269,10 @@ export async function POST(request: Request): Promise<NextResponse> {
   // The pill's ✕: stroller / wheelchair routing is off for this chat.
   if (body.clearAccess === true && state.params.access) {
     const { access: _off, ...params } = state.params;
-    state = { ...state, params };
+    state = { ...state, params, accessOff: true };
     accessNote = "\nThe walker turned the stroller / wheelchair mode off: do not set it again unless they ask for it in this message or later.";
   }
+  state = { ...state, accessAllowed: accessAllowed(history.slice(0, -1), typed, state.accessOff === true) };
   const offerTap = images.length === 0 && isOfferTap(state, typed);
   if (offerTap || (images.length === 0 && isShapeMessage(typed))) {
     // The same hold as a model turn's (it routes several times, and the same Stop reaches it).
@@ -459,7 +460,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           ? state.accessFrom
           : accessSource(access, [...history.filter((m) => m.role === "user").map((m) => m.content), summary ?? ""], memory.facts),
     };
-    const { knownFacts: _facts, loopHome: _home, checks: _checks, lastOffer: _lastOffer, appSets: _appSets, otherAsked: _otherAsked, focusShort: _focusShort, ...turnState } = result.turn.state;
+    const { knownFacts: _facts, loopHome: _home, checks: _checks, lastOffer: _lastOffer, appSets: _appSets, otherAsked: _otherAsked, focusShort: _focusShort, accessAllowed: _accessAllowed, ...turnState } = result.turn.state;
     await supabase.from("assistant_messages").insert([
       { chat_id: chatId, user_id: user.id, role: "user", content: message },
       { chat_id: chatId, user_id: user.id, role: "assistant", content: reply },

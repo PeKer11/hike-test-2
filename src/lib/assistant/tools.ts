@@ -1462,6 +1462,14 @@ export async function runTool(
     }
 
     if (name === "set_walk_params") {
+      // A stroller / wheelchair route only when this chat asked for it: a remembered fact alone, or a mode the walker
+      // turned off, is asked about first (the route decides `accessAllowed` from the chat's words).
+      if (isAccess(args.access) && args.access !== state.params.access && state.accessAllowed === false) {
+        return {
+          output: JSON.stringify({ error: "not done, nothing changed: the walker did not ask for a stroller / wheelchair route in this chat (it is only in the remembered facts, or they turned it off). Call set_walk_params again without access, and ask them in plain words whether to plan for it; set it only after they say yes." }),
+          state,
+        };
+      }
       let t = num(args.time_minutes);
       const add = num(args.add_minutes);
       if (add) {
@@ -1519,8 +1527,13 @@ export async function runTool(
         const via = args.via_streets.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => cleanUntrustedText(x, 60)).filter(Boolean);
         state.params.viaStreets = [...new Set([...(state.params.viaStreets ?? []), ...via])].slice(0, 4);
       }
-      if (isAccess(args.access)) state.params.access = args.access;
-      else if (args.access === "none") delete state.params.access;
+      if (isAccess(args.access)) {
+        state.params.access = args.access;
+        delete state.accessOff;
+      } else if (args.access === "none") {
+        delete state.params.access;
+        state.accessOff = true;
+      }
       const grade = num(args.max_grade_pct);
       if (grade && grade <= 30) state.params.maxGradePct = grade;
       if (typeof args.stay_in_area === "string" && args.stay_in_area.trim()) state.params.stayInArea = cleanUntrustedText(args.stay_in_area, 80);
@@ -1556,7 +1569,10 @@ export async function runTool(
             delete state.noRepeatFromLoop;
           }
         }
-        else if (rule === "access") delete state.params.access;
+        else if (rule === "access") {
+          delete state.params.access;
+          state.accessOff = true;
+        }
         else if (rule === "max_grade") delete state.params.maxGradePct;
         else if (rule === "exclusions") delete state.exclude;
         else if (rule === "theme") {

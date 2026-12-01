@@ -5,8 +5,8 @@ import type { ReactNode, Ref } from "react";
 import { PinIcon, StarIcon } from "@/components/ui/icons";
 
 const COPY = {
-  he: { places: "מקומות", rated: "מדורגים", placesLabel: "שכבת מקומות", ratedLabel: "שכבת מקומות מדורגים" },
-  en: { places: "Places", rated: "Top rated", placesLabel: "Places layer", ratedLabel: "Top-rated places layer" },
+  he: { places: "מקומות", rated: "מדורגים", all: "הכל מגוגל", placesLabel: "שכבת מקומות", ratedLabel: "שכבת מקומות מדורגים", allLabel: "כל המקומות מגוגל" },
+  en: { places: "Places", rated: "Top rated", all: "All from Google", placesLabel: "Places layer", ratedLabel: "Top-rated places layer", allLabel: "All places from Google" },
 } as const;
 
 const PILL = "pointer-events-auto flex h-11 items-center gap-1 whitespace-nowrap rounded-full border border-forest/20 px-3 text-sm font-semibold shadow-tk-card";
@@ -19,12 +19,14 @@ function Pill({ on, label, onToggle, children }: { on: boolean; label: string; o
   );
 }
 
-/** The two layer pills, on the map. `searchSlot` is where the rated layer puts "search this area" when the map has moved on. */
-export function PlacesLayerToggles({ places, rated, onPlaces, onRated, lang, searchSlot, className = "", children }: {
+/** The layer pills (and "all from Google" when `onAll` is given), on the map. `searchSlot` is where the rated layer puts "search this area" when the map has moved on. */
+export function PlacesLayerToggles({ places, rated, all = false, onPlaces, onRated, onAll, lang, searchSlot, className = "", children }: {
   places: boolean;
   rated: boolean;
   onPlaces: (on: boolean) => void;
   onRated: (on: boolean) => void;
+  all?: boolean;
+  onAll?: (on: boolean) => void;
   lang: "he" | "en";
   searchSlot?: Ref<HTMLSpanElement>;
   className?: string;
@@ -41,6 +43,12 @@ export function PlacesLayerToggles({ places, rated, onPlaces, onRated, lang, sea
         <StarIcon filled={rated} className="h-4 w-4" />
         {t.rated}
       </Pill>
+      {onAll ? (
+        <Pill on={all} label={t.allLabel} onToggle={onAll}>
+          <PinIcon className="h-4 w-4" />
+          {t.all}
+        </Pill>
+      ) : null}
       {children}
       <span ref={searchSlot} className="contents" />
     </div>

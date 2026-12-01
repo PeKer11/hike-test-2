@@ -647,6 +647,7 @@ export function WalkPlannerApp({
   // The two place layers: on by default, one saved choice each, the same while planning and walking.
   const [placesOn, setPlacesOn] = useState(false);
   const [topRated, setTopRatedState] = useState(false);
+  const [googleAll, setGoogleAllState] = useState(false);
   // Only a tap in this visit opens the map just for the layer, and only a tap counts as the walker's own search.
   const [ratedShowsMap, setRatedShowsMap] = useState(false);
   const [ratedTap, setRatedTap] = useState(0);
@@ -654,6 +655,7 @@ export function WalkPlannerApp({
   useEffect(() => {
     setPlacesOn(loadLayer("places"));
     setTopRatedState(loadLayer("rated"));
+    setGoogleAllState(loadLayer("all"));
   }, []);
   const setPlacesLayer = (on: boolean) => {
     setPlacesOn(on);
@@ -664,6 +666,12 @@ export function WalkPlannerApp({
     saveLayer("rated", on);
     setRatedShowsMap(on && !walkMode);
     if (on) setRatedTap((n) => n + 1);
+  };
+  // "All from Google": the same search, every place it returned. It needs the Google layer, so it turns that on too.
+  const setGoogleAllLayer = (on: boolean) => {
+    setGoogleAllState(on);
+    saveLayer("all", on);
+    if (on && !topRated) setRatedLayer(true);
   };
   // The walk's full map: the sheet at its mini bar, no tab bar, and the browser's own full screen where there is one.
   const [walkMapFull, setWalkMapFull] = useState(false);
@@ -6096,8 +6104,10 @@ export function WalkPlannerApp({
           <PlacesLayerToggles
             places={placesOn}
             rated={topRated}
+            all={googleAll}
             onPlaces={setPlacesLayer}
             onRated={setRatedLayer}
+            onAll={setGoogleAllLayer}
             lang={uiLang === "he" ? "he" : "en"}
             searchSlot={setRatedSearchSlot}
             className="inset-x-3 top-3 justify-end"
@@ -6118,8 +6128,10 @@ export function WalkPlannerApp({
           <PlacesLayerToggles
             places={placesOn}
             rated={topRated}
+            all={googleAll}
             onPlaces={setPlacesLayer}
             onRated={setRatedLayer}
+            onAll={setGoogleAllLayer}
             lang={uiLang === "he" ? "he" : "en"}
             searchSlot={setRatedSearchSlot}
             className="!z-[590] left-3.5 top-[calc(max(12px,env(safe-area-inset-top))+48px)] max-w-[calc(100%-76px)]"
@@ -6166,7 +6178,8 @@ export function WalkPlannerApp({
           hudInset={walkMode}
           mapType={mapType}
           nextStopId={walkMode ? (stopsAhead(waypoints, visitedAttractionIds)[0]?.id ?? null) : undefined}
-          topRated={topRated}
+          topRated={topRated || googleAll}
+          googleAll={googleAll}
           placesLayer={placesOn}
           routePlaces={walkMode && placesOn ? discoveryRef.current?.mapPlaces(new Set([...waypoints.map((w) => w.id), ...visitedAttractionIds])) : undefined}
           // Mid-walk a place is a change to the walk: one card in the chat, approved or not there.

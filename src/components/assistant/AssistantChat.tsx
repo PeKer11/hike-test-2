@@ -425,7 +425,7 @@ const focusPillNames = (focus: Pick<WalkFocus, "types">, theme: WalkParams["them
   focus.types.map((t) => (t === "food_markets" && theme ? primaryLabel(theme, lang) : focusName(t, lang === "he"))).join(", ");
 const PILL = "flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-tk-line bg-tk-bubble px-3 text-[14px] font-semibold text-tk-ink";
 /** Stroller and wheelchair routing changes what gets built, so it is always on screen while it is on. */
-const ACCESS_LABEL = { he: { stroller: "עגלה", wheelchair: "כיסא גלגלים" }, en: { stroller: "Stroller", wheelchair: "Wheelchair" } } as const;
+const ACCESS_LABEL = { he: { stroller: "מסלול לעגלה", wheelchair: "מסלול לכיסא גלגלים" }, en: { stroller: "Stroller route", wheelchair: "Wheelchair route" } } as const;
 const REMOVE_ACCESS = { he: "לכבות מצב נגישות", en: "Turn off the access mode" } as const;
 /** The slim header of the full-screen chat. */
 const FULL_HEAD = { he: { back: "חזרה", start: "המיקום שלי", chosen: "נקודת התחלה", menu: "עוד אפשרויות" }, en: { back: "Back", start: "My location", chosen: "Start point", menu: "More" } } as const;

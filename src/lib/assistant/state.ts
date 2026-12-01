@@ -141,6 +141,10 @@ export interface AssistantState {
   params: WalkParams;
   /** Where params.access came from: a remembered fact, or this chat's own words. Decided in code and stored with the chat. */
   accessFrom?: "memory" | "words";
+  /** The walker turned stroller / wheelchair routing off in this chat: it comes back only when they ask for it again. Stored. */
+  accessOff?: boolean;
+  /** Per turn, set by the route: may set_walk_params turn the mode on now (this chat named it, or the walker answers a question about it)? */
+  accessAllowed?: boolean;
   candidates: Candidate[];
   /** Candidate ids the walker has agreed to. */
   chosen: string[];

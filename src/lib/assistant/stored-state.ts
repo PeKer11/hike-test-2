@@ -115,6 +115,7 @@ export function asState(raw: unknown): AssistantState {
     ...(offer ? { offer } : {}),
     ...(typeof s.weatherAnswer === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.weatherAnswer) ? { weatherAnswer: s.weatherAnswer } : {}),
     ...(s.noRepeatFromLoop === true ? { noRepeatFromLoop: true } : {}),
+    ...(s.accessOff === true ? { accessOff: true } : {}),
     ...(cleanExclude(s.exclude) ? { exclude: cleanExclude(s.exclude) } : {}),
     ...(s.safetyClear && Array.isArray(s.safetyClear.rules) && s.safetyClear.rules.length
       ? { safetyClear: { rules: s.safetyClear.rules.filter((x): x is string => typeof x === "string").slice(0, 4), armed: s.safetyClear.armed === true, ...(typeof s.safetyClear.label === "string" ? { label: cleanText(s.safetyClear.label, 160) } : {}) } }

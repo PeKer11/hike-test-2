@@ -22,6 +22,8 @@ interface Item {
   rating?: number;
   ratingCount?: number;
   placeId?: string;
+  /** Passes the top-rated bar (rating, reviews, best few per group): only these carry a star. */
+  rated: boolean;
 }
 
 const GOOGLE_CATEGORY: [RegExp, AttractionCategory][] = [
@@ -84,8 +86,10 @@ const starBadge = (
  * The "top rated" layer: Google's own ranking of places around the map centre (rating + number of reviews), each pin
  * starred. Google data is shown only on this Google map. The free sources are RoutePlacesLayer's.
  */
-export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds = [], lang = "en", tapTick = 0, paused = false, cameraPlaced = true, searchSlot = null, onSpots }: {
+export function GoogleRecommendedLayer({ enabled, showAll = false, onNote, onAddToWalk, addedIds = [], lang = "en", tapTick = 0, paused = false, cameraPlaced = true, searchSlot = null, onSpots }: {
   enabled: boolean;
+  /** "All from Google": every place the same search returned, not only the top-rated ones. No extra search. */
+  showAll?: boolean;
   onNote?: (note: string) => void;
   onAddToWalk?: (place: Attraction, placeId?: string) => void;
   /** Where "search this area" goes (the row of layer pills); without it, over the map. */
@@ -105,6 +109,8 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
   const map = useMap();
   const placesLib = useMapsLibrary("places");
   const [top, setTop] = useState<Item[]>([]);
+  /** A search (or memory) answered for what is on the map now. */
+  const [searched, setSearched] = useState(false);
   const [note, setNote] = useState("");
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [reviewsFor, setReviewsFor] = useState<string | null>(null);
@@ -128,13 +134,21 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
     const found = await searchAround(placesLib as never, { lat: c.lat(), lng: c.lng() }, { lang, radius, auto });
     // An automatic search that was refused says nothing: the walker did not ask for it.
     if (!found.ok) return setNote(auto ? "" : found.message);
+    const best = new Set(
+      (Object.keys(GROUPS) as Group[]).flatMap((group) =>
+        found.places
+          .filter((p) => p.group === group && (p.rating ?? 0) >= MIN_RATING && (p.ratingCount ?? 0) >= MIN_RATINGS)
+          .map((p) => ({ p, score: placeScore(p.rating ?? 0, p.ratingCount ?? 0, p.distM, GROUPS[group].radius) }))
+          .sort((a, z) => z.score - a.score)
+          .slice(0, PER_GROUP)
+          .map(({ p }) => p.placeId),
+      ),
+    );
+    // Every place found is kept (memory only); the top-rated ones are marked, and "all from Google" shows the rest too.
     const items = (Object.keys(GROUPS) as Group[]).flatMap((group) =>
       found.places
-        .filter((p) => p.group === group && (p.rating ?? 0) >= MIN_RATING && (p.ratingCount ?? 0) >= MIN_RATINGS)
-        .map((p) => ({ p, score: placeScore(p.rating ?? 0, p.ratingCount ?? 0, p.distM, GROUPS[group].radius) }))
-        .sort((a, z) => z.score - a.score)
-        .slice(0, PER_GROUP)
-        .map(({ p }): Item => ({
+        .filter((p) => p.group === group)
+        .map((p): Item => ({
           key: `g-${p.placeId}`,
           group,
           name: p.name || "Place",
@@ -143,6 +157,7 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
           rating: p.rating,
           ratingCount: p.ratingCount,
           placeId: p.placeId,
+          rated: best.has(p.placeId),
           // Only the place id is kept as the stop's identity; the Google card re-fetches name/rating when shown.
           attraction: { id: `google-${p.placeId}`, name: p.name, coordinates: { lat: p.lat, lng: p.lng }, category: GOOGLE_CATEGORY.find(([re]) => re.test(p.primaryType ?? ""))?.[1] ?? GROUP_CATEGORY[group], avgVisitMinutes: 20, tags: { source: "google" } },
         })),
@@ -150,11 +165,13 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
     cache = { lat: c.lat(), lng: c.lng(), lang, at: Date.now(), items };
     shownAt.current = cache;
     setAway(false);
-    setNote(items.length ? "" : t.none);
+    setNote("");
+    setSearched(true);
     setTop(items);
   };
 
-  const open = top.find((i) => i.key === openKey);
+  const shown = enabled ? top.filter((i) => showAll || i.rated) : [];
+  const open = shown.find((i) => i.key === openKey);
   const search = (auto: boolean) => {
     if (busy.current) return;
     busy.current = true;
@@ -173,7 +190,8 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
       setTop(known.items);
       shownAt.current = known;
       setAway(false);
-      setNote(known.items.length ? "" : t.none);
+      setNote("");
+      setSearched(true);
       return;
     }
     if (tapped) {
@@ -210,6 +228,7 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
       // Off hides the pins; what was found stays in memory.
       shownAt.current = null;
       setTop([]);
+      setSearched(false);
       setAway(false);
       setNote("");
       return;
@@ -226,12 +245,16 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
       for (const l of listeners) l?.remove();
     };
   }, [enabled, map, placesLib, paused, tapTick, cameraPlaced]);
+  const shownNote = note || (searched && shown.length === 0 ? t.none : "");
   useEffect(() => {
-    onNote?.(note);
-  }, [note, onNote]);
+    onNote?.(shownNote);
+  }, [shownNote, onNote]);
+  const spotsKey = shown.map((i) => i.key).join("|");
   useEffect(() => {
-    onSpots?.(top.map(({ name, lat, lng }) => ({ name, lat, lng })));
-  }, [top, onSpots]);
+    onSpots?.(shown.map(({ name, lat, lng }) => ({ name, lat, lng })));
+    // `shown` is rebuilt every render; its keys say when it really changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spotsKey, onSpots]);
 
   const searchHere = (
     <button
@@ -246,11 +269,11 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
   return (
     <>
       {enabled && away ? (searchSlot ? createPortal(searchHere, searchSlot) : searchHere) : null}
-      {(enabled ? top : []).map((i) => (
+      {shown.map((i) => (
         <AdvancedMarker key={i.key} position={{ lat: i.lat, lng: i.lng }} onClick={() => setOpenKey(i.key)} zIndex={300}>
           <div className="relative" data-testid="top-rated-marker">
             {pin(GROUPS[i.group].color, "#fff", GROUPS[i.group].glyph, 32)}
-            {starBadge}
+            {i.rated ? starBadge : null}
           </div>
         </AdvancedMarker>
       ))}
@@ -259,7 +282,12 @@ export function GoogleRecommendedLayer({ enabled, onNote, onAddToWalk, addedIds 
           <div dir={lang === "he" ? "rtl" : "ltr"} className="space-y-1" style={{ minWidth: 240 }}>
             <div className="text-sm font-semibold">{open.name}</div>
             <div className="text-[13px] text-charcoal/80">
-              {GROUPS[open.group].label} · <StarIcon filled className="inline h-3.5 w-3.5 align-[-2px]" /> <bdi>{open.rating?.toFixed(1)}</bdi> · <bdi>{t.reviews(open.ratingCount ?? 0)}</bdi>
+              {GROUPS[open.group].label}
+              {open.rating !== undefined ? (
+                <>
+                  {" "}· <StarIcon filled className="inline h-3.5 w-3.5 align-[-2px]" /> <bdi>{open.rating.toFixed(1)}</bdi> · <bdi>{t.reviews(open.ratingCount ?? 0)}</bdi>
+                </>
+              ) : null}
             </div>
             {reviewsFor === open.key ? (
               <GooglePlaceCard name={open.name} lat={open.lat} lng={open.lng} placeId={open.placeId} startWithReviews />
