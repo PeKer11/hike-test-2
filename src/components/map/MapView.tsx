@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { MapClickHandler } from "@/components/map/MapClickHandler";
 import { GpsDebugLine } from "@/components/map/GpsDebugLine";
 import { MapGlyphs } from "@/components/map/MapGlyphs";
+import type { RoutePlace } from "@/components/map/RoutePlacesLayer";
 import { walkedTrail } from "@/lib/map/route-colors";
 import { fitPadding, overviewBounds } from "@/lib/map/route-overview";
 import { boundsOf } from "@/lib/utils/geo";
@@ -69,8 +70,16 @@ export interface MapViewProps {
   mapCovered?: boolean;
   /** The layers glyph: open the Details sheet at its display section. */
   onOpenDetails?: () => void;
-  /** During a walk: open "What's around" near the route (Google map only). */
-  onExplore?: () => void;
+  /** Map mode (walking): the button's state and its tap. */
+  mapFull?: boolean;
+  onMapFull?: (on: boolean) => void;
+  /** The free "places" layer (Google map only): on/off, the walk's own route places, and "add" from one of its cards. */
+  placesLayer?: boolean;
+  routePlaces?: RoutePlace[];
+  onAddPlace?: (place: Attraction) => void;
+  /** "Add to walk" on a top-rated place; absent = no button. */
+  onAddRated?: (place: Attraction, placeId?: string) => void;
+  ratedSearchSlot?: HTMLElement | null;
   /** Places the walker is being told about right now (walking only). */
   callouts?: Announcement[];
   onCalloutSelect?: (announcement: Announcement) => void;
@@ -146,6 +155,8 @@ function PositionFollower({
   currentPosition,
   followPosition = false,
   onLayers,
+  mapFull,
+  onMapFull,
   routeGeometry,
   walkedGeometry,
   hudInset = false,
@@ -155,6 +166,8 @@ function PositionFollower({
   currentPosition?: Coordinates;
   followPosition?: boolean;
   onLayers?: () => void;
+  mapFull?: boolean;
+  onMapFull?: (on: boolean) => void;
   routeGeometry?: Coordinates[];
   walkedGeometry?: Coordinates[];
   hudInset?: boolean;
@@ -226,6 +239,8 @@ function PositionFollower({
         onFitRoute={followPosition && (routeGeometry?.length ?? 0) > 1 ? fitWholeRoute : undefined}
         fitting={held}
         onLayers={onLayers}
+        mapFull={mapFull}
+        onMapFull={onMapFull}
         lang={lang}
       />
     </>
@@ -250,6 +265,8 @@ export default function MapView({
   onTogglePin,
   hudInset = false,
   onOpenDetails,
+  mapFull,
+  onMapFull,
   callouts,
   onCalloutSelect,
   previewRoutes,
@@ -292,6 +309,8 @@ export default function MapView({
         currentPosition={currentPosition}
         followPosition={followPosition}
         onLayers={onOpenDetails}
+        mapFull={mapFull}
+        onMapFull={onMapFull}
         routeGeometry={routeGeometry}
         walkedGeometry={walkedGeometry}
         hudInset={hudInset}

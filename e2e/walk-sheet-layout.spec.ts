@@ -34,6 +34,12 @@ async function share(page: Page) {
   });
 }
 
+/** Peek's real height: the numbers arrive a moment after the walk starts. */
+async function settled(page: Page) {
+  await expect(page.getByTestId("walk-stats")).toBeVisible();
+  await page.waitForTimeout(600);
+}
+
 const handle = (page: Page) => page.getByRole("button", { name: "Expand or collapse" });
 
 for (const viewport of [
@@ -100,6 +106,7 @@ test.describe("touch", () => {
       await page.waitForTimeout(400);
     }
 
+    await settled(page);
     const section = (await share(page)).section;
     const peek = (await share(page)).sheet;
     const toHalf = Math.round(section * 0.45 - peek);
@@ -111,7 +118,56 @@ test.describe("touch", () => {
     await expect(hud).toHaveAttribute("data-sheet", "full");
     await swipe("walk-turn-deck", Math.round(section * 0.4));
     await expect(hud).toHaveAttribute("data-sheet", "half");
+    // A long drag down ends at one of the two low states: peek, or the mini bar under it (its own test is below).
     await swipe("walk-turn-deck", Math.round(section * 0.35));
+    await expect(hud).toHaveAttribute("data-sheet", /^(peek|mini)$/);
+  });
+});
+
+test.describe("a small phone", () => {
+  // 360x640 is what is left of a common phone once the browser's own bars are on screen.
+  test.use({ hasTouch: true, viewport: { width: 360, height: 640 } });
+
+  test("peek fits, a drag down gives the mini bar, and map mode takes the tab bar away", async ({ page }) => {
+    await startWalk(page);
+    const hud = page.getByTestId("walk-hud");
+    await settled(page);
+    const peek = await share(page);
+    expect(peek.sheet / peek.section).toBeLessThanOrEqual(0.62 + 0.01);
+
+    // The map's button column ends above the sheet, with room for the attribution line.
+    const column = (await page.getByRole("button", { name: "Map layers" }).boundingBox())!;
+    const sheetBox = (await hud.boundingBox())!;
+    console.log(`MEASURE 360x640 section=${Math.round(peek.section)} peek=${Math.round((100 * peek.sheet) / peek.section)}% column-gap=${Math.round(sheetBox.y - column.y - column.height)}px`);
+    await page.screenshot({ path: `${process.env.SHOT_DIR ?? "test-results"}/phone-peek.png` });
+
+    const cdp = await page.context().newCDPSession(page);
+    const box = (await page.getByTestId("walk-turn-deck").boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 10; i += 1) {
+      await page.waitForTimeout(60);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + (peek.sheet * i) / 10 }] });
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(hud).toHaveAttribute("data-sheet", "mini");
+    await page.waitForTimeout(400);
+    const mini = await share(page);
+    console.log(`MEASURE mini=${Math.round(mini.sheet)}px ${Math.round((100 * mini.sheet) / mini.section)}%`);
+    expect(mini.sheet / mini.section).toBeLessThanOrEqual(0.18);
+    await expect(page.getByTestId("map-credits")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId("walk-mini-ask")).toBeVisible();
+    await expect(page.getByRole("navigation").filter({ visible: true })).toHaveCount(0);
+    await page.screenshot({ path: `${process.env.SHOT_DIR ?? "test-results"}/phone-mini.png` });
+
+    // The same button leaves it again.
+    await page.getByRole("button", { name: "Leave full map" }).click();
+    await expect(hud).toHaveAttribute("data-sheet", "peek");
+    await page.getByRole("button", { name: "Full map" }).click();
+    await expect(hud).toHaveAttribute("data-sheet", "mini");
+    // The handle floats over the mini bar's top; a tap there is the same tap.
+    await page.getByTestId("walk-sheet-header").tap({ position: { x: 180, y: 32 } });
     await expect(hud).toHaveAttribute("data-sheet", "peek");
   });
 });

@@ -81,7 +81,7 @@ function Shell({ greetingName, suggestedPace, suggestedCategories }: AppShellPro
           bridge={bridge}
           onNavigate={navigate}
           active={plannerShown}
-          bottomBar
+          bottomBar={!live.mapFull}
         />
       </ScreenBoundary>
       {view === "home" ? (
@@ -100,7 +100,7 @@ function Shell({ greetingName, suggestedPace, suggestedCategories }: AppShellPro
         </ScreenBoundary>
       ) : null}
 
-      {live.chatFull ? null : <TabBar view={view} lang={lang} friendBadge={live.friendRequests} walkLive={live.walkLive} onNavigate={navigate} />}
+      {live.chatFull || live.mapFull ? null : <TabBar view={view} lang={lang} friendBadge={live.friendRequests} walkLive={live.walkLive} onNavigate={navigate} />}
       <Rail view={view} lang={lang} friendBadge={live.friendRequests} walkLive={live.walkLive} onNavigate={navigate} />
     </div>
   );

@@ -11,3 +11,16 @@ export function setActiveAccess(access: unknown): void {
 export function accessBody(): { access?: Access } {
   return active ? { access: active } : {};
 }
+
+const offListeners = new Set<() => void>();
+
+/** The walker switched the mode off by hand: everything that holds its own copy (the planner chat's pill) drops it too. */
+export function turnOffActiveAccess(): void {
+  active = undefined;
+  offListeners.forEach((listener) => listener());
+}
+
+export function onAccessTurnedOff(listener: () => void): () => void {
+  offListeners.add(listener);
+  return () => void offListeners.delete(listener);
+}

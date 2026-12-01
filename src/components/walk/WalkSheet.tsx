@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 
-export type SheetState = "peek" | "half" | "full";
+export type SheetState = "mini" | "peek" | "half" | "full";
 
 /**
  * From md the sheet no longer runs edge to edge. It floats over the map with the map's own bottom strip left clear (Google's
@@ -17,14 +17,25 @@ const HALF_SHARE = 0.45;
 /** A release faster than this (px/ms) is a flick: it goes all the way in its direction. */
 const FLICK = 0.8;
 const MOVE_PX = 6;
+const MIN_SAMPLE_MS = 8;
+/** The mini bar (one deck line, the credits and the padding) when there is nothing to measure it from. */
+const MINI_H = 96;
+
+/** Mini and peek rest at their content's own height. */
+const collapsed = (state: SheetState) => state === "mini" || state === "peek";
 
 interface Drag {
   startY: number;
   startH: number;
+  /** The lowest the sheet goes: the mini bar. */
+  floorH: number;
+  /** Peek's height; the map is sized to it while the finger holds the sheet. */
   minH: number;
   maxH: number;
   lastY: number;
   lastT: number;
+  /** Where the finger is now. */
+  atY: number;
   v: number;
   moved: boolean;
   /** No layout (jsdom, or a hidden page): fall back to one step per drag. */
@@ -32,10 +43,11 @@ interface Drag {
 }
 
 /**
- * The walk's bottom sheet: one opaque surface with a drag handle. The owner (WalkHud) holds which content shows: PEEK
+ * The walk's bottom sheet: one opaque surface with a drag handle. The owner (WalkHud) holds which content shows: MINI
+ * (one deck line and the credits, so the map gets the screen), PEEK
  * (deck and numbers), HALF (adds Ask, End walk, "coming up") or FULL (the same, as tall as it goes). The sheet follows
- * the finger (one rAF write per frame, no React render) and on release snaps to the nearest of the three, or all the way
- * on a flick. Drag from the handle or the deck; from the body when it cannot scroll any further that way (native
+ * the finger (one rAF write per frame, no React render) and on release snaps to the nearest of the four, or all the way
+ * on a flick (a flick down from half or full stops at peek, so the deck is not lost by accident). Drag from the handle or the deck; from the body when it cannot scroll any further that way (native
  * non-passive touch listeners, so the browser's own scroll is not fought). Tap toggles on the handle only.
  */
 export function WalkSheet({
@@ -98,7 +110,7 @@ export function WalkSheet({
   /** Where an expanded sheet rests, or null (content height) when there is no layout to measure. */
   const restHeight = (forState: SheetState): number | null => {
     const sec = sectionH();
-    if (!sec || forState === "peek") return null;
+    if (!sec || collapsed(forState)) return null;
     if (forState === "full") return maxHeight();
     return Math.min(Math.max(Math.round(sec * HALF_SHARE), minHRef.current), maxHeight());
   };
@@ -106,10 +118,10 @@ export function WalkSheet({
   // A state change from outside a drag (a tap, the off-route card): collapsed is content height, expanded its resting height.
   useLayoutEffect(() => {
     if (drag.current || settleTimer.current !== null) return;
-    if (state === "peek") {
+    if (collapsed(state)) {
       setHeight(null, false);
       const node = el.current;
-      if (node && node.offsetHeight > 0) minHRef.current = node.offsetHeight;
+      if (state === "peek" && node && node.offsetHeight > 0) minHRef.current = node.offsetHeight;
     } else setHeight(restHeight(state), false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
@@ -117,7 +129,7 @@ export function WalkSheet({
   // The URL bar or a rotation changes the section: measure the resting height again.
   useEffect(() => {
     const refit = () => {
-      if (drag.current || stateRef.current === "peek") return;
+      if (drag.current || collapsed(stateRef.current)) return;
       const h = restHeight(stateRef.current);
       if (h !== null) setHeight(h, false);
     };
@@ -138,6 +150,13 @@ export function WalkSheet({
     [],
   );
 
+  /** How tall the mini bar will be: measured while it is up, else its 44px line plus the credits and the padding. */
+  const miniHeight = (shown: number) => {
+    if (stateRef.current === "mini" && shown > 0) return shown;
+    const credits = body.current?.querySelector<HTMLElement>('[data-testid="map-credits"]')?.offsetHeight ?? 0;
+    return credits > 0 ? 44 + credits + 22 : MINI_H;
+  };
+
   const begin = (y: number) => {
     const node = el.current;
     if (!node) return;
@@ -149,27 +168,33 @@ export function WalkSheet({
     if (stateRef.current === "peek" && startH > 0) minHRef.current = startH;
     const maxH = maxHeight();
     const minH = minHRef.current || Math.round(sectionH() * 0.25);
-    drag.current = { startY: y, startH, minH, maxH, lastY: y, lastT: performance.now(), v: 0, moved: false, stepOnly: !(maxH > minH) };
+    const floorH = Math.min(miniHeight(startH), minH);
+    drag.current = { startY: y, startH, floorH, minH, maxH, lastY: y, atY: y, lastT: performance.now(), v: 0, moved: false, stepOnly: !(maxH > minH) };
   };
 
   const move = (y: number) => {
     const d = drag.current;
     if (!d) return;
     const dy = y - d.startY;
+    d.atY = y;
     if (!d.moved) {
       if (Math.abs(dy) < MOVE_PX) return;
       d.moved = true;
       if (d.stepOnly) return;
-      onDragRef.current?.(true, d.minH);
+      onDragRef.current?.(true, stateRef.current === "mini" ? d.floorH : d.minH);
       if (el.current) el.current.style.transition = "none";
     }
     if (d.stepOnly) return;
     const now = performance.now();
     const dt = now - d.lastT;
-    if (dt > 0) d.v = 0.6 * ((y - d.lastY) / dt) + 0.4 * d.v;
-    d.lastY = y;
-    d.lastT = now;
-    const h = Math.min(Math.max(d.startH - dy, d.minH), d.maxH);
+    // A drag taken over from the content starts and first moves in the same instant: over so short a time any step
+    // looks like a flick, so speed is read only across a real stretch of time.
+    if (dt >= MIN_SAMPLE_MS) {
+      d.v = 0.6 * ((y - d.lastY) / dt) + 0.4 * d.v;
+      d.lastY = y;
+      d.lastT = now;
+    }
+    const h = Math.min(Math.max(d.startH - dy, d.floorH), d.maxH);
     pendingH.current = h;
     if (frame.current === null) {
       frame.current = -1;
@@ -189,17 +214,17 @@ export function WalkSheet({
       frame.current = null;
     }
     if (!d) return;
-    const dy = y === null ? d.lastY - d.startY : y - d.startY;
+    const dy = y === null ? d.atY - d.startY : y - d.startY;
     if (!d.moved && Math.abs(dy) < MOVE_PX) return; // a tap: the handle's click handles it
     dragged.current = true;
     const cur = stateRef.current;
     if (d.stepOnly) {
       if (y === null) return;
-      if (dy < 0) onStateRef.current(cur === "peek" ? "half" : "full");
-      else onStateRef.current(cur === "full" ? "half" : "peek");
+      if (dy < 0) onStateRef.current(cur === "mini" ? "peek" : cur === "peek" ? "half" : "full");
+      else onStateRef.current(cur === "full" ? "half" : cur === "half" ? "peek" : "mini");
       return;
     }
-    const h = Math.min(Math.max(d.startH - dy, d.minH), d.maxH);
+    const h = Math.min(Math.max(d.startH - dy, d.floorH), d.maxH);
     const flickDown = d.v > FLICK;
     const flickUp = d.v < -FLICK;
     const finish = (after: () => void) => {
@@ -210,13 +235,13 @@ export function WalkSheet({
       }, 200);
     };
     const halfH = Math.min(Math.max(Math.round(sectionH() * HALF_SHARE), d.minH), d.maxH);
-    const rests: [SheetState, number][] = [["peek", d.minH], ["half", halfH], ["full", d.maxH]];
-    const [target, final] = flickDown ? rests[0] : flickUp ? rests[2] : rests.reduce((best, next) => (Math.abs(next[1] - h) < Math.abs(best[1] - h) ? next : best));
+    const rests: [SheetState, number][] = [["mini", d.floorH], ["peek", d.minH], ["half", halfH], ["full", d.maxH]];
+    const [target, final] = flickDown ? rests[collapsed(cur) ? 0 : 1] : flickUp ? rests[3] : rests.reduce((best, next) => (Math.abs(next[1] - h) <= Math.abs(best[1] - h) ? next : best));
     setHeight(final, true);
-    if (target === "peek") {
+    if (collapsed(target)) {
       finish(() => {
         setHeight(null, false);
-        onStateRef.current("peek");
+        onStateRef.current(target);
       });
       return;
     }
@@ -276,7 +301,7 @@ export function WalkSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const tap = () => onState(state === "peek" ? "half" : state === "half" ? "peek" : "half");
+  const tap = () => onState(state === "mini" ? "peek" : state === "peek" ? "half" : state === "half" ? "peek" : "half");
 
   return (
     <div

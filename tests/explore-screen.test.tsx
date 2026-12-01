@@ -121,14 +121,16 @@ describe("What's around", () => {
 });
 
 import { renderHook } from "@testing-library/react";
-import { MapGlyphs } from "@/components/map/MapGlyphs";
+import { WalkHud } from "@/components/walk/WalkHud";
 import { WalkChatBox } from "@/components/walk/WalkChatBox";
 import { useWalkChat } from "@/lib/hooks/useWalkChat";
 
 describe("during a walk (E3)", () => {
-  it("the map has a star button that opens What's around", () => {
+  it("the open walk sheet has a button that opens What's around", () => {
     const onExplore = vi.fn();
-    render(<MapGlyphs showFollow following onFollow={vi.fn()} onLayers={vi.fn()} onExplore={onExplore} lang="he" />);
+    render(<WalkHud lang="he" alert={null} stats={null} onExplore={onExplore} onDetails={() => {}} onEndWalk={() => {}} />);
+    expect(screen.queryByRole("button", { name: "מה יש סביבי" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "הרחבה או כיווץ" }));
     fireEvent.click(screen.getByRole("button", { name: "מה יש סביבי" }));
     expect(onExplore).toHaveBeenCalledTimes(1);
   });

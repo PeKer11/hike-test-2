@@ -251,6 +251,36 @@ export class DiscoveryLoader {
       : false;
   }
 
+  private walkerAlongM = 0;
+
+  /** Where the walker is along the route, for what is drawn on the map. */
+  noteWalker(alongM: number): void {
+    this.walkerAlongM = alongM;
+  }
+
+  /**
+   * Places for the map's free layer, from what this walk already downloaded: named, beside the route and still ahead,
+   * not a stop and not visited or turned down. Notable ones first.
+   */
+  mapPlaces(exclude: ReadonlySet<string>, limit = 12): { attraction: Attraction; offRouteM: number; notable: boolean }[] {
+    return this.items()
+      .filter(
+        (i) =>
+          (i.tier === "registered" || i.tier === "crowd-signal") &&
+          i.attraction.name.trim() !== "" &&
+          !exclude.has(i.attraction.id) &&
+          i.state !== "dismissed" &&
+          i.state !== "visited" &&
+          i.state !== "added" &&
+          i.frame !== null &&
+          Math.abs(i.frame.lateralM) <= NEARBY_CORRIDOR_RADIUS_M &&
+          i.frame.alongM >= this.walkerAlongM,
+      )
+      .sort((a, b) => Number(b.notable) - Number(a.notable) || b.score - a.score)
+      .slice(0, limit)
+      .map((i) => ({ attraction: i.attraction, offRouteM: Math.abs(i.frame?.lateralM ?? 0), notable: i.notable }));
+  }
+
   /** Amenities (water, toilets) collected so far. */
   amenities(): NearbyPlace[] {
     return [...this.amenityPlaces.values()];
@@ -263,6 +293,7 @@ export class DiscoveryLoader {
     preferred: AttractionCategory[] = [],
   ): void {
     this.geometry = geometry;
+    this.walkerAlongM = 0;
     this.cumDist = cumulativeDistances(geometry);
     this.speedMpm = speedMpm > 0 ? speedMpm : this.speedMpm;
     this.preferred = preferred;
@@ -446,6 +477,7 @@ export class DiscoveryLoader {
 
   reset(): void {
     this.generation += 1;
+    this.walkerAlongM = 0;
     this.col = emptyCollection();
     this.geometry = [];
     this.cumDist = [];

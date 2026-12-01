@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MapCredits } from "@/components/map/MapCredits";
 import { WalkAlertCard, type WalkAlert } from "@/components/walk/WalkAlertCard";
 import { WalkChatScreen } from "@/components/walk/WalkChatScreen";
-import { CheckIcon, CloseIcon, StopIcon, WarnIcon } from "@/components/ui/icons";
+import { CheckIcon, StopIcon, WarnIcon } from "@/components/ui/icons";
 import { TraikeLockup } from "@/components/ui/TraikeMark";
 import { WalkSheet, type SheetState } from "@/components/walk/WalkSheet";
 import { WalkStatsBar, type WalkStatsData } from "@/components/walk/WalkStatsBar";
@@ -49,8 +49,13 @@ interface WalkHudProps {
   onEndWalk: () => void;
   /** Other data credits that apply now (WorldCover, Open-Meteo), added to the routing credit at the bottom of the sheet. */
   creditExtras?: string[];
-  /** The walk is routed for a stroller / wheelchair; one tap turns that off for later rebuilds. */
-  access?: { mode: "stroller" | "wheelchair"; onRemove: () => void } | null;
+  /** The walk is routed for a stroller / wheelchair: a glyph on the deck explains it and can turn it off (`forget` also drops the remembered fact). */
+  access?: { mode: "stroller" | "wheelchair"; fromMemory?: boolean; onRemove: (forget: boolean) => void } | null;
+  /** Map mode: the sheet is the mini bar and the shell clears the screen. Without an owner the HUD holds it itself. */
+  mapFull?: boolean;
+  onMapFull?: (on: boolean) => void;
+  /** "What's around" the route, on the open sheet. */
+  onExplore?: () => void;
 }
 
 /**
@@ -63,13 +68,34 @@ interface WalkHudProps {
  * map ends exactly above it (Google's logo and terms stay visible; Leaflet's
  * attribution is lifted clear of it).
  */
-export function WalkHud({ alert, notice = null, sharing = null, center, sheet, chat, stats, gpsState = "idle", lang = "en", nextStop, stopProgress = null, half, openTick = 0, onDetails, onEndWalk, creditExtras, access = null }: WalkHudProps) {
-  const [sheetState, setSheetState] = useState<SheetState>("peek");
-  // A direction offer (inside the sheet) and the off-route card (over the map) both need room: when one appears, a raised sheet steps down to peek.
-  const needsRoom = Boolean(sheet) || Boolean(center);
+export function WalkHud({ alert, notice = null, sharing = null, center, sheet, chat, stats, gpsState = "idle", lang = "en", nextStop, stopProgress = null, half, openTick = 0, onDetails, onEndWalk, creditExtras, access = null, mapFull, onMapFull, onExplore }: WalkHudProps) {
+  const [raised, setSheetState] = useState<Exclude<SheetState, "mini">>("peek");
+  const [ownFull, setOwnFull] = useState(false);
+  const full = mapFull ?? ownFull;
+  const setFull = (on: boolean) => (onMapFull ?? setOwnFull)(on);
+  const sheetState: SheetState = full ? "mini" : raised;
+  const goTo = (next: SheetState) => {
+    if (next !== "mini") setSheetState(next);
+    else setSheetState("peek"); // leaving the mini bar lands on peek
+    if ((next === "mini") !== full) setFull(next === "mini");
+  };
+  // Map mode entered from outside (the map's button) also leaves peek underneath.
+  useEffect(() => {
+    if (full) setSheetState("peek");
+  }, [full]);
+  // A direction offer lives inside the sheet, so it lifts the mini bar to peek; the off-route card is drawn over the map
+  // and does not. Either one steps a raised sheet down to peek.
+  const offering = Boolean(sheet);
+  const offRoute = Boolean(center);
+  const needsRoom = offering || offRoute;
   useEffect(() => {
     if (needsRoom) setSheetState("peek");
   }, [needsRoom]);
+  useEffect(() => {
+    if (offering && full) setFull(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offering]);
+  const [accessOpen, setAccessOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const seenTick = useRef(openTick);
   useEffect(() => {
@@ -79,7 +105,6 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
   }, [openTick]);
   const chatDraft = useRef("");
   // An off-route card that goes up while the chat covers the map must be seen. (Its own Talk button opens the chat later.)
-  const offRoute = Boolean(center);
   useEffect(() => {
     if (offRoute) setChatOpen(false);
   }, [offRoute]);
@@ -150,12 +175,14 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
       {/* The Traike logo and the stop chip float on the map; the right edge is left clear for the map's button column. */}
       <div dir={lang === "he" ? "rtl" : "ltr"} className="absolute inset-x-0 top-[max(12px,env(safe-area-inset-top))] flex items-center gap-2 pl-3.5 pr-[60px]">
         {/* The logo, not a control: no box, no lip, nothing under it to tap (touches go through to the map). */}
-        <TraikeLockup
-          data-testid="walk-logo"
-          markSize={26}
-          textClassName="sr-only"
-          className="pointer-events-none shrink-0 select-none text-[#FFF7EC] [text-shadow:0_0_3px_rgba(27,38,32,0.7),0_1px_8px_rgba(27,38,32,0.6)]"
-        />
+        {full ? null : (
+          <TraikeLockup
+            data-testid="walk-logo"
+            markSize={26}
+            textClassName="sr-only"
+            className="pointer-events-none shrink-0 select-none text-[#FFF7EC] [text-shadow:0_0_3px_rgba(27,38,32,0.7),0_1px_8px_rgba(27,38,32,0.6)]"
+          />
+        )}
         {stopProgress && stopProgress.total > 0 ? (
           <span dir="auto" data-testid="walk-stop-chip" className="tk-paper-tag pointer-events-auto !gap-1.5 !px-2.5 !text-[15px]">
             <span aria-hidden className="tk-champagne-ring !border-[var(--tk-tk-ink)] !bg-[var(--tk-cream)]" />
@@ -172,10 +199,23 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
       <WalkSheet
         sheetRef={stackRef}
         state={sheetState}
-        onState={setSheetState}
+        onState={goTo}
         onDragChange={onDragChange}
         label={t.handle}
-        deck={nextStop ? <WalkTurnDeck label={t.nextStop} name={nextStop.name} minutes={nextStop.minutes} minUnit={t.minUnit} arriveLabel={t.arrive} /> : undefined}
+        deck={
+          nextStop ? (
+            <WalkTurnDeck
+              label={t.nextStop}
+              name={nextStop.name}
+              minutes={nextStop.minutes}
+              minUnit={t.minUnit}
+              arriveLabel={t.arrive}
+              compact={sheetState === "mini"}
+              ask={typeof chat === "function" ? { label: t.ask, onOpen: () => setChatOpen(true) } : undefined}
+              access={access ? { mode: access.mode, label: t.accessLine[access.mode], onOpen: () => setAccessOpen((open) => !open) } : undefined}
+            />
+          ) : undefined
+        }
       >
         {/* At rest the way to the chat is in plain sight: no drag to discover. */}
         {sheetState === "peek" && typeof chat === "function" ? (
@@ -189,19 +229,26 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
             <span className="min-w-0 flex-1 truncate">{t.ask}</span>
           </button>
         ) : null}
-        {access ? (
-          <button
-            type="button"
-            data-testid="walk-access-chip"
-            aria-label={`${t.accessOff}: ${t.accessChip[access.mode]}`}
-            onClick={access.onRemove}
-            className="flex min-h-9 shrink-0 items-center gap-2 self-start rounded-full bg-forest/10 px-3 text-[14px] font-semibold text-forest"
-          >
-            {t.accessChip[access.mode]} <CloseIcon className="h-4 w-4" />
-          </button>
+        {access && accessOpen && sheetState !== "mini" ? (
+          <div role="group" data-testid="walk-access-card" className="flex shrink-0 flex-wrap items-center gap-x-2 rounded-2xl bg-forest/10 px-3 py-1 text-[15px] font-medium text-forest">
+            <span className="min-w-0 flex-1 py-2">{(access.fromMemory ? t.accessRemembered : t.accessLine)[access.mode]}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setAccessOpen(false);
+                access.onRemove(Boolean(access.fromMemory));
+              }}
+              className="min-h-11 shrink-0 rounded-full px-3 font-semibold text-terra"
+            >
+              {access.fromMemory ? t.accessForget : t.accessOff}
+            </button>
+            <button type="button" onClick={() => setAccessOpen(false)} className="min-h-11 shrink-0 rounded-full px-3 font-semibold">
+              {t.accessKeep}
+            </button>
+          </div>
         ) : null}
         {sheet ?? (alert ? <WalkAlertCard key={alert.id} alert={alert} /> : null)}
-        {gpsLabel ? (
+        {gpsLabel && sheetState !== "mini" ? (
           <div
             role="status"
             data-testid="gps-chip"
@@ -214,7 +261,7 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
             {gpsLabel}
           </div>
         ) : null}
-        {sharing ? (
+        {sharing && sheetState !== "mini" ? (
           <div data-testid="walk-sharing" className="flex items-center justify-between gap-2 rounded-2xl bg-forest/10 px-3 text-[15px] font-medium text-forest">
             <span className="flex items-center gap-2 py-2">
               <span aria-hidden className="h-2 w-2 rounded-full bg-forest" />
@@ -241,8 +288,8 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
             ) : null}
           </div>
         ) : null}
-        {stats ? <WalkStatsBar stats={stats} lang={lang} /> : null}
-        {sheetState !== "peek" ? (
+        {stats && sheetState !== "mini" ? <WalkStatsBar stats={stats} lang={lang} /> : null}
+        {sheetState === "half" || sheetState === "full" ? (
           <div className="flex flex-wrap items-center gap-2">
             {typeof chat === "function" ? chat({ open: false, setOpen: setChatOpen }) : chat}
             <button
@@ -264,12 +311,19 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
         ) : null}
         {/* The route line is openrouteservice's: its credit is always on screen, here rather than on the map's edge. */}
         <MapCredits extra={creditExtras} />
-        {sheetState !== "peek" ? (
+        {sheetState === "half" || sheetState === "full" ? (
           <>
             {half}
-            <button type="button" onClick={onDetails} className="tk-btn tk-btn-secondary min-h-[44px] self-start">
-              {t.details}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={onDetails} className="tk-btn tk-btn-secondary min-h-[44px]">
+                {t.details}
+              </button>
+              {onExplore ? (
+                <button type="button" onClick={onExplore} className="tk-btn tk-btn-secondary min-h-[44px]">
+                  {t.explore}
+                </button>
+              ) : null}
+            </div>
           </>
         ) : null}
       </WalkSheet>

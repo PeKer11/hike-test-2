@@ -82,6 +82,28 @@ describe("rated-places layer: when it searches", () => {
     expect(searchNearby).toHaveBeenCalledTimes(1);
   });
 
+  it("a walk starting near the planning map's search costs nothing; far from it, it only offers to search", async () => {
+    const view = render(<GoogleRecommendedLayer enabled />);
+    await wait(1600);
+    view.unmount();
+    searchNearby.mockClear();
+    centre = { lat: 32.1005, lng: 34.8 };
+    render(<GoogleRecommendedLayer enabled />);
+    await wait(61_000);
+    expect(searchNearby).not.toHaveBeenCalled();
+  });
+
+  it("puts search-this-area in the pill row's slot", async () => {
+    const slot = document.body.appendChild(document.createElement("span"));
+    render(<GoogleRecommendedLayer enabled lang="he" searchSlot={slot} />);
+    await wait(1600);
+    centre = { lat: 32.2, lng: 34.8 };
+    await idle();
+    await wait(1600);
+    expect(slot.textContent).toBe("חיפוש באזור הזה");
+    slot.remove();
+  });
+
   it("the walker's own tap searches at once, even zoomed out", async () => {
     zoom = 10;
     render(<GoogleRecommendedLayer enabled tapTick={1} />);

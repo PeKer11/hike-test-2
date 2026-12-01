@@ -1,4 +1,28 @@
+import type { ReactNode, SyntheticEvent } from "react";
+
 import { WalkIcon } from "@/components/shell/icons";
+import { ChatIcon, StrollerIcon, WheelchairIcon } from "@/components/ui/icons";
+
+/** A button on the deck: its press must not start a sheet drag, nor its click open or close the sheet. */
+function DeckButton({ label, testId, className, onPress, children }: { label: string; testId: string; className: string; onPress: () => void; children: ReactNode }) {
+  const keep = (e: SyntheticEvent) => e.stopPropagation();
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      data-testid={testId}
+      className={`relative z-20 ${className}`}
+      onPointerDown={keep}
+      onPointerUp={keep}
+      onClick={(e) => {
+        e.stopPropagation();
+        onPress();
+      }}
+    >
+      {children}
+    </button>
+  );
+}
 
 /** The clock time `minutes` from now, as 24-hour HH:MM (digits only, so it reads the same in Hebrew). */
 export function etaClock(minutes: number, now = Date.now()): string {
@@ -18,7 +42,13 @@ export function WalkTurnDeck({
   minUnit,
   arriveLabel,
   compact = false,
+  ask,
+  access,
 }: {
+  /** The mini bar's way to the chat. */
+  ask?: { label: string; onOpen: () => void };
+  /** The walk is routed for a stroller / wheelchair: its glyph takes the walker's place, and a tap explains it. */
+  access?: { mode: "stroller" | "wheelchair"; label: string; onOpen: () => void };
   /** Says what the clock at the end of the line is. */
   arriveLabel?: string;
   /** Chat mode: one 44px line ("next: X · 7 min") so the chat gets the room. */
@@ -32,8 +62,8 @@ export function WalkTurnDeck({
 }) {
   if (compact) {
     return (
-      <div data-testid="walk-turn-deck" data-variant="compact" className="tk-turn-deck -mx-4 flex h-11 items-center px-4 pt-2">
-        <p data-testid="walk-next-stop" dir="auto" className="min-w-0 truncate text-[16px] font-semibold">
+      <div data-testid="walk-turn-deck" data-variant="compact" className="tk-turn-deck -mx-4 flex h-11 items-center gap-2 px-4 pt-2">
+        <p data-testid="walk-next-stop" dir="auto" className="min-w-0 flex-1 truncate text-[16px] font-semibold">
           {label} · <bdi>{name}</bdi>
           {minutes !== null ? (
             <>
@@ -42,16 +72,30 @@ export function WalkTurnDeck({
             </>
           ) : null}
         </p>
+        {ask ? (
+          <DeckButton label={ask.label} testId="walk-mini-ask" onPress={ask.onOpen} className="-my-2 -me-2 grid h-11 w-11 shrink-0 place-items-center">
+            <ChatIcon className="h-6 w-6" />
+          </DeckButton>
+        ) : null}
       </div>
     );
   }
+  const Gear = access?.mode === "wheelchair" ? WheelchairIcon : StrollerIcon;
+  const square = "grid h-12 w-12 place-items-center rounded-[6px] border border-[var(--tk-hair)] bg-[var(--tk-cream)] text-[var(--tk-tk-ink)] shadow-[0_2px_0_var(--tk-lip)]";
+  const gear = access ? (
+    <DeckButton label={access.label} testId="walk-access-glyph" onPress={access.onOpen} className={`${square} shrink-0`}>
+      <Gear className="h-7 w-7" />
+    </DeckButton>
+  ) : null;
   return (
     <div data-testid="walk-turn-deck" data-variant="full" className="tk-turn-deck -mx-4 flex flex-col gap-2.5 px-4 pb-3.5 pt-8">
       {minutes !== null ? (
         <div className="grid grid-cols-[48px_1fr_48px] items-center gap-3">
-          <span aria-hidden className="grid h-12 w-12 place-items-center rounded-[6px] border border-[var(--tk-hair)] bg-[var(--tk-cream)] text-[var(--tk-tk-ink)] shadow-[0_2px_0_var(--tk-lip)]">
-            <WalkIcon className="h-6 w-6" />
-          </span>
+          {gear ?? (
+            <span aria-hidden className={square}>
+              <WalkIcon className="h-6 w-6" />
+            </span>
+          )}
           <p className="flex min-w-0 items-baseline gap-1.5">
             <bdi className="font-app-serif text-[54px] font-semibold leading-[0.88] tracking-[-0.03em] tabular-nums [font-variation-settings:'SOFT'_100,'WONK'_1]">{minutes}</bdi>
             <span className="text-[18px] font-semibold leading-none">{minUnit}</span>
@@ -65,6 +109,7 @@ export function WalkTurnDeck({
         dir="auto"
         className={`flex items-center justify-between gap-2 text-[16px] font-semibold ${minutes !== null ? "border-t border-[rgba(255,245,232,0.22)] pt-2" : ""}`}
       >
+        {minutes === null ? gear : null}
         <span className="min-w-0 truncate">
           {label} · <bdi>{name}</bdi>
         </span>

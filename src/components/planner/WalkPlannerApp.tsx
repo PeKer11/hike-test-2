@@ -1,8 +1,13 @@
 "use client";
 
 import { useConsentSync, useServerConsent } from "@/lib/hooks/useConsentSync";
-import { setActiveAccess, accessBody } from "@/lib/walk/active-access";
-import { isAccess } from "@/lib/walk/access";
+import dynamic from "next/dynamic";
+import { setActiveAccess, accessBody, turnOffActiveAccess } from "@/lib/walk/active-access";
+import { forgetAccessFacts } from "@/lib/walk/forget-access";
+import { PlacesLayerToggles } from "@/components/map/PlacesLayerToggles";
+import { useBrowserFullscreen } from "@/lib/hooks/useBrowserFullscreen";
+import { loadLayer, saveLayer } from "@/lib/map/layer-prefs";
+import { isAccess, type Access } from "@/lib/walk/access";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -11,10 +16,9 @@ import { DynamicMap } from "@/components/map";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ScreenBoundary } from "@/components/ui/ScreenBoundary";
 import { usesGoogleMap } from "@/components/map/DynamicMap";
-import { ExploreScreen } from "@/components/explore/ExploreScreen";
 import { MapCredits } from "@/components/map/MapCredits";
 import { WORLDCOVER_ATTRIBUTION } from "@/lib/types/landcover";
-import { DisplaySection, MapOptionsCard, PlacesSection } from "@/components/map/MapOptionsCard";
+import { DisplaySection, MapOptionsCard } from "@/components/map/MapOptionsCard";
 import { WalkSectionTitle, WalkSlot } from "@/components/walk/WalkDetails";
 import { WalkSettingsPanel } from "@/components/WalkSettingsPanel";
 import {
@@ -323,6 +327,9 @@ interface WalkPlannerAppProps {
   /** Ask the shell to move to another screen (e.g. after "walk again"). */
   onNavigate?: (view: AppView) => void;
 }
+
+// Browser only, like the map: it pulls in the Google map and, through it, Leaflet modules that touch `window` on import.
+const ExploreScreen = dynamic(() => import("@/components/explore/ExploreScreen").then((m) => m.ExploreScreen), { ssr: false });
 
 /** The ways of walking again this app can run. (Reverse arrives with variants.) */
 const WALK_AGAIN_SUPPORTED: ReadonlySet<WalkAgainMode> = new Set<WalkAgainMode>([
@@ -637,40 +644,35 @@ export function WalkPlannerApp({
   // Map controls that used to float over the map live in Details now.
   const asideRef = useRef<HTMLElement>(null);
   const [mapType, setMapTypeState] = useState<"map" | "satellite">("map");
-  // Rated places: on by default while planning (and saved), off at the start of every walk (and never saved).
-  const [ratedPlan, setRatedPlanState] = useState(false);
-  const [ratedWalk, setRatedWalkState] = useState(false);
+  // The two place layers: on by default, one saved choice each, the same while planning and walking.
+  const [placesOn, setPlacesOn] = useState(false);
+  const [topRated, setTopRatedState] = useState(false);
   // Only a tap in this visit opens the map just for the layer, and only a tap counts as the walker's own search.
   const [ratedShowsMap, setRatedShowsMap] = useState(false);
   const [ratedTap, setRatedTap] = useState(0);
-  const topRated = walkMode ? ratedWalk : ratedPlan;
+  const [ratedSearchSlot, setRatedSearchSlot] = useState<HTMLSpanElement | null>(null);
   useEffect(() => {
-    try {
-      setRatedPlanState(localStorage.getItem("traike.topRated.v1") !== "off");
-    } catch {
-      setRatedPlanState(true);
-    }
+    setPlacesOn(loadLayer("places"));
+    setTopRatedState(loadLayer("rated"));
   }, []);
-  useEffect(() => {
-    if (!walkMode) setRatedWalkState(false);
-  }, [walkMode]);
-  const ratedTapped = (on: boolean) => {
-    setRatedShowsMap(on);
+  const setPlacesLayer = (on: boolean) => {
+    setPlacesOn(on);
+    saveLayer("places", on);
+  };
+  const setRatedLayer = (on: boolean) => {
+    setTopRatedState(on);
+    saveLayer("rated", on);
+    setRatedShowsMap(on && !walkMode);
     if (on) setRatedTap((n) => n + 1);
   };
-  const setRatedPlan = (on: boolean) => {
-    setRatedPlanState(on);
-    ratedTapped(on);
-    try {
-      localStorage.setItem("traike.topRated.v1", on ? "on" : "off");
-    } catch {
-      // Storage blocked: the choice just won't persist.
-    }
+  // The walk's full map: the sheet at its mini bar, no tab bar, and the browser's own full screen where there is one.
+  const [walkMapFull, setWalkMapFull] = useState(false);
+  const enterBrowserFullscreen = useBrowserFullscreen(walkMapFull, () => setWalkMapFull(false));
+  const toggleWalkMapFull = (on: boolean) => {
+    setWalkMapFull(on);
+    if (on) enterBrowserFullscreen();
   };
-  const setRatedWalk = (on: boolean) => {
-    setRatedWalkState(on);
-    if (on) setRatedTap((n) => n + 1);
-  };
+  useBackToClose(walkMode && walkMapFull, () => setWalkMapFull(false), "traikeWalkMap");
   // "What's around" (R6-5): the full screen over the planner, or over the walk (places near the route, sheet at peek).
   const [chatFull, setChatFull] = useState(false);
   const [exploreOpen, setExploreOpen] = useState<false | "plan" | "walk">(false);
@@ -692,6 +694,10 @@ export function WalkPlannerApp({
   };
   // Back closes the walk's Details sheet; it must never leave a live walk.
   useBackToClose(walkMode && isDetailsOpen, () => setIsDetailsOpen(false), "traikeWalkDetails");
+  // Neither does the full map: another screen, or Details over it, ends it.
+  useEffect(() => {
+    if (!walkMode || (view !== undefined && view !== "walk") || isDetailsOpen) setWalkMapFull(false);
+  }, [walkMode, view, isDetailsOpen]);
   // Full-screen chat never outlives the screen it was opened on.
   useEffect(() => {
     setChatFull(false);
@@ -1236,6 +1242,7 @@ export function WalkPlannerApp({
       {
         walkLive: walkMode,
         chatFull,
+        mapFull: walkMode && walkMapFull,
         settings: walkSettings,
         signedIn: isSignedIn,
         // The Social tab badge counts friend requests and walk requests waiting for an answer.
@@ -1527,11 +1534,18 @@ export function WalkPlannerApp({
   const routeRulesRef = useRef<AssistantBuild["routeRules"]>(undefined);
   // Redraws the walk screen when the access chip changes the rules above.
   const [, setAccessRev] = useState(0);
-  const turnAccessOff = () => {
-    const { access: _off, presetAccess: _preset, ...rest } = (routeRulesRef.current ?? {}) as Record<string, unknown>;
+  const turnAccessOff = (mode: Access, forget: boolean) => {
+    const { access: _off, accessFrom: _from, presetAccess: _preset, ...rest } = (routeRulesRef.current ?? {}) as Record<string, unknown>;
     routeRulesRef.current = rest as AssistantBuild["routeRules"];
-    setActiveAccess(undefined);
+    turnOffActiveAccess();
     setAccessRev((n) => n + 1);
+    const t = walkCopy.hud.sheet[uiLang === "he" ? "he" : "en"];
+    setWalkNotice({ id: Date.now(), text: t.accessOffNotice[mode], tone: "ok" });
+    if (forget) {
+      void forgetAccessFacts(mode).then((done) => {
+        if (!done) setWalkNotice({ id: Date.now(), text: t.accessForgetFailed, tone: "warn" });
+      });
+    }
   };
 
   // The saved_walks row of the walk on screen, so finishing it updates the same row.
@@ -3869,6 +3883,7 @@ export function WalkPlannerApp({
           deviation.closestSegmentIndex,
           deviation.closestPointOnRoute,
         );
+        discovery.noteWalker(alongM);
         const planSpeedMps =
           1000 / (60 * (walkInputRef.current?.walkingPaceMinPerKm ?? DEFAULT_PACE_MIN_PER_KM));
         const measuredKmh = speedEstimatorRef.current?.current(update.timestamp);
@@ -4879,9 +4894,6 @@ export function WalkPlannerApp({
       mapType={mapType}
       onMapType={setMapType}
       showMapType={usesGoogleMap}
-      topRated={usesGoogleMap ? ratedPlan : undefined}
-      onTopRated={usesGoogleMap ? setRatedPlan : undefined}
-      topRatedNote={topRatedNote}
       lang={uiLang === "he" ? "he" : "en"}
     />
   );
@@ -5050,7 +5062,7 @@ export function WalkPlannerApp({
             </button>
           ) : null}
           {!walkMode && !hubTab && !isAdvancedOpen && usesGoogleMap && planMapHidden && (!view || view === "plan") ? (
-            <button type="button" onClick={() => setRatedPlan(true)} className="tk-bar w-full cursor-pointer rounded-[10px] @3xl:hidden">
+            <button type="button" onClick={() => setRatedLayer(true)} className="tk-bar w-full cursor-pointer rounded-[10px] @3xl:hidden">
               <span>{uiLang === "he" ? "מקומות מדורגים במפה" : "Top-rated places on the map"}</span>
               <StarIcon filled className="h-4 w-4" />
             </button>
@@ -5797,12 +5809,8 @@ export function WalkPlannerApp({
                 <>
                   <WalkSectionTitle walking order={10}>{walkCopy.hud.sheet[uiLang === "he" ? "he" : "en"].sections.walk}</WalkSectionTitle>
                   <WalkSectionTitle walking order={30}>{walkCopy.hud.sheet[uiLang === "he" ? "he" : "en"].sections.conditions}</WalkSectionTitle>
-                  {usesGoogleMap && <WalkSectionTitle walking order={40}>{walkCopy.hud.sheet[uiLang === "he" ? "he" : "en"].sections.places}</WalkSectionTitle>}
                   <WalkSectionTitle walking order={50}>{walkCopy.hud.sheet[uiLang === "he" ? "he" : "en"].sections.display}</WalkSectionTitle>
                   <WalkSectionTitle walking order={80}>{walkCopy.hud.sheet[uiLang === "he" ? "he" : "en"].sections.about}</WalkSectionTitle>
-                  <WalkSlot walking order={41}>
-                    <PlacesSection topRated={usesGoogleMap ? ratedWalk : undefined} onTopRated={usesGoogleMap ? setRatedWalk : undefined} topRatedNote={topRatedNote} lang={uiLang === "he" ? "he" : "en"} />
-                  </WalkSlot>
                   <WalkSlot walking order={51}>
                     <DisplaySection id="walk-details-display" mapType={mapType} onMapType={setMapType} showMapType={usesGoogleMap} lang={uiLang === "he" ? "he" : "en"} />
                   </WalkSlot>
@@ -6068,7 +6076,7 @@ export function WalkPlannerApp({
               setOffRouteDismissed(false);
               setWalkNotice(null);
             }}
-            className="absolute left-1/2 top-3 z-[700] flex h-11 -translate-x-1/2 items-center rounded-full border border-forest/20 bg-paper px-4 text-sm font-semibold text-forest shadow-tk-card"
+            className="absolute left-1/2 top-[calc(max(12px,env(safe-area-inset-top))+100px)] z-[590] flex h-11 -translate-x-1/2 items-center rounded-full border border-forest/20 bg-paper px-4 text-sm font-semibold text-forest shadow-tk-card"
           >
             {walkCopy.offRouteCard[uiLang === "he" ? "he" : "en"].pill(offRouteMeters)}
           </button>
@@ -6085,26 +6093,39 @@ export function WalkPlannerApp({
           </button>
         ) : null}
         {!walkMode && !hubTab && usesGoogleMap ? (
-          <div className="absolute end-3 top-3 z-[700] flex gap-2">
-            <button
-              type="button"
-              onClick={() => setRatedPlan(!ratedPlan)}
-              aria-pressed={ratedPlan}
-              aria-label={uiLang === "he" ? "שכבת מקומות מדורגים" : "Top-rated places layer"}
-              className={`flex h-11 items-center gap-1 rounded-full border border-forest/20 px-3 text-sm font-semibold shadow-tk-card ${ratedPlan ? "bg-forest text-on-accent" : "bg-paper text-forest"}`}
-            >
-              <StarIcon filled={ratedPlan} className="h-4 w-4" />
-              {uiLang === "he" ? "מדורגים" : "Top rated"}
-            </button>
+          <PlacesLayerToggles
+            places={placesOn}
+            rated={topRated}
+            onPlaces={setPlacesLayer}
+            onRated={setRatedLayer}
+            lang={uiLang === "he" ? "he" : "en"}
+            searchSlot={setRatedSearchSlot}
+            className="inset-x-3 top-3 justify-end"
+          >
             <button
               type="button"
               onClick={() => setExploreOpen("plan")}
               aria-label={uiLang === "he" ? "מה יש סביבי, מהמפה" : "What's around, from the map"}
-              className="flex h-11 items-center rounded-full bg-terra px-3 text-sm font-semibold text-on-accent shadow-tk-card"
+              className="pointer-events-auto flex h-11 items-center rounded-full bg-terra px-3 text-sm font-semibold text-on-accent shadow-tk-card"
             >
               {uiLang === "he" ? "מה יש סביבי" : "What's around"}
             </button>
-          </div>
+            {topRatedNote ? <span role="status" className="rounded-full bg-paper px-3 py-1 text-[13px] text-forest shadow-tk-card">{topRatedNote}</span> : null}
+          </PlacesLayerToggles>
+        ) : null}
+        {walkMode && usesGoogleMap ? (
+          // Under the walk HUD's layer, so a raised sheet and the full-screen chat cover them. On the left: the button column is on the right.
+          <PlacesLayerToggles
+            places={placesOn}
+            rated={topRated}
+            onPlaces={setPlacesLayer}
+            onRated={setRatedLayer}
+            lang={uiLang === "he" ? "he" : "en"}
+            searchSlot={setRatedSearchSlot}
+            className="!z-[590] left-3.5 top-[calc(max(12px,env(safe-area-inset-top))+48px)] max-w-[calc(100%-76px)]"
+          >
+            {topRatedNote ? <span role="status" className="rounded-full bg-paper px-3 py-1 text-[13px] text-forest shadow-tk-card">{topRatedNote}</span> : null}
+          </PlacesLayerToggles>
         ) : null}
         <ScreenBoundary name="map" {...guard}><DynamicMap
           waypoints={walkPreview?.waypoints ?? waypoints}
@@ -6146,12 +6167,18 @@ export function WalkPlannerApp({
           mapType={mapType}
           nextStopId={walkMode ? (stopsAhead(waypoints, visitedAttractionIds)[0]?.id ?? null) : undefined}
           topRated={topRated}
+          placesLayer={placesOn}
+          routePlaces={walkMode && placesOn ? discoveryRef.current?.mapPlaces(new Set([...waypoints.map((w) => w.id), ...visitedAttractionIds])) : undefined}
+          // Mid-walk a place is a change to the walk: one card in the chat, approved or not there.
+          onAddPlace={walkPhase === "walking" ? (place) => walkChat.propose({ name: place.name, coordinates: place.coordinates, category: place.category }) : addMapPlaceToWalk}
+          onAddRated={walkPhase === "walking" ? (place, placeId) => walkChat.propose({ name: place.name, coordinates: place.coordinates, category: place.category, ...(placeId ? { placeId } : {}) }) : addMapPlaceToWalk}
+          ratedSearchSlot={ratedSearchSlot}
+          mapFull={walkMapFull}
+          onMapFull={walkMode ? toggleWalkMapFull : undefined}
           onTopRatedNote={setTopRatedNote}
           topRatedTap={ratedTap}
           mapCovered={Boolean(exploreOpen)}
           onOpenDetails={walkMode ? openDetailsAtDisplay : undefined}
-          // One search per tap: the explore screen does its own; the walk map's top-rated layer stays as the walker set it.
-          onExplore={walkMode && usesGoogleMap ? () => setExploreOpen("walk") : undefined}
           extraAttribution={walkMode && companion.attribution ? [companion.attribution] : undefined}
           callouts={walkMode ? callouts : undefined}
           onCalloutSelect={walkMode ? setSelectedCallout : undefined}
@@ -6199,9 +6226,13 @@ export function WalkPlannerApp({
         {walkMode && (
           <ScreenBoundary name="walk-hud" {...guard}><WalkHud
             access={(() => {
-              const mode = (routeRulesRef.current as { access?: unknown } | undefined)?.access;
-              return isAccess(mode) ? { mode, onRemove: turnAccessOff } : null;
+              const rules = routeRulesRef.current as { access?: unknown; accessFrom?: unknown } | undefined;
+              const mode = rules?.access;
+              return isAccess(mode) ? { mode, fromMemory: rules?.accessFrom === "memory", onRemove: (forget: boolean) => turnAccessOff(mode, forget) } : null;
             })()}
+            mapFull={walkMapFull}
+            onMapFull={setWalkMapFull}
+            onExplore={usesGoogleMap ? () => setExploreOpen("walk") : undefined}
             alert={offRouteCard ? null : walkAlert}
             center={offRouteCard}
             sharing={

@@ -35,21 +35,21 @@ describe("What's around entry (R6-5 E1)", () => {
     render(<WalkPlannerApp />);
     await act(async () => {});
     fireEvent.click(screen.getByRole("button", { name: "מה יש סביבי" }));
-    await act(async () => {});
-    expect(screen.getByRole("dialog", { name: "מה יש סביבי" })).toBeTruthy();
+    // The screen is loaded on the first open.
+    expect(await screen.findByRole("dialog", { name: "מה יש סביבי" }, { timeout: 4000 })).toBeTruthy();
   });
 
   it("with no plan, the layer is on by default but the map waits for a tap", async () => {
     render(<WalkPlannerApp />);
     await act(async () => {});
     expect(hiddenAbove(screen.getByTestId("map"))).toBe(true);
-    expect(screen.getByRole("switch", { name: /מקומות מדורגים על המפה/ }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("button", { name: "שכבת מקומות מדורגים" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "מקומות מדורגים במפה" }));
     await act(async () => {});
     expect(hiddenAbove(screen.getByTestId("map"))).toBe(false);
   });
 
-  it("the plan map carries its own two controls, and switching the layer off is remembered", async () => {
+  it("the plan map carries its two layer pills, and switching the layer off is remembered", async () => {
     render(<WalkPlannerApp />);
     await act(async () => {});
     expect(screen.getByRole("button", { name: "מה יש סביבי, מהמפה" })).toBeTruthy();
@@ -58,7 +58,11 @@ describe("What's around entry (R6-5 E1)", () => {
     fireEvent.click(toggle);
     await act(async () => {});
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
-    expect(store["traike.topRated.v1"]).toBe("off");
+    expect(store["traike.layer.rated.v1"]).toBe("off");
+    const places = screen.getByRole("button", { name: "שכבת מקומות" });
+    expect(places.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(places);
+    expect(store["traike.layer.places.v1"]).toBe("off");
   });
 });
 

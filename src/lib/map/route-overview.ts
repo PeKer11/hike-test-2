@@ -21,7 +21,8 @@ export const OVERVIEW_HOLD_MS = 60_000;
 export function fitPadding(hudInset: boolean, isPhone: boolean): FitPadding {
   const side = isPhone ? 24 : 64;
   // While walking on a phone the map's button column sits on the right: the route's end must not be under it.
-  return { top: hudInset ? 72 : 24, right: isPhone && hudInset ? PHONE_BUTTON_COLUMN : side, bottom: 24, left: side };
+  // On a phone the layer pills run in a second row, under the stop chip.
+  return { top: hudInset ? (isPhone ? 112 : 72) : 24, right: isPhone && hudInset ? PHONE_BUTTON_COLUMN : side, bottom: 24, left: side };
 }
 
 /**

@@ -165,11 +165,38 @@ export const NavArrowIcon = ({ className = NAV, filled = false }: IconProps & { 
   </Svg>
 );
 
-/** Show the whole route: a frame with the route curve inside it (kept from the round-2026-11-22 batch A). */
+/** A place on the map. */
+export const PinIcon = ({ className = SMALL }: IconProps) => (
+  <Svg className={className}>
+    <path d="M12 21s-6.500-5.700-6.500-10.500a6.500 6.500 0 0 1 13 0C18.500 15.300 12 21 12 21z" />
+    <circle cx="12" cy="10.500" r="2.200" />
+  </Svg>
+);
+
+/** Show the whole route: the route curve from one end to the other. No frame corners: those read as "full screen". */
 export const FitRouteIcon = ({ className = NAV }: IconProps) => (
   <Svg className={className}>
-    <path d="M4 9V6a2 2 0 0 1 2-2h3M20 9V6a2 2 0 0 0-2-2h-3M4 15v3a2 2 0 0 0 2 2h3M20 15v3a2 2 0 0 1-2 2h-3" />
-    <path d="M8 15c1.5-4.5 4.5 0 6-3.5.6-1.4 1.2-2 2-2.5" />
+    <circle cx="5.5" cy="18.5" r="2.5" />
+    <circle cx="18.5" cy="5.5" r="2.5" />
+    <path d="M8 18c9 .5 8-6 3-6s-5.500-6.500 5-6.500" />
+  </Svg>
+);
+
+/** Stroller mode: a hood, a basket, two wheels and the handle. */
+export const StrollerIcon = ({ className = NAV }: IconProps) => (
+  <Svg className={className}>
+    <path d="M5 10h12a6 6 0 0 1-6 5.500A6 6 0 0 1 5 10zM11 10V4a6 6 0 0 1 6 6M17 10l1.500-5H21" />
+    <circle cx="8" cy="19" r="1.600" />
+    <circle cx="15" cy="19" r="1.600" />
+  </Svg>
+);
+
+/** Wheelchair mode. */
+export const WheelchairIcon = ({ className = NAV }: IconProps) => (
+  <Svg className={className}>
+    <circle cx="10" cy="4.500" r="1.600" />
+    <path d="M10 8v6h6l2.500 5H21M10 11h5" />
+    <path d="M8 12a5 5 0 1 0 7 6" />
   </Svg>
 );
 

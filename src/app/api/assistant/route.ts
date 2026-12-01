@@ -13,6 +13,7 @@ import {
   SUMMARIZE_AFTER,
   summarizeConversation,
 } from "@/lib/assistant/summary";
+import { accessSource } from "@/lib/walk/access-words";
 import { defaultParams, parseDefaults, tasteNote } from "@/lib/assistant/defaults";
 import { tzOffsetMin } from "@/lib/walk/clock";
 import { EMPTY_STATE, type AssistantState } from "@/lib/assistant/state";
@@ -448,6 +449,16 @@ export async function POST(request: Request): Promise<NextResponse> {
     const leftShort = Boolean(result.turn.state.focusShort && activeFocus(result.turn.state.params)?.strict);
     const choices = leftShort ? [...(result.turn.choices ?? []), ALLOW_OTHERS[hebrewReply ? "he" : "en"]] : (result.turn.choices ?? null);
     // Per-turn values: rebuilt every message, never stored or sent back.
+    // Where a stroller / wheelchair mode came from, kept while the mode stays the same.
+    const access = result.turn.state.params.access;
+    result.turn.state = {
+      ...result.turn.state,
+      accessFrom: !access
+        ? undefined
+        : state.accessFrom && state.params.access === access
+          ? state.accessFrom
+          : accessSource(access, [...history.filter((m) => m.role === "user").map((m) => m.content), summary ?? ""], memory.facts),
+    };
     const { knownFacts: _facts, loopHome: _home, checks: _checks, lastOffer: _lastOffer, appSets: _appSets, otherAsked: _otherAsked, focusShort: _focusShort, ...turnState } = result.turn.state;
     await supabase.from("assistant_messages").insert([
       { chat_id: chatId, user_id: user.id, role: "user", content: message },

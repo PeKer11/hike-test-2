@@ -34,10 +34,10 @@ test("a Hebrew walk lays out right-to-left without overflow", async ({ page }, t
   await page.getByPlaceholder("קו רוחב").fill(ORIGIN.lat);
   await page.getByPlaceholder("קו אורך").fill(ORIGIN.lng);
   await page.getByRole("button", { name: "בנה מסלול הליכה" }).click();
-  await expect(page.getByRole("heading", { name: "Your Walk Plan" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "המסלול שלך" })).toBeVisible({ timeout: 15_000 });
   await testInfo.attach("planner-he", { body: await page.screenshot(), contentType: "image/png" });
 
-  await page.getByLabel(/Simulate this walk/).check();
+  await page.getByLabel(/הדמיית הליכה/).check();
   await page.getByRole("button", { name: "התחל הליכה" }).click();
   const hud = page.getByTestId("walk-hud");
   await expect(hud).toBeVisible();

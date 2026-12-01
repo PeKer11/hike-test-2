@@ -139,6 +139,8 @@ export function placeScore(c: Pick<Candidate, "rating" | "ratingCount">): number
 export interface AssistantState {
   origin: Coordinates | null;
   params: WalkParams;
+  /** Where params.access came from: a remembered fact, or this chat's own words. Decided in code and stored with the chat. */
+  accessFrom?: "memory" | "words";
   candidates: Candidate[];
   /** Candidate ids the walker has agreed to. */
   chosen: string[];

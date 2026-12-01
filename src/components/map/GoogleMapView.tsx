@@ -2,7 +2,7 @@
 
 import { APIProvider, ColorScheme, ControlPosition, Map, useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
 import { useResolvedTheme } from "@/lib/theme/useResolvedTheme";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { GpsDebugLine } from "@/components/map/GpsDebugLine";
 import { MapGlyphs } from "@/components/map/MapGlyphs";
@@ -15,6 +15,7 @@ import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { GoogleCallouts, GoogleCurrentPosition, GoogleEndMarkers, GooglePreviewMarkers, GoogleStopMarkers } from "@/components/map/GoogleMarkers";
 import { endMarkers } from "@/components/map/pins";
 import { GoogleRecommendedLayer } from "@/components/map/GoogleRecommendedLayer";
+import { RoutePlacesLayer, type Spot } from "@/components/map/RoutePlacesLayer";
 import type { MapViewProps } from "@/components/map/MapView";
 import type { Coordinates } from "@/lib/types";
 import { boundsOf } from "@/lib/utils/geo";
@@ -124,7 +125,8 @@ export function PositionFollower({
   currentPosition,
   followPosition = false,
   onLayers,
-  onExplore,
+  mapFull,
+  onMapFull,
   routeGeometry,
   walkedGeometry,
   hudInset = false,
@@ -134,7 +136,8 @@ export function PositionFollower({
   currentPosition?: Coordinates;
   followPosition?: boolean;
   onLayers?: () => void;
-  onExplore?: () => void;
+  mapFull?: boolean;
+  onMapFull?: (on: boolean) => void;
   routeGeometry?: Coordinates[];
   walkedGeometry?: Coordinates[];
   hudInset?: boolean;
@@ -207,7 +210,8 @@ export function PositionFollower({
         onFitRoute={followPosition && (routeGeometry?.length ?? 0) > 1 ? fitWholeRoute : undefined}
         fitting={held}
         onLayers={onLayers}
-        onExplore={onExplore}
+        mapFull={mapFull}
+        onMapFull={onMapFull}
         lang={lang}
       />
     </>
@@ -239,7 +243,13 @@ export default function GoogleMapView({
   topRatedTap,
   mapCovered,
   onOpenDetails,
-  onExplore,
+  mapFull,
+  onMapFull,
+  placesLayer = false,
+  routePlaces,
+  onAddPlace,
+  onAddRated,
+  ratedSearchSlot,
   callouts,
   onCalloutSelect,
   previewRoutes,
@@ -253,6 +263,8 @@ export default function GoogleMapView({
   const colors = routeColors(theme === "dark" ? "dark" : "light");
   const trail = walkedTrail(theme === "dark" ? "dark" : "light", mapType);
   const ends = endMarkers(routeGeometry, waypoints, currentPosition);
+  const [ratedSpots, setRatedSpots] = useState<Spot[]>([]);
+  const cameraPlaced = Boolean(currentPosition || fitPath?.length || previewPlaces?.length || waypoints.length || (focusTick ?? 0) > 0);
 
   return (
     // Google's logo and terms link must stay visible, so while the walk HUD is up the map ends above it.
@@ -285,7 +297,8 @@ export default function GoogleMapView({
             currentPosition={currentPosition}
             followPosition={followPosition}
             onLayers={onOpenDetails}
-            onExplore={onExplore}
+            mapFull={mapFull}
+            onMapFull={onMapFull}
             routeGeometry={routeGeometry}
             walkedGeometry={walkedGeometry}
             hudInset={hudInset}
@@ -306,7 +319,8 @@ export default function GoogleMapView({
           <GoogleEndMarkers ends={ends} />
           <GoogleStopMarkers finishStopId={ends.finishStopId} waypoints={waypoints} pinnedIds={pinnedIds} onTogglePin={onTogglePin} nextStopId={nextStopId} lang={lang} />
           <GooglePreviewMarkers places={previewPlaces ?? []} />
-          <GoogleRecommendedLayer enabled={topRated} onNote={onTopRatedNote} onAddToWalk={onAddToWalk} addedIds={addedIds} lang={lang === "he" ? "he" : "en"} tapTick={topRatedTap} paused={mapCovered} cameraPlaced={Boolean(currentPosition || fitPath?.length || previewPlaces?.length || waypoints.length || (focusTick ?? 0) > 0)} />
+          <GoogleRecommendedLayer enabled={topRated} onNote={onTopRatedNote} onAddToWalk={onAddRated} addedIds={addedIds} lang={lang === "he" ? "he" : "en"} tapTick={topRatedTap} paused={mapCovered} cameraPlaced={cameraPlaced} searchSlot={ratedSearchSlot} onSpots={setRatedSpots} />
+          <RoutePlacesLayer enabled={placesLayer} routePlaces={routePlaces} ratedSpots={topRated ? ratedSpots : []} onAddToWalk={onAddPlace} addedIds={addedIds} lang={lang === "he" ? "he" : "en"} paused={mapCovered} cameraPlaced={cameraPlaced} />
           {currentPosition ? <GoogleCurrentPosition position={currentPosition} accuracyM={currentAccuracyM} headingDeg={currentHeadingDeg} headingStore={headingStore} /> : null}
           {callouts && onCalloutSelect ? <GoogleCallouts announcements={callouts} onSelect={onCalloutSelect} /> : null}
         </Map>

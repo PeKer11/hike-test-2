@@ -2,15 +2,14 @@
 
 import type { ReactNode } from "react";
 
-import { GROUPS } from "@/components/map/top-rated-groups";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import { SEG_WRAP, chipCell, segCell } from "@/components/ui/panel-style";
+import { SEG_WRAP, segCell } from "@/components/ui/panel-style";
 
 type Lang = "en" | "he";
 
 const COPY = {
-  en: { mapView: "Map view", baseMap: "Base map", map: "Map", satellite: "Satellite", dayNight: "Day / night", placesAround: "Places around", topRated: "Top-rated places on the map", on: "On", off: "Off" },
-  he: { mapView: "תצוגת מפה", baseMap: "מפת בסיס", map: "מפה", satellite: "לוויין", dayNight: "יום / לילה", placesAround: "מקומות בסביבה", topRated: "מקומות מדורגים על המפה", on: "פעיל", off: "כבוי" },
+  en: { mapView: "Map view", baseMap: "Base map", map: "Map", satellite: "Satellite", dayNight: "Day / night" },
+  he: { mapView: "תצוגת מפה", baseMap: "מפת בסיס", map: "מפה", satellite: "לוויין", dayNight: "יום / לילה" },
 } as const;
 
 const CARD = "mx-auto w-full max-w-[440px] space-y-3 border-b border-tk-hair bg-cream px-4 py-3 font-app-sans";
@@ -55,59 +54,17 @@ export function DisplaySection({
   );
 }
 
-/** The top-rated layer (Google map only) with its legend and note. */
-export function PlacesSection({ topRated, onTopRated, topRatedNote, lang = "en" }: { topRated?: boolean; onTopRated?: (on: boolean) => void; topRatedNote: string; lang?: Lang }) {
-  if (!onTopRated) return null;
-  const t = COPY[lang];
-  return (
-    <section aria-label={t.placesAround} className={CARD}>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={Boolean(topRated)}
-        onClick={() => onTopRated(!topRated)}
-        className={`${chipCell(Boolean(topRated))} w-full justify-between`}
-      >
-        <span>{t.topRated}</span>
-        <span aria-hidden>{topRated ? t.on : t.off}</span>
-      </button>
-      {topRated ? (
-        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-charcoal">
-          {Object.values(GROUPS).map((g) => (
-            <span key={g.label} className="flex items-center gap-1">
-              <span className="inline-flex h-4 w-4 rounded-full p-0.5 text-white" style={{ background: g.color }}>{g.glyph}</span>
-              {g.label}
-            </span>
-          ))}
-        </div>
-      ) : null}
-      {topRatedNote ? <p className="text-[13px] text-charcoal/80">{topRatedNote}</p> : null}
-    </section>
-  );
-}
-
-/** All of it, one after the other: how it sits outside a walk. */
+/** How it sits outside a walk. The place layers are pills on the map itself. */
 export function MapOptionsCard({
   mapType,
   onMapType,
   showMapType,
-  topRated,
-  onTopRated,
-  topRatedNote,
   lang = "en",
 }: {
   lang?: Lang;
   mapType: "map" | "satellite";
   onMapType: (type: "map" | "satellite") => void;
   showMapType: boolean;
-  topRated?: boolean;
-  onTopRated?: (on: boolean) => void;
-  topRatedNote: string;
 }) {
-  return (
-    <div className="space-y-0">
-      <DisplaySection mapType={mapType} onMapType={onMapType} showMapType={showMapType} lang={lang} />
-      <PlacesSection topRated={topRated} onTopRated={onTopRated} topRatedNote={topRatedNote} lang={lang} />
-    </div>
-  );
+  return <DisplaySection mapType={mapType} onMapType={onMapType} showMapType={showMapType} lang={lang} />;
 }

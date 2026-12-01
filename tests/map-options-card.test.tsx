@@ -5,21 +5,18 @@ import { MapGlyphs } from "@/components/map/MapGlyphs";
 import { DisplaySection, MapOptionsCard } from "@/components/map/MapOptionsCard";
 
 vi.mock("@/components/theme/ThemeToggle", () => ({ ThemeToggle: () => <div /> }));
-vi.mock("@/components/map/top-rated-groups", () => ({ GROUPS: { food: { label: "Food", glyph: null, color: "#000" } } }));
 
 afterEach(cleanup);
 
-const base = { mapType: "map" as const, onMapType: vi.fn(), showMapType: true, topRatedNote: "" };
+const base = { mapType: "map" as const, onMapType: vi.fn(), showMapType: true };
 
 describe("map controls moved into Details", () => {
-  it("switches base map and top rated from Details", () => {
+  it("switches the base map from Details; the place layers are pills on the map, not switches here", () => {
     const onMapType = vi.fn();
-    const onTopRated = vi.fn();
-    render(<MapOptionsCard {...base} onMapType={onMapType} topRated={false} onTopRated={onTopRated} />);
+    render(<MapOptionsCard {...base} onMapType={onMapType} />);
     fireEvent.click(screen.getByRole("radio", { name: "Satellite" }));
     expect(onMapType).toHaveBeenCalledWith("satellite");
-    fireEvent.click(screen.getByRole("switch", { name: /Top-rated places/ }));
-    expect(onTopRated).toHaveBeenCalledWith(true);
+    expect(screen.queryByRole("switch", { name: /Top-rated/ })).toBeNull();
   });
 
   it("has no account rows: a stray tap in a walk must not lead to the password pages", () => {
@@ -37,10 +34,9 @@ describe("map controls moved into Details", () => {
     expect(container.querySelectorAll("#walk-details-display")).toHaveLength(1);
   });
 
-  it("omits the satellite and top-rated controls on the Leaflet map", () => {
+  it("omits the satellite control on the Leaflet map", () => {
     render(<MapOptionsCard {...base} showMapType={false} />);
     expect(screen.queryByRole("radio", { name: "Satellite" })).toBeNull();
-    expect(screen.queryByRole("switch")).toBeNull();
   });
 });
 

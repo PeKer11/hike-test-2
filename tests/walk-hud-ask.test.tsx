@@ -14,10 +14,24 @@ describe("the ask bar", () => {
     expect(screen.getByTestId("walk-chat-screen")).toBeTruthy();
   });
 
-  it("shows the stroller chip while that mode is on, and one tap turns it off", () => {
+  it("shows stroller mode as a glyph on the deck, with no chip; a tap explains it and can turn it off", () => {
     const off = vi.fn();
-    render(<WalkHud lang="he" alert={null} stats={null} chat={chat} onDetails={() => {}} onEndWalk={() => {}} access={{ mode: "stroller", onRemove: off }} />);
-    fireEvent.click(screen.getByTestId("walk-access-chip"));
-    expect(off).toHaveBeenCalled();
+    render(<WalkHud lang="he" alert={null} stats={null} chat={chat} nextStop={{ name: "Park", minutes: 4 }} onDetails={() => {}} onEndWalk={() => {}} access={{ mode: "stroller", onRemove: off }} />);
+    expect(screen.queryByTestId("walk-access-chip")).toBeNull();
+    fireEvent.click(screen.getByTestId("walk-access-glyph"));
+    expect(screen.getByTestId("walk-access-card").textContent).toContain("מסלול לעגלה: בלי מדרגות");
+    expect(screen.getByTestId("walk-hud").getAttribute("data-sheet")).toBe("peek");
+    fireEvent.click(screen.getByRole("button", { name: "לכבות" }));
+    expect(off).toHaveBeenCalledWith(false);
+    expect(screen.queryByTestId("walk-access-card")).toBeNull();
+  });
+
+  it("a mode that came from memory offers to forget it too", () => {
+    const off = vi.fn();
+    render(<WalkHud lang="he" alert={null} stats={null} nextStop={{ name: "Park", minutes: 4 }} onDetails={() => {}} onEndWalk={() => {}} access={{ mode: "stroller", fromMemory: true, onRemove: off }} />);
+    fireEvent.click(screen.getByTestId("walk-access-glyph"));
+    expect(screen.getByTestId("walk-access-card").textContent).toContain("זכרתי שיש לכם עגלה");
+    fireEvent.click(screen.getByRole("button", { name: "לכבות ולשכוח" }));
+    expect(off).toHaveBeenCalledWith(true);
   });
 });

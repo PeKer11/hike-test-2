@@ -1,6 +1,5 @@
 "use client";
 
-import L from "leaflet";
 import { useEffect, useRef, useState } from "react";
 
 import { BackIcon } from "@/components/ui/icons";
@@ -35,6 +34,13 @@ const PLACE_ID = /^[A-Za-z0-9_-]{10,300}$/;
  * the reviews behind "See reviews" with a way back. Google draws and attributes the content; nothing
  * from it is stored or re-drawn on our map.
  */
+/** What Leaflet's disableClickPropagation does, without importing Leaflet: it touches `window` on import, so a server render crashed. */
+function keepOffTheMap(el: HTMLElement) {
+  for (const type of ["mousedown", "touchstart", "dblclick", "contextmenu"]) el.addEventListener(type, stop);
+  (el as HTMLElement & { _leaflet_disable_click?: boolean })._leaflet_disable_click = true;
+}
+const stop = (e: Event) => e.stopPropagation();
+
 export function GooglePlaceCard({ name, lat, lng, placeId: knownId, startWithReviews = false }: { name: string; lat: number; lng: number; placeId?: string; startWithReviews?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const [placeId, setPlaceId] = useState<string | null>(knownId ?? null);
@@ -86,7 +92,7 @@ export function GooglePlaceCard({ name, lat, lng, placeId: knownId, startWithRev
     // Clicks inside the card must not reach the map, or Leaflet closes the popup.
     <div
       ref={(el) => {
-        if (el) L.DomEvent.disableClickPropagation(el);
+        if (el) keepOffTheMap(el);
       }}
       className="pt-1"
     >

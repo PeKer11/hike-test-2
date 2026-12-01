@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type CSSProperties } from "react";
 
 import { useBackToClose } from "@/lib/hooks/useBackToClose";
+import { onAccessTurnedOff } from "@/lib/walk/active-access";
 
 import { recognitionLang, textLang, useSpeechInput } from "@/lib/speech/recognition";
 import { speak, stopSpeaking, ttsSupported } from "@/lib/walk/tts";
@@ -67,7 +68,7 @@ export interface AssistantBuild {
   /** The walker stated a pace (not the default): a mid-walk rebuild uses it instead of the walk's own. */
   paceExplicit?: boolean;
   /** Route rules the walker stated; sent with every (re)build of this walk. */
-  routeRules?: { noRepeat?: boolean; avoidStreets?: string[]; avoidDangerous?: boolean; stayInArea?: string; restMinutes?: number; access?: "stroller" | "wheelchair"; maxGradePct?: number };
+  routeRules?: { noRepeat?: boolean; avoidStreets?: string[]; avoidDangerous?: boolean; stayInArea?: string; restMinutes?: number; access?: "stroller" | "wheelchair"; accessFrom?: "memory" | "words"; maxGradePct?: number };
   /** The route the assistant checked: the planner shows this one for this build. */
   geometry?: Coordinates[];
   /** The time limit was set in this turn: mid-walk, availableMinutes means minutes from now. */
@@ -500,6 +501,15 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
   const focusMemory = useFocusMemory();
   const [walkAccess, setWalkAccess] = useState<WalkParams["access"]>(undefined);
   const removedAccessRef = useRef(false);
+  // Switched off on the walk screen: the pill goes, and the next message tells the server.
+  useEffect(
+    () =>
+      onAccessTurnedOff(() => {
+        setWalkAccess(undefined);
+        removedAccessRef.current = true;
+      }),
+    [],
+  );
   // Full screen keeps the start picker and the chat list/new/preferences row behind two header buttons.
   const [startOpen, setStartOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -850,7 +860,7 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
             avoidDangerous: params.avoidDangerous,
             stayInArea: params.stayInArea,
             ...(data.action.restMin ? { restMinutes: data.action.restMin } : {}),
-            ...(params.access ? { access: params.access, ...(params.maxGradePct ? { maxGradePct: params.maxGradePct } : {}) } : {}),
+            ...(params.access ? { access: params.access, ...(data.state.accessFrom ? { accessFrom: data.state.accessFrom } : {}), ...(params.maxGradePct ? { maxGradePct: params.maxGradePct } : {}) } : {}),
           },
         });
         // Not awaited: the chat stops waiting as before. If the route could not be built, say so instead of leaving "extended" standing.

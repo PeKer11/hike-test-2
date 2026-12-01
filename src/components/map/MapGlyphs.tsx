@@ -1,17 +1,17 @@
 "use client";
 
-import { FitRouteIcon, LayersIcon, NavArrowIcon, StarIcon } from "@/components/ui/icons";
+import { CollapseIcon, ExpandIcon, FitRouteIcon, LayersIcon, NavArrowIcon } from "@/components/ui/icons";
 
 /**
- * The controls drawn on the live-walk map: follow me, the whole route, and layers
+ * The controls drawn on the live-walk map: follow me, the whole route, the full map, and layers
  * (opens the Details sheet at its display section). Everything else lives in Details.
  */
 const BASE =
   "pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full shadow-tk-card transition-colors";
 
 const LABELS = {
-  en: { follow: "Re-centre on me", route: "Show whole route", layers: "Map layers", explore: "What's around" },
-  he: { follow: "מרכזו אותי במפה", route: "הצגת כל המסלול", layers: "שכבות מפה", explore: "מה יש סביבי" },
+  en: { follow: "Re-centre on me", route: "Show whole route", layers: "Map layers", full: "Full map", exitFull: "Leave full map" },
+  he: { follow: "מרכזו אותי במפה", route: "הצגת כל המסלול", layers: "שכבות מפה", full: "מפה מלאה", exitFull: "יציאה ממפה מלאה" },
 } as const;
 
 export function MapGlyphs({
@@ -21,7 +21,8 @@ export function MapGlyphs({
   onFitRoute,
   fitting = false,
   onLayers,
-  onExplore,
+  mapFull = false,
+  onMapFull,
   lang = "en",
 }: {
   showFollow: boolean;
@@ -33,8 +34,9 @@ export function MapGlyphs({
   /** The whole-route view is up (it holds the map off the walker until it is tapped again). */
   fitting?: boolean;
   onLayers?: () => void;
-  /** During a walk: "What's around" near the route (R6-5). */
-  onExplore?: () => void;
+  /** Map mode: the screen is the map. Absent = no such control. */
+  mapFull?: boolean;
+  onMapFull?: (on: boolean) => void;
   lang?: "he" | "en";
 }) {
   const t = LABELS[lang];
@@ -61,18 +63,24 @@ export function MapGlyphs({
           aria-pressed={fitting}
           className={`${BASE} ${fitting ? "bg-forest text-on-accent" : "bg-paper text-forest"}`}
         >
-          {/* A frame with a route curve inside: "see all of it". */}
+          {/* The route from end to end: "see all of it". */}
           <FitRouteIcon />
+        </button>
+      ) : null}
+      {onMapFull ? (
+        <button
+          type="button"
+          onClick={() => onMapFull(!mapFull)}
+          aria-label={mapFull ? t.exitFull : t.full}
+          aria-pressed={mapFull}
+          className={`${BASE} ${mapFull ? "bg-forest text-on-accent" : "bg-paper text-forest"}`}
+        >
+          {mapFull ? <CollapseIcon className="h-6 w-6" /> : <ExpandIcon className="h-6 w-6" />}
         </button>
       ) : null}
       {onLayers ? (
         <button type="button" onClick={onLayers} aria-label={t.layers} className={`${BASE} bg-paper text-forest`}>
           <LayersIcon />
-        </button>
-      ) : null}
-      {onExplore ? (
-        <button type="button" onClick={onExplore} aria-label={t.explore} className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full bg-terra text-on-accent shadow-tk-card">
-          <StarIcon filled className="h-6 w-6" />
         </button>
       ) : null}
     </div>

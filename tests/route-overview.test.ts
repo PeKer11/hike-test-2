@@ -4,12 +4,12 @@ import { fitPadding, OVERVIEW_HOLD_MS, overviewBounds } from "@/lib/map/route-ov
 
 describe("fitPadding", () => {
   it("keeps the stop-chip row clear at the top while walking", () => {
-    expect(fitPadding(true, true).top).toBe(72);
+    expect(fitPadding(true, true).top).toBe(112); // the layer pills run in a second row under it
     expect(fitPadding(false, true).top).toBe(24);
   });
 
   it("is a small margin on a phone, and clears the button column while walking", () => {
-    expect(fitPadding(true, true)).toEqual({ top: 72, right: 72, bottom: 24, left: 24 });
+    expect(fitPadding(true, true)).toEqual({ top: 112, right: 72, bottom: 24, left: 24 });
     expect(fitPadding(false, true)).toEqual({ top: 24, right: 24, bottom: 24, left: 24 });
   });
 
