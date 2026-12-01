@@ -5236,6 +5236,7 @@ export function WalkPlannerApp({
                   onToggle={(e) => { if (walkMode) setChatOpen(e.currentTarget.open); }}>
                 <summary className="cursor-pointer px-4 py-2.5 font-brand text-sm font-semibold text-tk-ink">{uiLang === "he" ? "צ׳אט עם Traike · תכנון מחדש" : "Chat with Traike · re-plan"}</summary>
                 <ScreenBoundary name="assistant-chat" {...guard}><AssistantChat
+                  originIsHere={originIsHere}
                   fullScreen={chatFull}
                   onFullScreenChange={setChatFull}
                   lang={uiLang === "he" ? "he" : "en"}

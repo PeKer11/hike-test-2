@@ -40,7 +40,7 @@ import { makeVariant } from "@/lib/walks/variants";
 import { createClient } from "@/lib/supabase/server";
 import { listMyWalks } from "@/lib/walks/saved-walks";
 
-/** A turn may run up to 90s plus the summary; the platform default can cut it off first. */
+/** A turn may run up to 75s plus the summary; the platform default can cut it off first. */
 export const maxDuration = 120;
 
 /** How long one turn holds the walker's lock. */
@@ -55,6 +55,8 @@ interface AssistantRequest {
   message?: unknown;
   /** Where the walker is now (GPS or map pin); only used while no start is set. */
   origin?: unknown;
+  /** The start is the walker's own GPS position, re-read just before sending ("My location"). */
+  originHere?: unknown;
   limits?: unknown;
   /** The main attraction type the app's button picked (ids); `[]` removes it. */
   primary?: unknown;
@@ -210,6 +212,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     queuedNote(body.queued) +
     currentWalkNote(state) +
     exploreNote(body.explore === true) +
+    (body.originHere === true && body.walking !== true && currentWalk?.source !== "saved" && parseOrigin(body.origin) ? "\nThe start point is the walker's own position, read from their phone just now: \"from here\" or \"from where I am\" means this start. Never ask them to turn on location." : "") +
     (body.walking === true ? "\nThe walker is in the middle of a walk, at the start point given. Plan from here, and never propose places they already passed. The stops of the walk on the map are the ones still ahead: keep them and their order. When the walker changes pace or time (\"I walk 2 km/h\"), call set_walk_params, estimate_walk and build_walk with those same stops. Add stops only when they ask for more (extend, longer, more time, another stop)." : "");
   // Places they already walked to (marked visited in Saved places) are not offered again.
   const visitedSaved = savedPlaces.filter((p) => p.visitedAt);

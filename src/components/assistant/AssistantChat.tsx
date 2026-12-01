@@ -25,6 +25,8 @@ import type { AssistantDefaults } from "@/lib/assistant/defaults";
 import type { CurrentWalk } from "@/lib/assistant/current-walk";
 import { AssistantSettings, PACE_PRESETS, paceLabel, useAssistantDefaults, type AssistantLang } from "./AssistantSettings";
 import { StartLocationPicker } from "./StartLocationPicker";
+import { readFreshPosition } from "@/lib/geo/fresh-fix";
+import { haversineDistance } from "@/lib/utils/geo";
 import { useFocusMemory } from "./useFocusMemory";
 import { activeFocus, focusName, type FocusType, type WalkFocus } from "@/lib/assistant/focus";
 import type { Attraction, AttractionCategory, Coordinates } from "@/lib/types";
@@ -82,6 +84,8 @@ export interface AssistantBuild {
 interface AssistantChatProps {
   /** Where the walker is now (GPS or map pin). */
   origin: Coordinates | null;
+  /** The start is the walker's own GPS position ("My location"): each message re-reads it before sending. */
+  originIsHere?: boolean;
   isBuilding: boolean;
   /** Places the chat has found, shown as pins on the map. */
   onPlacesChange: (places: Attraction[]) => void;
@@ -452,7 +456,7 @@ function toAttraction(c: Candidate, params?: WalkParams): Attraction {
   };
 }
 
-export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, onClear, onEnableLearning, lang = "en", fullScreen = false, onFullScreenChange }: AssistantChatProps) {
+export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, onClear, onEnableLearning, lang = "en", fullScreen = false, onFullScreenChange }: AssistantChatProps) {
   const t = COPY[lang];
   const getCurrentWalkRef = useRef(getCurrentWalk);
   getCurrentWalkRef.current = getCurrentWalk;
@@ -795,7 +799,17 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
       // In the order the walker tapped them: with few stops, the first picks get theirs first.
       const tapped = override ? [] : themes.flatMap((id) => THEMES.filter((th) => th.id === id).map((th) => th.type));
       const primary = tapped.length ? tapped : removedPrimaryRef.current ? [] : undefined;
-      const body = JSON.stringify({ chatId, message: typed, ...(primary ? { primary } : {}), ...(removedAccessRef.current ? { clearAccess: true } : {}), ...(currentWalk ? { current: currentWalk } : {}), origin, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, defaults, ...(queuedRef.current.length ? { queued: queuedRef.current } : {}), ...(walkingRef.current ? { walking: true } : {}), ...(sentImages.length ? { images: sentImages } : {}), ...(override?.limits ? { limits: override.limits } : {}), ...(isExploreRequest(typed) ? { explore: true } : {}) });
+      // "My location" is a start that moves with the walker: read it again now, so "from where I am" is where they are.
+      let sendOrigin = origin;
+      const here = originIsHere && !walkingRef.current;
+      if (here && origin) {
+        const fresh = await readFreshPosition();
+        if (fresh && haversineDistance(fresh, origin) > 30) {
+          sendOrigin = fresh;
+          onSetOrigin(fresh, "here");
+        }
+      }
+      const body = JSON.stringify({ chatId, message: typed, ...(primary ? { primary } : {}), ...(removedAccessRef.current ? { clearAccess: true } : {}), ...(currentWalk ? { current: currentWalk } : {}), origin: sendOrigin, ...(here && sendOrigin ? { originHere: true } : {}), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, defaults, ...(queuedRef.current.length ? { queued: queuedRef.current } : {}), ...(walkingRef.current ? { walking: true } : {}), ...(sentImages.length ? { images: sentImages } : {}), ...(override?.limits ? { limits: override.limits } : {}), ...(isExploreRequest(typed) ? { explore: true } : {}) });
       // 409 "busy": an earlier turn of this user is still finishing on the server (e.g. one that was stopped).
       // Wait for it instead of leaving an unanswered bubble; Stop still cancels the wait.
       let response: Response;
@@ -828,7 +842,7 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
       rememberChat(data.chatId);
       // The model can move the start (set_start); the box and map must follow, or the next message would undo it.
       const so = data.state.origin;
-      if (so && !walkingRef.current && (!origin || Math.abs(so.lat - origin.lat) > 1e-6 || Math.abs(so.lng - origin.lng) > 1e-6)) onSetOrigin(so);
+      if (so && !walkingRef.current && (!sendOrigin || Math.abs(so.lat - sendOrigin.lat) > 1e-6 || Math.abs(so.lng - sendOrigin.lng) > 1e-6)) onSetOrigin(so);
       setMessages((m) => [...m, { role: "assistant", content: data.reply }]);
       setPlaces(data.state.candidates);
       setWalkParams({ focus: data.state.params.focus, theme: data.state.params.theme });

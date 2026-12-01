@@ -29,7 +29,7 @@ const MAX_OUTPUT_TOKENS = 2000;
 /** The closing note after a build or a wrap-up is a sentence or two: low effort, so thinking cannot eat the token budget and leave an empty reply. */
 const CLOSING_TOKENS = 2048;
 const CLOSING_EFFORT = "low";
-const TURN_TIMEOUT_MS = 90_000;
+const TURN_TIMEOUT_MS = 75_000;
 /** Tool calls one turn may run in total, so a hijacked model cannot loop the paid map APIs. */
 const MAX_TOOL_CALLS = 20;
 
