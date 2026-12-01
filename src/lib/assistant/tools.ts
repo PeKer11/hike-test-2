@@ -2043,9 +2043,9 @@ export async function runTool(
       if (name === "estimate_walk") {
         return { output: JSON.stringify({ walkKm: judged.verdict.walkKm, walkMin: judged.verdict.walkMin, ...(judged.verdict.climbMin !== undefined ? { climbMin: judged.verdict.climbMin } : {}), visitMin: judged.verdict.visitMin, totalMin: judged.verdict.totalMin, legs: est.legs.map((l, i) => { const at = judged.verdict.schedule?.find((x) => x.id === est.order[i]?.id)?.arrive; return at ? { ...l, arrive: at } : l; }), ...(est.wayBack ? { way_back: est.wayBack, legs_note: "legs and way_back are estimates; only walkKm is the checked distance of the whole walk" } : {}), ...(est.ignored.length ? { stop_plan_ignored: est.ignored } : {}), verdict: forModel(judged.verdict), ...(judged.alternatives?.length ? { alternatives: publicAlternatives(judged.alternatives) } : {}) }), state, offerDraft: routeOffer(judged, state) ?? null };
       }
-      if (!state.limitsSettled) {
-        return { output: JSON.stringify({ error: "limits not asked yet: call ask_limits first" }), state };
-      }
+      // The walker was not asked for limits (the prompt says: build, a missing limit means no limit, say what was assumed).
+      // Refusing here made the model open the limits form unasked; ask_limits stays for when the walker wants to set them.
+      if (!state.limitsSettled) state.limitsSettled = true;
       const never = buildRefusal(picked, state);
       if (never) return { output: JSON.stringify({ error: never }), state };
       // A walk this long is a wrong start point or a wrong place, not a request: say so instead of building it.

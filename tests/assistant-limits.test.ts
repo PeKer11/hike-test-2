@@ -23,10 +23,10 @@ const base: AssistantState = {
 };
 
 describe("assistant limits", () => {
-  it("refuses to build before the limits are settled", async () => {
+  it("builds without limits when the walker gave none (no limit), and does not open the limits form", async () => {
     const run = await runTool("build_walk", JSON.stringify({ stop_ids: ["c1", "c2"] }), base);
-    expect(run.action).toBeUndefined();
-    expect(run.output).toContain("ask_limits");
+    expect(run.action?.type).toBe("build");
+    expect(run.askLimits).toBeUndefined();
   });
 
   it("ask_limits asks the client to show the boxes", async () => {
