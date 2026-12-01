@@ -1,5 +1,6 @@
 "use client";
 
+import { QuietBoundary } from "@/components/ui/ScreenBoundary";
 import { APIProvider, ColorScheme, ControlPosition, Map, useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
 import { useResolvedTheme } from "@/lib/theme/useResolvedTheme";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -320,8 +321,8 @@ export default function GoogleMapView({
           <GoogleEndMarkers ends={ends} />
           <GoogleStopMarkers finishStopId={ends.finishStopId} waypoints={waypoints} pinnedIds={pinnedIds} onTogglePin={onTogglePin} nextStopId={nextStopId} lang={lang} />
           <GooglePreviewMarkers places={previewPlaces ?? []} />
-          <GoogleRecommendedLayer enabled={topRated} showAll={googleAll} onNote={onTopRatedNote} onAddToWalk={onAddRated} addedIds={addedIds} lang={lang === "he" ? "he" : "en"} tapTick={topRatedTap} paused={mapCovered} cameraPlaced={cameraPlaced} searchSlot={ratedSearchSlot} onSpots={setRatedSpots} />
-          <RoutePlacesLayer enabled={placesLayer} routePlaces={routePlaces} ratedSpots={topRated ? ratedSpots : []} onAddToWalk={onAddPlace} addedIds={addedIds} lang={lang === "he" ? "he" : "en"} paused={mapCovered} cameraPlaced={cameraPlaced} />
+          <QuietBoundary name="rated-layer"><GoogleRecommendedLayer enabled={topRated} showAll={googleAll} onNote={onTopRatedNote} onAddToWalk={onAddRated} addedIds={addedIds} lang={lang === "he" ? "he" : "en"} tapTick={topRatedTap} paused={mapCovered} cameraPlaced={cameraPlaced} searchSlot={ratedSearchSlot} onSpots={setRatedSpots} /></QuietBoundary>
+          <QuietBoundary name="places-layer"><RoutePlacesLayer enabled={placesLayer} routePlaces={routePlaces} ratedSpots={topRated ? ratedSpots : []} onAddToWalk={onAddPlace} addedIds={addedIds} lang={lang === "he" ? "he" : "en"} paused={mapCovered} cameraPlaced={cameraPlaced} /></QuietBoundary>
           {currentPosition ? <GoogleCurrentPosition position={currentPosition} accuracyM={currentAccuracyM} headingDeg={currentHeadingDeg} headingStore={headingStore} /> : null}
           {callouts && onCalloutSelect ? <GoogleCallouts announcements={callouts} onSelect={onCalloutSelect} /> : null}
         </Map>

@@ -35,8 +35,8 @@ interface StartLocationPickerProps {
 }
 
 const COPY = {
-  en: { placeholder: "Start from: city or address", unavailable: "Search is unavailable right now.", startingFrom: "Starting from:" },
-  he: { placeholder: "להתחיל מ: עיר או כתובת", unavailable: "החיפוש לא זמין כרגע.", startingFrom: "מתחילים מ:" },
+  en: { placeholder: "Start from: city or address", unavailable: "Search is unavailable right now.", startingFrom: "Starting from:", otherStart: "the point you chose" },
+  he: { placeholder: "להתחיל מ: עיר או כתובת", unavailable: "החיפוש לא זמין כרגע.", startingFrom: "מתחילים מ:", otherStart: "הנקודה שבחרת" },
 } as const;
 
 /** Lets the walker set where the walk starts: GPS, or a searched city/address. */
@@ -118,6 +118,7 @@ export function StartLocationPicker({ onPick, origin, onApproximate, lang }: Sta
         picked = { coordinates: fix.coordinates, accuracyMeters: fix.accuracyMeters };
         setStatus(settled ? null : t.approx);
         setLabel(settled ? t.myLocation : `${t.myLocation} · ${t.approx}`);
+        lastPick.current = fix.coordinates;
         saveStart(fix.coordinates, MY_LOCATION_LABEL);
         onPick(fix.coordinates, "here");
       },
@@ -136,12 +137,27 @@ export function StartLocationPicker({ onPick, origin, onApproximate, lang }: Sta
     });
   }
 
+  // The start can move without this box (a map tap, the chat): the label must not keep saying "my location".
+  const lastPick = useRef<Coordinates | null>(null);
+  useEffect(() => {
+    if (!origin) {
+      if (lastPick.current) setLabel(null);
+      return;
+    }
+    const mine = lastPick.current;
+    if (mine && haversineDistance(mine, origin) > 50) {
+      setLabel(words.otherStart);
+      lastPick.current = null;
+    }
+  }, [origin, words.otherStart]);
+
   // The browser remembers the choice per site, so once allowed we find the walker without asking again.
   useEffect(() => {
     if (origin) return;
     const saved = loadSavedStart();
     if (saved) {
       setLabel(saved.label === MY_LOCATION_LABEL ? locateCopy[lang ?? currentLocateLang()].myLocation : saved.label);
+      lastPick.current = saved.coordinates;
       onPick(saved.coordinates);
       return;
     }
@@ -190,6 +206,7 @@ export function StartLocationPicker({ onPick, origin, onApproximate, lang }: Sta
                   setQuery("");
                   setResults([]);
                   saveStart(r.coordinates, r.name);
+                  lastPick.current = r.coordinates;
                   onPick(r.coordinates);
                 }}
                 className="block min-h-11 w-full px-3 py-2 text-start text-[15px] text-tk-ink hover:bg-tk-bar"

@@ -163,7 +163,7 @@ export function RoutePlacesLayer({ enabled, routePlaces = [], ratedSpots = [], o
   if (!enabled) return null;
 
   const route: Item[] = routePlaces.map((p) => ({ key: `r-${p.attraction.id}`, source: "route", name: p.attraction.name, lat: p.attraction.coordinates.lat, lng: p.attraction.coordinates.lng, offRouteM: Math.round(p.offRouteM / 10) * 10, attraction: p.attraction }));
-  const all = [...route, ...around.filter((a) => !route.some((r) => same(r, a)))].filter((i) => !ratedSpots.some((g) => same(g, i)) && !addedIds.includes(i.attraction.id));
+  const all = [...route, ...around.filter((a) => !route.some((r) => same(r, a)))].filter((i) => Number.isFinite(i.lat) && Number.isFinite(i.lng) && !ratedSpots.some((g) => same(g, i)) && !addedIds.includes(i.attraction.id));
   const open = all.find((i) => i.key === openKey);
 
   return (

@@ -33,10 +33,12 @@ interface FallbackProps {
   walkLive?: boolean;
   onRetry: () => void;
   onBack?: () => void;
+  /** What threw, for a small "details" line a phone screenshot can carry. */
+  detail?: string;
 }
 
 /** The screen shown in place of one that threw. Hebrew first; with no known language, both. */
-export function ScreenFallback({ lang, walkLive, onRetry, onBack }: FallbackProps) {
+export function ScreenFallback({ lang, walkLive, onRetry, onBack, detail }: FallbackProps) {
   const langs: Lang[] = lang ? [lang] : ["he", "en"];
   const join = (pick: (c: (typeof COPY)[Lang]) => string) => langs.map((l) => pick(COPY[l])).join(" / ");
   return (
@@ -55,6 +57,12 @@ export function ScreenFallback({ lang, walkLive, onRetry, onBack }: FallbackProp
           <button type="button" onClick={onBack} className={BTN_ALT}>
             {join((c) => (walkLive ? c.backWalk : c.backHome))}
           </button>
+        ) : null}
+        {detail ? (
+          <details className="text-start text-[13px] opacity-70" dir="ltr">
+            <summary>{lang === "en" ? "Details" : "פרטים"}</summary>
+            <p className="break-words">{detail}</p>
+          </details>
         ) : null}
         <button type="button" onClick={() => window.location.reload()} className="text-[14px] underline">
           {join((c) => c.reload)}
@@ -78,11 +86,12 @@ interface Props {
  * A render error in one panel shows a fallback there instead of unmounting the whole React root (a blank frame, and a
  * GPS watch that stops). Put the inner ones around panels, so the live walk keeps running when a panel throws.
  */
-export class ScreenBoundary extends Component<Props, { failed: boolean }> {
-  state = { failed: false };
+export class ScreenBoundary extends Component<Props, { failed: boolean; detail?: string }> {
+  state: { failed: boolean; detail?: string } = { failed: false };
 
-  static getDerivedStateFromError() {
-    return { failed: true };
+  static getDerivedStateFromError(error: unknown) {
+    const e = error as { name?: string; message?: string } | null;
+    return { failed: true, detail: `${e?.name ?? "Error"}: ${String(e?.message ?? error).slice(0, 200)}` };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
@@ -91,6 +100,23 @@ export class ScreenBoundary extends Component<Props, { failed: boolean }> {
 
   render() {
     if (!this.state.failed) return this.props.children;
-    return <ScreenFallback lang={this.props.lang} walkLive={this.props.walkLive} onBack={this.props.onBack} onRetry={() => this.setState({ failed: false })} />;
+    return <ScreenFallback lang={this.props.lang} walkLive={this.props.walkLive} onBack={this.props.onBack} detail={this.state.detail} onRetry={() => this.setState({ failed: false, detail: undefined })} />;
+  }
+}
+
+/** A layer that throws costs only itself: nothing is drawn in its place, the rest of the map stays. */
+export class QuietBoundary extends Component<{ name: string; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("[QuietBoundary]", this.props.name, error, info.componentStack);
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
   }
 }

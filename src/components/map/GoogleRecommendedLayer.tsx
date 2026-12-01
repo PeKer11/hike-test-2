@@ -170,7 +170,7 @@ export function GoogleRecommendedLayer({ enabled, showAll = false, onNote, onAdd
     setTop(items);
   };
 
-  const shown = enabled ? top.filter((i) => showAll || i.rated) : [];
+  const shown = enabled ? top.filter((i) => (showAll || i.rated) && Number.isFinite(i.lat) && Number.isFinite(i.lng)) : [];
   const open = shown.find((i) => i.key === openKey);
   const search = (auto: boolean) => {
     if (busy.current) return;

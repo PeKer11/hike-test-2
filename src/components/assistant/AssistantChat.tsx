@@ -407,7 +407,7 @@ function LimitsBox({
   );
 }
 
-const BUSY_RETRIES = 75;
+const BUSY_RETRIES = 15;
 const BUSY_RETRY_MS = 2000;
 
 /** The food kinds the chat holds, by name: all of food, markets only, or food only. */
@@ -801,8 +801,18 @@ export function AssistantChat({ origin, isBuilding, onPlacesChange, onBuild, get
       let response: Response;
       let data: AssistantReply;
       for (let attempt = 0; ; attempt++) {
-        response = await fetch("/api/assistant", { method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json" }, body });
-        data = (await response.json()) as AssistantReply;
+        // No answer in about two minutes means the server gave up: stop "thinking" and say so (not AbortSignal.any: older phone browsers lack it).
+        const attemptCtl = new AbortController();
+        const relay = () => attemptCtl.abort();
+        ctl.signal.addEventListener("abort", relay);
+        const deadline = window.setTimeout(relay, 130_000);
+        try {
+          response = await fetch("/api/assistant", { method: "POST", signal: attemptCtl.signal, headers: { "Content-Type": "application/json" }, body });
+          data = (await response.json()) as AssistantReply;
+        } finally {
+          window.clearTimeout(deadline);
+          ctl.signal.removeEventListener("abort", relay);
+        }
         if (response.status !== 409 || (data as { code?: string }).code !== "busy" || attempt >= BUSY_RETRIES) break;
         await new Promise((resolve) => window.setTimeout(resolve, BUSY_RETRY_MS));
         if (ctl.signal.aborted) return;
