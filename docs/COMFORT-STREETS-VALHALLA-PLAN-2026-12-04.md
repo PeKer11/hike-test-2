@@ -45,16 +45,84 @@ For each OSM way, a score from 0 to 1 = the sum of the components, capped at 1:
 The route's "back-way metres" is the sum of lengths where the score is ≥ 0.5. Section D1 of the phone plan measures exactly this.
 The weights are a starting point. Section 4 is how they get learned.
 
-## 4. Learning what is uneasy
+## 4. Owner decisions (2026-12-04)
 
-- **L1, personal (first).** After a walk, one optional question: "היה קטע לא נעים?". A tap marks a stretch on the route map. During a walk
-  there's a quick chip, "לא נעים פה", that marks the current way. Stored per user as OSM way ids plus a time-of-day bucket, **not** a GPS trace.
-  That user's future routes avoid those ways. We also learn personal tolerance: someone who always accepts a detour gets lower thresholds.
-- **L2, community (later, needs a privacy review).** A way affects other users only after ≥ 3 different users flagged it within 12 months.
-  It acts as a soft penalty that fades over time. Users never see who flagged what.
-- **L3, learned weights (once there's enough data).** At ≥ 300 flagged ways, plus walked ways that were not flagged, fit a logistic regression on
-  the section 2 traits. It replaces the hand weights only if it predicts held-out flags better. It stays explainable: no black box.
-- Built on the existing memory infrastructure (`standing_facts`, `walked_places`), with a new table only if needed. The privacy text must be updated to cover stretch flags.
+1. **Learning: personal and community too.** Yes.
+2. **Prefer, don't forbid.** By default the cost is a soft preference. A hard rule applies only to places that are really bad (section 4.3).
+3. **A setting** that controls it (section 4.4).
+
+### 4.1 Soft preference: a "comfort tax" in minutes
+
+Every way on the route pays a tax: `length × cost × k`. The tax works like extra metres. Cost 1 with k = 1.5 counts a 100 m alley as 250 m.
+The route chosen is the one with the lowest **time + tax**, within the setting's cap on added length.
+
+- k by setting level: "הכי קצר" 0 · "מאוזן" 1.5 (default) · "רחובות ראשיים" 4.
+- At night (when "בלילה להעדיף מוארים" is on, the default): k ×2.
+- Cap on added length versus the shortest route: 0 / +15% / +30%.
+- **With ORS (now):** "soft" means building two routes and comparing them. The second is built with `avoid_polygons` around the high-cost segments.
+  ORS has only hard avoidance, so the comparison is what makes it soft: the detour is taken only if it saves more tax than it costs in time.
+  At most 1 extra call.
+- **With Valhalla:** `alley_factor`/`driveway_factor`/`use_lit` are soft by nature (they multiply the cost; nothing is forbidden).
+  Flagged ways (personal and community) use the same compare: a route with `exclude_polygons` versus one without.
+  When self-hosting, the comfort cost can be baked into the tiles as tags, so it becomes a fully soft cost.
+- **Transparency:** when the route detoured, one line in the summary: "עקפנו 2 סמטאות (+3 דק׳)", with a "לדרך הקצרה" button.
+  When there is no way around a stretch with a high cost, the route goes through it and describes it **physically** from the tags
+  ("קטע צר ולא מואר, 80 מ׳"). Never a quote of community data, and never "מסוכן".
+
+### 4.2 Learning
+
+**Personal (per walker, on by default, can be turned off in settings):**
+- **During a walk:** a quick chip, "לא נעים פה", marks the ways of the last ~30 m. **After a walk:** an optional question, "היה קטע לא נעים?",
+  with a tap on the route map. Reasons in one tap: "חשוך" · "צר / סגור" · "מוזנח" · "לא הרגשתי בנוח" · "חסום".
+- Two strengths: "לא נעים" (+0.5 to that way's cost for that walker) and "לעולם לא דרך כאן" (hard, for that walker only).
+- **Implicit signal (weak, personal only):** a walker who leaves the route to skip a stretch and rejoins after it. It counts only after
+  2 such times on the same way. It is never sent to the community: it's noisy, and it's location data.
+- **Personal tolerance:** someone who often takes the "לדרך הקצרה" button, or walks into alleys, gets a lower k. Someone who flags a lot gets a higher one.
+  At most one step from the level they chose: the explicit setting always wins.
+- "הקטעים שסימנתי" in settings: a list on a map, removable one by one.
+- Stored as OSM way ids + day/night + strength + reason. **Not** GPS traces.
+
+**Community (reuses the existing social infrastructure, `20261012110000_social_aggregates.sql`):**
+- The same single toggle as the community opt-in (`community_optin`). Taking part = contributing + benefiting. The 48-hour delay applies to flags and to the opt-in.
+- **k-anonymity as in the existing layer:** a way counts only when **≥ 5 different** opted-in walkers flagged it. Your own flag doesn't count toward your k.
+  Returned in buckets only (5+, 10+). A `SECURITY DEFINER` RPC with a fixed return table: `(way_id, bucket, day|night)`.
+  No user id, no time, no coordinate. At most 200 way ids per call, and only the ways of the route being built.
+- **Rate**, not just a count: flags out of the walkers who walked that way. The walk count is an anonymous counter (`way_id, bucket, n`),
+  incremented by the server at the end of a walk and only for opted-in walkers, with no user id.
+- Day and night counted separately (an alley can be fine by day and unpleasant at night). Half-life of 6 months: places change.
+- Soft effect only: bucket 5+ → +0.3 cost; 10+ → +0.5.
+- Anti-abuse: only accounts with a verified email that are at least 7 days old count. One flag per way per walker per 30 days.
+- **Needs a privacy review before it's turned on** (as with the existing social layer), plus a line in the privacy text.
+
+**Learned weights (later):** at ≥ 300 flagged ways, a logistic regression on the section 2 traits replaces the hand weights,
+but only if it predicts held-out flags better. It stays explainable.
+
+### 4.3 When it is hard (only "really bad")
+
+A way is forbidden only if one of these holds:
+1. **Not for people at all:** `access=private/no`, `foot=no`, `highway=construction`, a road without a sidewalk where walking is barred (ORS already excludes most of these).
+2. **The walker said "לעולם לא דרך כאן":** hard for them only.
+3. **A broad community consensus, plus a human check:** ≥ 10 different walkers, a rate of ≥ 30% of the walkers who passed through it,
+   at least 2 flags in the last 90 days (it is still true), **and the owner approved it** in a review list (Supabase view → later a small admin screen).
+   Without approval, it remains a strong soft cost.
+4. **"חסום" (blocked):** hard for 30 days, then it expires by itself.
+
+Even a hard rule has a way out: if there is no route without it, use it, and say so physically (section 4.1, transparency).
+
+### 4.4 Setting
+
+In the settings screen (`AssistantSettings.tsx`, next to pace and attraction types), a new section, **"הדרך עצמה"**:
+
+| Control | Options | Default |
+|---|---|---|
+| Street preference | "הכי קצר" · "מאוזן" · "רחובות ראשיים ומוארים" | מאוזן |
+| At night, prefer lit streets | On / off | On |
+| Learn from my flags | On / off + "הקטעים שסימנתי" | On |
+| Community (existing toggle) | One line of explanation: "סימונים בעילום שם, נספרים רק כשחמישה לפחות מסכימים" | As today (off until opt-in) |
+
+- The planner chat can change it for one walk ("קח אותי דרך רחובות ראשיים"), as with stroller mode: a fact for that walk,
+  and a question before it's remembered for good.
+- The setting is stored in the profile. Without sign-in, in localStorage.
 
 ## 5. How the cost reaches routing
 
@@ -119,8 +187,20 @@ Recommendation: **A for the pilot (free) → D or C for production**, decided af
 - Privacy: stretch flags are location data. Store way ids, not traces; collect community flags only after a privacy review.
 - Legal: no "safe" or "dangerous" wording; a line in the terms saying it's a preference, not a promise.
 
-## 10. Owner decisions
+## 10. Order (all planning; each phase needs a yes)
 
-1. Approve the free pilot (A), including installing software on the Mac.
-2. Collect "לא נעים פה" flags: personal only (L1) or community too (L2, after a privacy review)?
-3. Production direction after the pilot: self-hosted (D) or Stadia (C), with exact costs.
+| Phase | What | Cost |
+|---|---|---|
+| P0 | Measure back-way metres (D1) + the section 3 rule cost | Free |
+| P1 | Soft compare with ORS + the "הדרך עצמה" setting + night + the transparency line | Free (≤ 1 extra ORS call per route) |
+| P2 | Personal flags (chip, post-walk question, "never", list in settings) + personal tolerance | Free; new table + migration |
+| P3 | Community: RPC, k ≥ 5, 48 h, anonymous counter, anti-abuse | Free; **privacy review first** |
+| P4 | Local Valhalla pilot (section 7) → production choice with exact costs | Free (pilot); production = a decision with costs |
+| P5 | Hard rule via owner approval (4.3.3) + learned weights | Free |
+
+## 11. Open owner decisions
+
+1. Approve the local Valhalla pilot (installing software on the Mac).
+2. Production direction after the pilot: self-hosted (D) or Stadia (C), with exact costs.
+3. Privacy review before P3 (community).
+4. Wording of the levels ("הכי קצר / מאוזן / רחובות ראשיים ומוארים") and of the flag reasons: approve or change.
