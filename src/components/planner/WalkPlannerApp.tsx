@@ -77,6 +77,7 @@ import { resolvePlaces, resolveSharedStops } from "@/lib/walks/friend-plan";
 import { SavedPlacePicker } from "@/components/places/SavedPlacePicker";
 import { SavedPlacesTab } from "@/components/places/SavedPlacesTab";
 import { markStopsVisited } from "@/lib/places/saved-places";
+import { finishLabel, googleKindTags } from "@/lib/places/google-kind";
 import { fetchRuns, lastRunOf, recordRun } from "@/lib/walks/walk-runs";
 import { geometryFacts, newWalkFromPlan, previewPathOf, rebuildFromSaved, saveBuiltWalk, stopsFromAttractions, updateWalk, withWalkClient } from "@/lib/walks/walk-history";
 import { PlaceSearch, WaypointList } from "@/components/waypoints";
@@ -1498,14 +1499,19 @@ export function WalkPlannerApp({
     // Show attraction markers on the map
     clearWaypoints();
     clearRoute();
-    const attractionWaypoints = plan.orderedAttractions.map((a, i) => ({
-      id: a.id,
-      name: `${i + 1}. ${a.name}`,
-      coordinates: a.coordinates,
-      required: true,
-      isStart: i === 0,
-      isEnd: i === plan.orderedAttractions.length - 1,
-    }));
+    const attractionWaypoints: Waypoint[] = plan.orderedAttractions.map((a, i) => {
+      // The walk's destination is not a visit: "Finish: <name>" with a flag, no number.
+      const destination = a.tags?.destination === "1" && i === plan.orderedAttractions.length - 1;
+      return {
+        id: a.id,
+        name: destination ? finishLabel(a.name, uiLang === "he" ? "he" : "en") : `${i + 1}. ${a.name}`,
+        coordinates: a.coordinates,
+        required: true,
+        isStart: i === 0,
+        isEnd: i === plan.orderedAttractions.length - 1,
+        ...(destination ? { destination: true } : {}),
+      };
+    });
     // Set them directly: addWaypoint would mint fresh ids and drop the
     // required/isStart/isEnd flags, leaving the markers out of sync with
     // the route waypoints handed to applyRoute below.
@@ -2293,7 +2299,7 @@ export function WalkPlannerApp({
       showWalkNotice(walkCopy.notice[uiLang === "he" ? "he" : "en"].added(name, 0), "ok");
       return;
     }
-    const added = { id, name, coordinates, category: "other" as const, avgVisitMinutes: 20, tags: { name } };
+    const added = { id, name, coordinates, category: "other" as const, avgVisitMinutes: 20, tags: { name, asked: "1" } };
     const { input, options } = buildExtendedTimeRebuildRequest({
       ...state,
       currentAttractions: [...(state.currentAttractions ?? []), added],
@@ -2413,7 +2419,7 @@ export function WalkPlannerApp({
   // card's dry-run and the real build, so the preview is exactly the question the build asks.
   const prepareChangeRebuild = (
     state: NonNullable<ReturnType<typeof midWalkRebuildState>>,
-    adds: Array<{ name: string; coordinates: { lat: number; lng: number }; category?: AttractionCategory; placeId?: string }>,
+    adds: Array<{ name: string; coordinates: { lat: number; lng: number }; category?: AttractionCategory; placeId?: string; googleType?: string }>,
     dropStopIds: string[],
     route?: ProposalRoute,
     fitMinutes?: number,
@@ -2432,13 +2438,13 @@ export function WalkPlannerApp({
     const onWalk = new Set(base.map((a) => a.id));
     // Never add the same proposed place twice (ids are position based).
     const fresh = adds
-      .map(({ name, coordinates, category, placeId }) => ({
+      .map(({ name, coordinates, category, placeId, googleType }) => ({
         id: chatPlaceId(coordinates),
         name,
         coordinates,
         category: category ?? ("other" as const),
         avgVisitMinutes: 20,
-        tags: { name, ...(placeId ? { placeId } : {}) } as Record<string, string>,
+        tags: { name, asked: "1", ...(placeId ? { placeId } : {}), ...googleKindTags(googleType) } as Record<string, string>,
       }))
       .filter((a, i, all) => !onWalk.has(a.id) && all.findIndex((b) => b.id === a.id) === i);
     const kept = base.filter((a) => !drop.has(a.id));
@@ -2685,7 +2691,7 @@ export function WalkPlannerApp({
   // Several chat proposals at once: drop the skipped stops, pin the new ones, one rebuild.
   // With the card's `preview` the build is that dry run's stops in its order (and its line, while the walker has not moved on).
   const runApplyChangesRebuild = (
-    adds: Array<{ name: string; coordinates: { lat: number; lng: number }; category?: AttractionCategory }>,
+    adds: Array<{ name: string; coordinates: { lat: number; lng: number }; category?: AttractionCategory; googleType?: string }>,
     dropStopIds: string[],
     preview?: { plan: WalkPlan; minDelta: number; exactRoute: boolean; placedIds?: string[]; walked?: Coordinates[]; at?: number },
     route?: ProposalRoute,

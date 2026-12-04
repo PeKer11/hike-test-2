@@ -2,6 +2,7 @@ import "server-only";
 
 import type { AttractionCategory, Coordinates } from "@/lib/types";
 import type { PlaceArea } from "@/lib/places/area-match";
+import { categoryOfGoogleTypes } from "@/lib/places/google-kind";
 import { hoursFromGoogle, type WeeklyHours } from "@/lib/walk/opening-hours";
 
 const SEARCH_TEXT_URL = "https://places.googleapis.com/v1/places:searchText";
@@ -250,11 +251,7 @@ export function searchNearbyAnyPlaces(
 
 /** Which of our kinds a Google place is, from its types (first match wins). */
 export function categoryOfGooglePlace(place: GooglePlace): AttractionCategory {
-  const types = new Set([place.primaryType, ...place.types]);
-  for (const [category, list] of Object.entries(CATEGORY_TYPES) as Array<[AttractionCategory, string[]]>) {
-    if (category !== "other" && list.some((t) => types.has(t))) return category;
-  }
-  return "other";
+  return categoryOfGoogleTypes(place.primaryType, place.types);
 }
 
 /** One place by its id (Place Details), for saved places that keep only the id. Null when Google can't find it. */

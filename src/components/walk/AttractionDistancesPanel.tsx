@@ -6,6 +6,7 @@ import { PushPinIcon } from "@/components/ui/icons";
 import type { Attraction } from "@/lib/types";
 import { formatDistance } from "@/lib/utils/geo";
 import { CATEGORY_EMOJI } from "@/lib/constants/categories";
+import { finishLabel } from "@/lib/places/google-kind";
 
 const COPY = {
   en: {
@@ -150,7 +151,7 @@ export function AttractionDistancesPanel({
                     passed ? "text-charcoal/40 line-through" : "text-charcoal/80"
                   }`}
                 >
-                  {attraction.name}
+                  {attraction.tags?.destination === "1" ? finishLabel(attraction.name, lang) : attraction.name}
                 </span>
                 {isNext && (
                   <span className="shrink-0 rounded-full bg-terra/15 px-1.5 py-0.5 text-[13px] font-medium text-terra">

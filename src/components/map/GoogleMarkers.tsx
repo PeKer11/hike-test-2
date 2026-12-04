@@ -40,7 +40,7 @@ export function GoogleStopMarkers({
   return (
     <>
       {waypoints.map((waypoint, index) => {
-        const label = String(index + 1);
+        const label = waypoint.destination ? "" : String(index + 1);
         return (
           <AdvancedMarker
             key={waypoint.id}
@@ -54,10 +54,10 @@ export function GoogleStopMarkers({
           >
             {/* The name is out of the flow, so the marker's anchor stays the pin's own tip. */}
             <div className="relative" data-testid="map-stop-marker">
-              <span className="block" dangerouslySetInnerHTML={{ __html: pinHtml({ label, pinned: pinnedIds.includes(waypoint.id), next: nextStopId === waypoint.id, finish: finishStopId === waypoint.id }) }} />
+              <span className="block" dangerouslySetInnerHTML={{ __html: pinHtml({ label, pinned: pinnedIds.includes(waypoint.id), next: nextStopId === waypoint.id, finish: finishStopId === waypoint.id || waypoint.destination === true }) }} />
               {nextStopId === undefined ? (
                 <span dir="auto" className={`${PIN_NAME} px-1`}>
-                  {label} – {waypoint.name}
+                  {label ? `${label} – ` : ""}{waypoint.name}
                 </span>
               ) : nextStopId === waypoint.id ? (
                 <span dir="auto" className={`${PIN_NAME} max-w-[18ch] truncate px-1.5`}>

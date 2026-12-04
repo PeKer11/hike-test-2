@@ -15,5 +15,7 @@ export interface Waypoint {
   required: boolean;
   isStart: boolean;
   isEnd: boolean;
+  /** The walk ends here and it is a place to arrive at (a hotel, an address): a finish flag instead of a number. */
+  destination?: boolean;
   timeWindow?: TimeWindow;
 }

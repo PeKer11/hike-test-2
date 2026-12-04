@@ -75,6 +75,22 @@ export function stopMinutes(c: Pick<Candidate, "category" | "themeKind" | "focus
   return visitMinutes(c.category);
 }
 
+/**
+ * The walk ENDS at this stop (end_at, or last on a walk that is not a loop) and it is a place to arrive at: somewhere
+ * to sleep, an address, or a plain place. It is a destination, not a visit: no minutes there, a finish flag, not a number.
+ * Attractions at the end keep their visit time.
+ */
+export function isDestinationStop(c: Pick<Candidate, "id" | "category" | "lodging">, params: Pick<WalkParams, "order" | "endDistanceKm">): boolean {
+  if (params.endDistanceKm === 0) return false;
+  const ref = params.order?.endAt ?? params.order?.last;
+  return ref === c.id && (c.lodging === true || c.category === "other");
+}
+
+/** Minutes at this stop, 0 at the walk's destination (see isDestinationStop). */
+export function visitMinutesAt(c: Pick<Candidate, "id" | "category" | "lodging" | "themeKind" | "focus">, params: Pick<WalkParams, "theme" | "focus" | "order" | "endDistanceKm">): number {
+  return isDestinationStop(c, params) ? 0 : stopMinutes(c, params);
+}
+
 /** A real place Sol has seen. Sol only ever refers to it by `id`. */
 export interface Candidate {
   id: string;
@@ -86,6 +102,12 @@ export interface Candidate {
   /** The non-food attraction types Google's own types give it. */
   focus?: FocusType[];
   placeId: string;
+  /** Somewhere to sleep (Google lodging types). Its category stays "other". */
+  lodging?: boolean;
+  /** Google's main type (hotel, hostel...), for the stop's type line; dropped with the other Google content after a day. */
+  googleType?: string;
+  /** The walker named this place themselves (a search by name). */
+  asked?: boolean;
   distanceMeters?: number;
   /** Google rating and the number of ratings behind it (assistant nearby search only; never shown on the map). */
   rating?: number;
@@ -114,7 +136,7 @@ export function expireCandidates(candidates: Candidate[], now: number): Candidat
     .filter((c) => c.fetchedAt === undefined || now - c.fetchedAt < GOOGLE_COORDS_TTL_MS)
     .map((c) => {
       if (c.fetchedAt === undefined || now - c.fetchedAt < GOOGLE_CONTENT_TTL_MS) return c;
-      const { rating, ratingCount, openNow, hours, wheelchairEntrance, ...rest } = c;
+      const { rating, ratingCount, openNow, hours, wheelchairEntrance, googleType, ...rest } = c;
       // The marker stays, empty: a Google place is never tested against a town outline instead.
       return rest.area ? { ...rest, area: { locality: [], sub: [] } } : rest;
     });

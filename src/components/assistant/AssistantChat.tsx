@@ -16,6 +16,7 @@ import {
   type BuildAction,
   type Candidate,
   type WalkParams,
+  isDestinationStop,
   stopMinutes,
 } from "@/lib/assistant/state";
 import { dwellMinutes, legPace } from "@/lib/walk/timing";
@@ -31,6 +32,7 @@ import { useFocusMemory } from "./useFocusMemory";
 import { activeFocus, focusName, type FocusType, type WalkFocus } from "@/lib/assistant/focus";
 import type { Attraction, AttractionCategory, Coordinates } from "@/lib/types";
 import { ACCESS_PROFILES } from "@/lib/walk/access";
+import { googleKindTags } from "@/lib/places/google-kind";
 import { BTN_ALT_SM, chipCell } from "@/components/ui/panel-style";
 import { isExploreRequest } from "@/lib/walk/chat/explore";
 import { asksWhatRemembered, MEMORY_COPY, type ProposedMemory } from "@/lib/preferences/memory-proposal";
@@ -445,14 +447,16 @@ const THEMES = [
 
 function toAttraction(c: Candidate, params?: WalkParams): Attraction {
   const plan = params?.stops?.[c.id];
+  const destination = params ? isDestinationStop(c, params) : false;
   return {
     id: c.id,
     name: c.name,
     coordinates: c.coordinates,
     category: c.category === "area" ? "landmark" : c.category,
-    avgVisitMinutes: dwellMinutes(params?.stops, c.id, stopMinutes(c, params ?? {})),
+    // The walk's destination (a hotel, an address) is arrived at, not visited.
+    avgVisitMinutes: destination ? 0 : dwellMinutes(params?.stops, c.id, stopMinutes(c, params ?? {})),
     ...(plan?.pace !== undefined ? { legPaceMinPerKm: legPace(params?.stops, c.id, (params?.paceMinPerKm ?? DEFAULT_PACE) * (params?.access ? ACCESS_PROFILES[params.access].paceFactor : 1)) } : {}),
-    tags: { source: "assistant", placeId: c.placeId },
+    tags: { source: "assistant", placeId: c.placeId, ...googleKindTags(c.googleType), ...(c.lodging ? { lodging: "1" } : {}), ...(c.asked ? { asked: "1" } : {}), ...(destination ? { destination: "1" } : {}) },
   };
 }
 

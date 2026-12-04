@@ -1,7 +1,8 @@
 "use client";
 
 import { Card } from "@/components/ui";
-import { ClockIcon, TrailIcon, WalkIcon } from "@/components/ui/icons";
+import { ClockIcon, FlagIcon, TrailIcon, WalkIcon } from "@/components/ui/icons";
+import { finishLabel, stopTypeLine } from "@/lib/places/google-kind";
 import type { WalkPlan } from "@/lib/types";
 import { formatDistance } from "@/lib/utils/geo";
 import { CATEGORY_EMOJI } from "@/lib/constants/categories";
@@ -93,18 +94,22 @@ export function WalkPlanResults({ plan, error, community, lang = "en" }: WalkPla
         {plan.orderedAttractions.map((attraction, index) => {
           const segment = plan.segments[index];
           const emoji = CATEGORY_EMOJI[attraction.category] ?? "📍";
+          // The walk's destination is arrived at, not visited: a flag instead of a number, no visit time.
+          const destination = attraction.tags?.destination === "1" && index === plan.orderedAttractions.length - 1;
+          const typeLine = stopTypeLine({ category: attraction.category, googleType: attraction.tags?.googleType, asked: attraction.tags?.asked === "1" }, lang);
 
           return (
             <li key={attraction.id} className="flex gap-2">
               <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-terra/15 text-xs font-bold text-terra">
-                {index + 1}
+                {destination ? <FlagIcon className="h-3 w-3" /> : index + 1}
               </span>
               <div className="flex-1">
                 <p className="text-sm font-medium text-forest">
-                  {emoji} {attraction.name}
+                  {emoji} {destination ? finishLabel(attraction.name, lang) : attraction.name}
                 </p>
                 <p className="text-xs text-charcoal/60">
-                  {t.visit(attraction.avgVisitMinutes)}
+                  {typeLine}
+                  {destination ? "" : ` · ${t.visit(attraction.avgVisitMinutes)}`}
                   {segment
                     ? ` · ${t.walk(Math.round(segment.walkingMinutes))} · ${formatDistance(segment.distanceMeters, lang)}`
                     : ""}

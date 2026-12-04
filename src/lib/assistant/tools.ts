@@ -1,4 +1,5 @@
 import { areaKey } from "@/lib/places/area-match";
+import { categoryOfGoogleTypes, isLodgingTypes } from "@/lib/places/google-kind";
 import { fetchLittleKnown, type NotablePlace } from "@/lib/places/notable";
 import { GOOGLE_PLACE_ID, storedFact, type ProposedMemory } from "@/lib/preferences/memory-proposal";
 import { activeFocus, FOCUS_TYPES, cleanFocusTypes, FOCUS_RATING_BONUS, FOCUS_SEARCH, focusCategory, focusOfPlace, isGem, matchedTypes, minFocus, type FocusType } from "./focus";
@@ -41,7 +42,7 @@ const SAFETY_CLEAR = new Set(["access", "max_grade", "stay_in_area", "avoid_dang
 
 import {
   DEFAULT_PACE_MIN_PER_KM,
-  stopMinutes,
+  visitMinutesAt,
   type AssistantState,
   type BuildAction,
   placeScore,
@@ -602,7 +603,7 @@ async function estimateWalk(
     wayBack = { km: Math.round(back / 100) / 10, min: Math.round((back / 1000) * pace) };
   }
   const walkKm = Math.round(meters / 100) / 10;
-  const t = timeline(visited.map((s) => ({ id: s.id, visitMin: stopMinutes(s, { theme: extra?.theme }) })), legMeters.map((m) => m / 1000), plans, pace, null, extra?.breaks);
+  const t = timeline(visited.map((s) => ({ id: s.id, visitMin: visitMinutesAt(s, { theme: extra?.theme, order: extra?.order, endDistanceKm: loop ? 0 : undefined }) })), legMeters.map((m) => m / 1000), plans, pace, null, extra?.breaks);
   const walkMin = Math.round(t.walkMin);
   const visitMin = Math.round(t.visitMin + t.restMin);
   const sched = extra ? scheduleOf({ timeline: t, startAt: extra.startAt, timeZone: extra.timeZone }) : undefined;
@@ -634,6 +635,9 @@ function addCandidates(state: AssistantState, found: Candidate[]): Candidate[] {
         existing.ratingCount = c.ratingCount;
       }
       if (c.themeKind) existing.themeKind = c.themeKind;
+      if (c.lodging) existing.lodging = true;
+      if (c.googleType) existing.googleType = c.googleType;
+      if (c.asked) existing.asked = true;
       if (c.focus) existing.focus = [...new Set([...(existing.focus ?? []), ...c.focus])];
       if (c.area) existing.area = c.area;
       result.push(existing);
@@ -1197,7 +1201,10 @@ export async function runTool(
           id: "",
           name: p.name,
           coordinates: p.coordinates,
-          category: "other" as const,
+          category: categoryOfGoogleTypes(p.primaryType, p.types),
+          ...(isLodgingTypes(p.primaryType, p.types) ? { lodging: true } : {}),
+          ...(p.primaryType ? { googleType: p.primaryType } : {}),
+          asked: true,
           ...themeTag(p),
           placeId: p.placeId,
           ...(p.area ? { area: p.area } : {}),
@@ -1762,7 +1769,7 @@ export async function runTool(
           meters += back;
           legKms.push(back / 1000);
         }
-        const t = timeline(order.map((i) => ({ id: all[i - 1].id, visitMin: stopMinutes(all[i - 1], state.params) })), legKms, state.params.stops, pace, null, state.params.breaks);
+        const t = timeline(order.map((i) => ({ id: all[i - 1].id, visitMin: visitMinutesAt(all[i - 1], state.params) })), legKms, state.params.stops, pace, null, state.params.breaks);
         if (!allowClosed && closedOnArrival(scheduleFor(state.params, order.map((i) => all[i - 1]), t).rules)) {
           closedSets += 1;
           return;

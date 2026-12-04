@@ -96,7 +96,7 @@ const TOOLS: ToolDef[] = [
 
 /** The one change the model proposes in a turn; the app shows it as a card. */
 export interface WalkProposal {
-  adds: Array<{ name: string; coordinates: Coordinates; distM: number; category: AttractionCategory; placeId?: string }>;
+  adds: Array<{ name: string; coordinates: Coordinates; distM: number; category: AttractionCategory; placeId?: string; googleType?: string }>;
   skipStopIndexes: number[];
   headBack: boolean;
   /** Walk the stops back to the start (the same stops, a closed loop). */
@@ -219,7 +219,7 @@ export async function runWalkTurn(
   call: typeof callOpenAiTools = toolCallFor(input.choice.provider),
   search: WalkTurnPlaces = { text: searchTextPlaces, nearby: searchNearbyPlaces },
 ): Promise<{ reply: string; proposal?: WalkProposal; noMatch?: NoMatchReason; proposedMemory?: ProposedMemory[]; billedMicros: number }> {
-  const found = new Map<string, { name: string; coordinates: Coordinates; category: AttractionCategory; placeId?: string }>();
+  const found = new Map<string, { name: string; coordinates: Coordinates; category: AttractionCategory; placeId?: string; googleType?: string }>();
   // What the walker said no to: such a place is never even listed to the model.
   const excludedKinds = new Set(input.plan?.excludedCategories ?? []);
   const excludedNames = new Set((input.plan?.excludedPlaces ?? []).map(normName));
@@ -361,7 +361,7 @@ export async function runWalkTurn(
             .map(({ p, kind, d, detourM }, n) => {
               const id = `p${base + n + 1}`;
               const name = cleanUntrustedText(p.name, 120);
-              found.set(id, { name, coordinates: p.coordinates, category: kind, ...(p.placeId ? { placeId: p.placeId } : {}) });
+              found.set(id, { name, coordinates: p.coordinates, category: kind, ...(p.placeId ? { placeId: p.placeId } : {}), ...(p.primaryType ? { googleType: p.primaryType } : {}) });
               return { id, name, category: kind, dist_m: d, ...(anchor ? { detour_m: detourM } : {}) };
             });
           if ((output as unknown[]).length === 0) output = { error: "nothing found" };
@@ -391,7 +391,7 @@ export async function runWalkTurn(
             proposal = {
               adds: ids.slice(0, 3).map((id) => {
                 const p = found.get(id)!;
-                return { name: p.name, coordinates: p.coordinates, distM: Math.round(haversineDistance(input.position, p.coordinates)), category: p.category, ...(p.placeId ? { placeId: p.placeId } : {}) };
+                return { name: p.name, coordinates: p.coordinates, distM: Math.round(haversineDistance(input.position, p.coordinates)), category: p.category, ...(p.placeId ? { placeId: p.placeId } : {}), ...(p.googleType ? { googleType: p.googleType } : {}) };
               }),
               skipStopIndexes: skips.map((n) => n - 1),
               headBack,

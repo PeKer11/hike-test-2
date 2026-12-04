@@ -15,6 +15,8 @@ export interface ProposalPlace {
   category?: AttractionCategory;
   /** The Google id of a Google place: what a walk's end remembers it by. */
   placeId?: string;
+  /** Google's main type of the place (hotel, hostel...), for its type line. */
+  googleType?: string;
 }
 
 /**
