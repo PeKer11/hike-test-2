@@ -100,6 +100,7 @@ as a **stop** with category `other` instead of as the finish.
   `sidewalk_factor` 0.8, and `use_lit` at night. Either self-hosted (a server plus tiles for Israel and Thailand) or a hosted provider.
   Prices not checked (the web-search limit was hit). Present costs first, and build nothing until the owner says yes.
 - **D4. Preference (later).** A remembered fact or chip "רחובות ראשיים בלבד" that lowers the D2 thresholds.
+- **Deeper plan (Valhalla and what makes an alley uneasy):** `docs/COMFORT-STREETS-VALHALLA-PLAN-2026-12-04.md`.
 
 ---
 
