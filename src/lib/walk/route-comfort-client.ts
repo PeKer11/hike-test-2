@@ -34,6 +34,31 @@ export function comfortWaypoints(plan: WalkPlan, geometry: Coordinates[]): Coord
   return points.filter((p, i) => i === 0 || haversineDistance(points[i - 1], p) > 15);
 }
 
+/**
+ * Whether a build may be looked at for back-alleys at all: only a walk the walker asked for, before it starts, whose line
+ * the planner drew itself. Not a mid-walk rebuild, a replayed saved walk, a line the walker or the chat picked
+ * (`presetGeometry`), or a walk with route rules a re-route could break.
+ */
+export function comfortApplies(b: {
+  midWalk: boolean;
+  autoResume: boolean;
+  existingWalkId?: string;
+  presetGeometry?: unknown;
+  rules?: { noRepeat?: boolean; avoidStreets?: string[]; avoidDangerous?: boolean; stayInArea?: string; access?: string } | null;
+  plan: WalkPlan;
+}): boolean {
+  const r = b.rules;
+  return (
+    !b.midWalk &&
+    !b.autoResume &&
+    !b.existingWalkId &&
+    !b.presetGeometry &&
+    b.plan.orderedAttractions.length > 0 &&
+    (b.plan.geometry?.length ?? 0) >= 2 &&
+    !(r && (r.noRepeat || r.avoidStreets?.length || r.avoidDangerous || r.stayInArea || r.access))
+  );
+}
+
 export interface ComfortOutcome {
   /** Dev-only debugging: the share of the route on back-ways. */
   share: number;

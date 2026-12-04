@@ -42,7 +42,7 @@ import { googlePlaceId } from "@/lib/preferences/memory-proposal";
 import { AssistantChat, type AssistantBuild } from "@/components/assistant/AssistantChat";
 import type { WalkCompanionInput } from "@/lib/types/walk-companion";
 import { canSwapNow } from "@/lib/walk/route-comfort";
-import { checkComfort, readStreetPrefs } from "@/lib/walk/route-comfort-client";
+import { checkComfort, comfortApplies, readStreetPrefs } from "@/lib/walk/route-comfort-client";
 import { walkPlanRequestBody } from "@/lib/walk/plan-request";
 import type { ChatAction, ProposalRoute } from "@/lib/walk/chat/reply";
 import { basisCheck, previewFromPlan, violationText, type ProposalBasis, type ProposalPreview, appliedNote, endClock, fitTolerance, pickFit } from "@/lib/walk/chat/proposal";
@@ -2078,17 +2078,8 @@ export function WalkPlannerApp({
         if (snapshot) commitSwap();
         showPlan(data, data.geometry ?? [], options?.autoResume === true);
         built = data;
-        // Only a walk the walker asked for, before it starts: not a mid-walk rebuild, not a saved walk replayed, and not one
-        // with route rules (streets to avoid, no repeat, stroller or wheelchair) that a re-route could break.
-        const rules = routeRulesRef.current;
-        if (
-          !snapshot &&
-          !options?.autoResume &&
-          !options?.existingWalkId &&
-          data.orderedAttractions.length > 0 &&
-          (data.geometry?.length ?? 0) >= 2 &&
-          !(rules && (rules.noRepeat || rules.avoidStreets?.length || rules.avoidDangerous || rules.stayInArea || rules.access))
-        ) {
+        // Only a walk the walker asked for, before it starts, on a line the planner drew itself (see `comfortApplies`).
+        if (comfortApplies({ midWalk: Boolean(snapshot), autoResume: options?.autoResume === true, existingWalkId: options?.existingWalkId, presetGeometry: options?.presetGeometry, rules: routeRulesRef.current, plan: data })) {
           launchComfort(data, input, requestId);
         }
         if (options?.backfillGeometry && data.geometry && data.geometry.length >= 2) {

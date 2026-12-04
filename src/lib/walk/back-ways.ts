@@ -10,6 +10,12 @@ const OUTSIDE_CORRIDOR_M = CORRIDOR_M - 10;
 /** A stretch shorter than this is not "an alley". */
 const MIN_RUN_M = 10;
 const SAMPLE_M = 5;
+/** A back-way's mouth is where it joins a street: the first and last 12 m of it say nothing about walking on it. */
+export const MOUTH_M = 12;
+/** A back-way shorter than this is a driveway apron, not an alley. */
+const MIN_WAY_M = 30;
+/** Only walking along a back-way counts, not passing or crossing it: within 30 degrees of its direction. */
+const ALONG_COS = Math.cos((30 * Math.PI) / 180);
 const MAX_WAYS = 800;
 const MAX_QUERY_POINTS = 60;
 
@@ -61,9 +67,14 @@ export function thinRoute(route: Coordinates[], maxPoints = MAX_QUERY_POINTS): C
   return out;
 }
 
+/** The line the ways are fetched around, and the one a new route is checked against: the same 60 points. */
+export function corridorLine(route: Coordinates[]): Coordinates[] {
+  return thinRoute(route);
+}
+
 /** One Overpass query for every back-way within CORRIDOR_M of the route line. */
 export function corridorQuery(route: Coordinates[]): string {
-  const pts = thinRoute(route)
+  const pts = corridorLine(route)
     .map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`)
     .join(",");
   const around = `(around:${CORRIDOR_M},${pts})`;
@@ -80,12 +91,41 @@ export function corridorQuery(route: Coordinates[]): string {
 }
 
 type Seg = { ax: number; ay: number; bx: number; by: number };
+type DirSeg = Seg & { ux: number; uy: number };
 
 function toSegs(path: Coordinates[], toXY: (p: Coordinates) => { x: number; y: number }): Seg[] {
   const pts = path.map(toXY);
   const segs: Seg[] = [];
   for (let i = 0; i < pts.length - 1; i += 1) segs.push({ ax: pts[i].x, ay: pts[i].y, bx: pts[i + 1].x, by: pts[i + 1].y });
   return segs;
+}
+
+/** The part of a line between `from` and `to` metres along it, as segments with unit directions. */
+function trimmedSegs(path: Coordinates[], toXY: (p: Coordinates) => { x: number; y: number }, from: number, to: number): DirSeg[] {
+  const out: DirSeg[] = [];
+  let at = 0;
+  const pts = path.map(toXY);
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const s = Math.max(from - at, 0);
+    const e = Math.min(to - at, len);
+    if (len > 0 && e > s) {
+      const ux = (b.x - a.x) / len;
+      const uy = (b.y - a.y) / len;
+      out.push({ ax: a.x + ux * s, ay: a.y + uy * s, bx: a.x + ux * e, by: a.y + uy * e, ux, uy });
+    }
+    at += len;
+  }
+  return out;
+}
+
+function pathLength(path: Coordinates[], toXY: (p: Coordinates) => { x: number; y: number }): number {
+  const pts = path.map(toXY);
+  let len = 0;
+  for (let i = 0; i < pts.length - 1; i += 1) len += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+  return len;
 }
 
 function distToSeg(px: number, py: number, s: Seg): number {
@@ -105,37 +145,61 @@ function withinOf(px: number, py: number, segs: Seg[], r: number): boolean {
   return false;
 }
 
+/** Within `r` of a back-way segment that the walker is walking along (route direction `ux,uy`), not past or across. */
+function alongOf(px: number, py: number, ux: number, uy: number, segs: DirSeg[], r: number): boolean {
+  for (const s of segs) {
+    if (px < Math.min(s.ax, s.bx) - r || px > Math.max(s.ax, s.bx) + r || py < Math.min(s.ay, s.by) - r || py > Math.max(s.ay, s.by) + r) continue;
+    if (Math.abs(ux * s.ux + uy * s.uy) < ALONG_COS) continue;
+    if (distToSeg(px, py, s) <= r) return true;
+  }
+  return false;
+}
+
 export interface BackWayMeasure {
   routeM: number;
   backWayM: number;
   /** Separate stretches of at least 10 m. */
   runs: number;
+  /** Those stretches as lines along the route, for steering around them. */
+  lines: Coordinates[][];
 }
 
 /**
- * How much of `route` runs on, or within 8 m of, a back-way. With `corridor` (the line the ways were fetched around),
- * stretches farther from it than the fetch reached count as back-way: nobody looked there, so assume the worst.
+ * How much of `route` runs along a back-way: within 8 m of it and going the way it goes, not counting the first and last
+ * 12 m of a back-way (where it joins a street) and ignoring back-ways under 30 m. With `corridor` (the line the ways were
+ * fetched around), stretches farther from it than the fetch reached count as back-way: nobody looked there, so assume the worst.
  */
 export function measureBackWays(route: Coordinates[], ways: BackWay[], corridor?: Coordinates[]): BackWayMeasure {
-  if (route.length < 2) return { routeM: 0, backWayM: 0, runs: 0 };
+  if (route.length < 2) return { routeM: 0, backWayM: 0, runs: 0, lines: [] };
   const { toXY } = localProjector(route[0]);
-  const waySegs = ways.flatMap((w) => toSegs(w.path, toXY));
+  const waySegs = ways.flatMap((w) => {
+    const len = pathLength(w.path, toXY);
+    return len < MIN_WAY_M ? [] : trimmedSegs(w.path, toXY, MOUTH_M, len - MOUTH_M);
+  });
   const corridorSegs = corridor && corridor.length >= 2 ? toSegs(corridor, toXY) : null;
   const pts = route.map(toXY);
 
   let routeM = 0;
   let backWayM = 0;
   let runs = 0;
-  let run = 0;
+  const lines: Coordinates[][] = [];
+  let run: Array<{ x: number; y: number }> = [];
+  let runM = 0;
   const closeRun = () => {
-    if (run >= MIN_RUN_M) runs += 1;
-    run = 0;
+    if (runM >= MIN_RUN_M) {
+      runs += 1;
+      lines.push(run.map((p) => localProjector(route[0]).toLatLng(p.x, p.y)));
+    }
+    run = [];
+    runM = 0;
   };
   for (let i = 0; i < pts.length - 1; i += 1) {
     const a = pts[i];
     const b = pts[i + 1];
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     if (len === 0) continue;
+    const ux = (b.x - a.x) / len;
+    const uy = (b.y - a.y) / len;
     const n = Math.max(1, Math.ceil(len / SAMPLE_M));
     const piece = len / n;
     for (let k = 0; k < n; k += 1) {
@@ -143,17 +207,18 @@ export function measureBackWays(route: Coordinates[], ways: BackWay[], corridor?
       const x = a.x + (b.x - a.x) * t;
       const y = a.y + (b.y - a.y) * t;
       routeM += piece;
-      const back = withinOf(x, y, waySegs, BACK_WAY_NEAR_M) || (corridorSegs !== null && !withinOf(x, y, corridorSegs, OUTSIDE_CORRIDOR_M));
+      const back = alongOf(x, y, ux, uy, waySegs, BACK_WAY_NEAR_M) || (corridorSegs !== null && !withinOf(x, y, corridorSegs, OUTSIDE_CORRIDOR_M));
       if (back) {
         backWayM += piece;
-        run += piece;
+        runM += piece;
+        run.push({ x, y });
       } else {
         closeRun();
       }
     }
   }
   closeRun();
-  return { routeM, backWayM, runs };
+  return { routeM, backWayM, runs, lines };
 }
 
 /** Whether the share of back-way on a route is worth one comparison: more than 80 m or 10% (night: 40 m or 5%). */

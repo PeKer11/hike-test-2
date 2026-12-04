@@ -1,7 +1,6 @@
 import type { Coordinates, WalkPlan } from "@/lib/types";
 import { buildAvoidPolygons } from "./avoid-polygons";
-import type { BackWay } from "./back-ways";
-import { BACK_WAY_NEAR_M } from "./back-ways";
+import { MOUTH_M } from "./back-ways";
 import { localProjector } from "./route-frame";
 
 /** "הכי קצר" never detours, "מאוזן" is the default, "רחובות ראשיים ומוארים" accepts a little more. */
@@ -16,7 +15,7 @@ export const LEVEL_CAPS: Record<Exclude<StreetLevel, "shortest">, { maxExtraShar
 /** Avoid-areas stay this far from every stop, the start and the finish, so a place down an alley is still reached. */
 export const STOP_CLEARANCE_M = 40;
 /** The strip around a back-way that the router is asked to stay out of. */
-export const AVOID_STRIP_M = BACK_WAY_NEAR_M;
+export const AVOID_STRIP_M = 6;
 const MAX_AVOID_STRIPS = 120;
 /** "Fewer back-way metres" has to be real: sampling noise between two lines is a few metres. */
 export const MIN_GAIN_M = 20;
@@ -46,6 +45,8 @@ export function decideComfort(i: {
   availableMinutes: number;
 }): ComfortDecision {
   if (i.level === "shortest") return { accept: false, reason: "level" };
+  // A much shorter line means the waypoints did not match how the original was built: not a comfort gain.
+  if (i.original.distanceM > 0 && i.candidate.distanceM < i.original.distanceM * 0.95) return { accept: false, reason: "mismatch" };
   if (!(i.candidate.backWayM <= i.original.backWayM - MIN_GAIN_M)) return { accept: false, reason: "not-fewer" };
   const extraM = i.candidate.distanceM - i.original.distanceM;
   const extraMin = (extraM / 1000) * i.paceMinPerKm;
@@ -58,29 +59,41 @@ export function decideComfort(i: {
   return { accept: true, extraM, extraMin };
 }
 
+/** `line` without its first and last `m` metres; null when nothing is left. */
+function trimEnds(line: Coordinates[], m: number): Coordinates[] | null {
+  const { toXY, toLatLng } = localProjector(line[0]);
+  const pts = line.map(toXY);
+  const cum = [0];
+  for (let i = 1; i < pts.length; i += 1) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  const total = cum[cum.length - 1];
+  if (total <= 2 * m + 1) return null;
+  const at = (d: number) => {
+    let i = 1;
+    while (i < cum.length - 1 && cum[i] < d) i += 1;
+    const t = cum[i] === cum[i - 1] ? 0 : (d - cum[i - 1]) / (cum[i] - cum[i - 1]);
+    return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t };
+  };
+  const out = [at(m)];
+  for (let i = 0; i < pts.length; i += 1) if (cum[i] > m && cum[i] < total - m) out.push(pts[i]);
+  out.push(at(total - m));
+  return out.map((p) => toLatLng(p.x, p.y));
+}
+
 /**
- * Strips of AVOID_STRIP_M around the back-ways, nearest to the route first, with STOP_CLEARANCE_M kept clear around
- * each of `keep` (stops, start, finish). The cut uses the clearance plus the strip's width, so no part of a strip,
- * its edge included, comes closer than the clearance. Null when there is nothing to avoid.
+ * Strips of AVOID_STRIP_M half-width along the route's OWN back-way stretches (what the measure counted), each trimmed by
+ * MOUTH_M at both ends where the route turns onto or off the back-way, so the street at a junction is never blocked.
+ * STOP_CLEARANCE_M is kept clear around each of `keep` (stops, start, finish): the cut uses the clearance plus the
+ * strip's half-width, so no part of a strip comes closer. Null when there is nothing to avoid.
  */
 export function comfortAvoidPolygons(
-  ways: BackWay[],
-  route: Coordinates[],
+  runs: Coordinates[][],
   keep: Coordinates[],
 ): { type: "MultiPolygon"; coordinates: number[][][][] } | null {
-  if (route.length < 2) return null;
-  const { toXY } = localProjector(route[0]);
-  const routeXY = route.map(toXY);
-  const nearness = (w: BackWay) => {
-    const p = toXY(w.path[Math.floor(w.path.length / 2)]);
-    let best = Infinity;
-    for (const r of routeXY) best = Math.min(best, Math.hypot(r.x - p.x, r.y - p.y));
-    return best;
-  };
-  const ordered = ways.map((w) => ({ w, d: nearness(w) })).sort((a, b) => a.d - b.d);
   const polygons: number[][][][] = [];
-  for (const { w } of ordered) {
-    const part = buildAvoidPolygons(w.path, keep, { bufferM: AVOID_STRIP_M, keepDiskM: STOP_CLEARANCE_M + AVOID_STRIP_M });
+  for (const run of runs) {
+    const line = run.length >= 2 ? trimEnds(run, MOUTH_M) : null;
+    if (!line) continue;
+    const part = buildAvoidPolygons(line, keep, { bufferM: AVOID_STRIP_M, keepDiskM: STOP_CLEARANCE_M + AVOID_STRIP_M });
     if (!part) continue;
     polygons.push(...part.coordinates);
     if (polygons.length >= MAX_AVOID_STRIPS) break;

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Coordinates, WalkPlan } from "@/lib/types";
-import { corridorQuery, isBackWay, measureBackWays, parseBackWays, worthComparing, type BackWay } from "@/lib/walk/back-ways";
+import { corridorLine, corridorQuery, isBackWay, measureBackWays, parseBackWays, worthComparing, type BackWay } from "@/lib/walk/back-ways";
 import { canSwapNow, comfortAvoidPolygons, comfortPlan, decideComfort, type ComfortMeasure } from "@/lib/walk/route-comfort";
-import { checkComfort, comfortWaypoints, readStreetPrefs } from "@/lib/walk/route-comfort-client";
+import { checkComfort, comfortApplies, comfortWaypoints, readStreetPrefs } from "@/lib/walk/route-comfort-client";
 import { runComfort } from "@/lib/walk/route-comfort-run";
 import type { OrsDirectionsRequest, OrsDirectionsResponse } from "@/lib/types/ors";
 import { comfortCopy } from "@/lib/walk/comfort-copy";
@@ -89,9 +89,28 @@ describe("measure", () => {
   it("counts the stretch on or within 8 m of a back-way", () => {
     const m = measureBackWays(ROUTE, [ALLEY]);
     expect(m.routeM).toBeGreaterThan(995);
-    expect(m.backWayM).toBeGreaterThan(190);
+    expect(m.backWayM).toBeGreaterThan(180);
     expect(m.backWayM).toBeLessThan(225);
     expect(m.runs).toBe(1);
+  });
+
+  it("does not count passing a driveway mouth", () => {
+    const driveway: BackWay = { path: [at(500, 0), at(500, 60)] }; // runs across the street
+    const m = measureBackWays(ROUTE, [driveway]);
+    expect(m.backWayM).toBe(0);
+    expect(m.runs).toBe(0);
+  });
+
+  it("does not count a back-way shorter than 30 m, even along the route", () => {
+    expect(measureBackWays(ROUTE, [{ path: [at(500, 3), at(525, 3)] }]).backWayM).toBe(0);
+  });
+
+  it("counts walking along an alley, but not its mouth", () => {
+    const m = measureBackWays(ROUTE, [ALLEY]);
+    expect(m.backWayM).toBeGreaterThan(180);
+    // 200 m of alley, minus 12 m at each end, plus the 8 m reach.
+    expect(m.backWayM).toBeLessThan(200);
+    expect(m.lines).toHaveLength(1);
   });
 
   it("does not count a way 30 m off", () => {
@@ -156,6 +175,11 @@ describe("caps", () => {
     expect(decideComfort({ ...base, level: "balanced", candidate: cand(2050, 280) }).accept).toBe(true);
   });
 
+  it("refuses a candidate more than 5% shorter: the waypoints did not match the original", () => {
+    expect(decideComfort({ ...base, level: "balanced", candidate: cand(1890) })).toEqual({ accept: false, reason: "mismatch" });
+    expect(decideComfort({ ...base, level: "balanced", candidate: cand(1900) }).accept).toBe(true);
+  });
+
   it("takes a shorter route even when the plan is already over its time", () => {
     expect(decideComfort({ ...base, level: "balanced", planTotalMinutes: 120, candidate: cand(1990) }).accept).toBe(true);
   });
@@ -180,31 +204,43 @@ describe("avoid polygons", () => {
     return best;
   }
 
+  const runsOf = (route: Coordinates[], ways: BackWay[]) => measureBackWays(route, ways).lines;
+  const xy = (poly: number[][][][]) => {
+    const { toXY } = localProjector(at(0, 0));
+    return poly.flatMap((p) => p[0].map(([lng, lat]) => toXY({ lat, lng })));
+  };
+
   it("never comes within 40 m of a stop, the start or the finish", () => {
     const route = [at(0, 0), at(500, 0), at(1000, 0)];
-    // Back-ways through the start, the stop and the finish, and one clear of all three.
-    const ways: BackWay[] = [
-      { path: [at(-100, 3), at(100, -3)] },
-      { path: [at(380, 5), at(620, -5), at(640, 20)] },
-      { path: [at(900, 0), at(1100, 4)] },
-      { path: [at(200, 20), at(300, 20)] },
-    ];
+    // One long back-way along the whole route: through the start, the stop and the finish.
     const keep = [route[0], STOP, route[2]];
-    const poly = comfortAvoidPolygons(ways, route, keep);
+    const poly = comfortAvoidPolygons(runsOf(route, [{ path: [at(-100, 0), at(1100, 0)] }]), keep);
     expect(poly).not.toBeNull();
     for (const k of keep) expect(nearestToStop(poly!.coordinates, k)).toBeGreaterThanOrEqual(40 - 0.5);
   });
 
-  it("leaves a way that lies wholly inside a stop's 40 m with no strip", () => {
-    const poly = comfortAvoidPolygons([{ path: [at(490, 5), at(510, 5)] }], ROUTE, [STOP]);
-    expect(poly).toBeNull();
+  it("leaves a back-way that lies wholly inside a stop's 40 m with no strip", () => {
+    expect(comfortAvoidPolygons(runsOf(ROUTE, [{ path: [at(470, 0), at(530, 0)] }]), [STOP])).toBeNull();
   });
 
-  it("uses 8 m strips", () => {
-    const poly = comfortAvoidPolygons([ALLEY], ROUTE, [at(0, 0), STOP, at(1000, 0)])!;
-    const { toXY } = localProjector(at(300, 0));
-    const ys = poly.coordinates[0][0].map(([lng, lat]) => toXY({ lat, lng }).y);
-    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(16, 0);
+  it("uses 6 m half-width strips", () => {
+    const poly = comfortAvoidPolygons(runsOf(ROUTE, [ALLEY]), [at(0, 0), STOP, at(1000, 0)])!;
+    const ys = xy(poly.coordinates).map((p) => p.y);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(12, 0);
+  });
+
+  it("blocks no street that meets the alley at its mouth", () => {
+    const poly = comfortAvoidPolygons(runsOf(ROUTE, [ALLEY]), [at(0, 0), STOP, at(1000, 0)])!;
+    const xs = xy(poly.coordinates).map((p) => p.x);
+    // The cross streets run north-south through x = 200 and x = 400.
+    expect(Math.min(...xs)).toBeGreaterThan(200 + 10);
+    expect(Math.max(...xs)).toBeLessThan(400 - 10);
+  });
+
+  it("comes only from the route's own back-way stretches, not from every way nearby", () => {
+    const elsewhere: BackWay = { path: [at(200, 100), at(400, 100)] };
+    const poly = comfortAvoidPolygons(runsOf(ROUTE, [ALLEY, elsewhere]), [at(0, 0), STOP, at(1000, 0)])!;
+    for (const p of xy(poly.coordinates)) expect(Math.abs(p.y)).toBeLessThan(7);
   });
 });
 
@@ -233,7 +269,7 @@ describe("runComfort", () => {
   it('"shortest" measures but never calls the router', async () => {
     const res = await runComfort({ ...request, level: "shortest" }, { fetchWays: async () => [ALLEY], directions });
     expect(directions).not.toHaveBeenCalled();
-    expect(res.backWayM).toBeGreaterThan(190);
+    expect(res.backWayM).toBeGreaterThan(180);
     expect(res.candidate).toBeUndefined();
   });
 
@@ -378,6 +414,36 @@ describe("comfortPlan", () => {
     expect(next.orderedAttractions).toBe(p.orderedAttractions);
     expect(p.segments[0].distanceMeters).toBe(500);
     expect(next.segments.reduce((s, x) => s + x.distanceMeters, 0)).toBeCloseTo(1043, 5);
+  });
+});
+
+describe("which builds are looked at", () => {
+  const base = { midWalk: false, autoResume: false, plan: plan() };
+  it("looks at a plain pre-walk build", () => {
+    expect(comfortApplies(base)).toBe(true);
+    expect(comfortApplies({ ...base, rules: {} })).toBe(true);
+  });
+  it("leaves a line the walker or the chat picked alone: no server call is made", () => {
+    expect(comfortApplies({ ...base, presetGeometry: ROUTE })).toBe(false);
+  });
+  it("leaves mid-walk, resumed, replayed and rule-bound builds alone", () => {
+    expect(comfortApplies({ ...base, midWalk: true })).toBe(false);
+    expect(comfortApplies({ ...base, autoResume: true })).toBe(false);
+    expect(comfortApplies({ ...base, existingWalkId: "w1" })).toBe(false);
+    expect(comfortApplies({ ...base, rules: { noRepeat: true } })).toBe(false);
+    expect(comfortApplies({ ...base, rules: { avoidStreets: ["x"] } })).toBe(false);
+    expect(comfortApplies({ ...base, rules: { access: "stroller" } })).toBe(false);
+  });
+});
+
+describe("the corridor", () => {
+  it("is the very line Overpass is asked about, on a long winding route", () => {
+    const winding = Array.from({ length: 400 }, (_, i) => at(i * 20, Math.sin(i / 8) * 120));
+    const line = corridorLine(winding);
+    expect(line.length).toBeLessThanOrEqual(60);
+    const q = corridorQuery(winding);
+    const queried = q.match(/around:150,([^)]*)\)/)![1].split(",").map(Number);
+    expect(queried).toEqual(line.flatMap((p) => [Number(p.lat.toFixed(5)), Number(p.lng.toFixed(5))]));
   });
 });
 

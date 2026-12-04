@@ -2,7 +2,7 @@ import type { OrsDirectionsRequest, OrsDirectionsResponse } from "@/lib/types/or
 import type { Coordinates } from "@/lib/types";
 import { toOrsCoord } from "@/lib/utils/geo";
 import { decodePolyline } from "@/lib/utils/polyline";
-import { measureBackWays, thinRoute, worthComparing, type BackWay, type BackWayMeasure } from "./back-ways";
+import { corridorLine, measureBackWays, worthComparing, type BackWay, type BackWayMeasure } from "./back-ways";
 import { comfortAvoidPolygons, MIN_GAIN_M, type StreetLevel } from "./route-comfort";
 
 /** Each of the two lookups (the ways, then the one compare) gets this long; past it the original simply stays. */
@@ -58,12 +58,13 @@ const asResult = (m: BackWayMeasure) => ({ routeM: m.routeM, backWayM: m.backWay
 export async function runComfort(req: ComfortRequest, deps: ComfortDeps): Promise<ComfortResult> {
   const ms = deps.timeoutMs ?? COMFORT_STEP_TIMEOUT_MS;
   const ways = await withTimeout(deps.fetchWays(req.geometry), ms);
-  const corridor = thinRoute(req.geometry, 300);
+  // The very line Overpass searched around: past it nothing was looked at.
+  const corridor = corridorLine(req.geometry);
   const original = measureBackWays(req.geometry, ways);
   const result: ComfortResult = asResult(original);
   if (req.level === "shortest" || !worthComparing(original.backWayM, original.routeM, req.night)) return result;
 
-  const avoid = comfortAvoidPolygons(ways, req.geometry, req.waypoints);
+  const avoid = comfortAvoidPolygons(original.lines, req.waypoints);
   if (!avoid) return result;
   const res = await withTimeout(
     deps.directions({
