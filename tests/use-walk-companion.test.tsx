@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WalkAlertCard } from "@/components/walk/WalkAlertCard";
 import { useWalkCompanion, type CompanionSnapshot } from "@/lib/hooks/useWalkCompanion";
 import { COMPANION_TICK_MS } from "@/lib/walk/companion/companion-glue";
+import { QUESTION_FOLD_MS } from "@/lib/hooks/useWalkCompanion";
 import { at } from "./helpers/discovery";
 
 const T0 = Date.UTC(2026, 6, 15, 15, 0, 0); // 18:00 Israel: sunset ~19:40
@@ -101,6 +102,37 @@ describe("useWalkCompanion", () => {
     now = T0 + 10 * 60_000;
     await act(async () => void vi.advanceTimersByTime(COMPANION_TICK_MS));
     expect(result.current.records()[0]).toMatchObject({ kind: "sunset", outcome: "ignored" });
+  });
+
+  it("a question nobody answers folds away after 45 s and is recorded as ignored", async () => {
+    const { result, onAnswered } = setup();
+    await act(async () => void vi.advanceTimersByTime(COMPANION_TICK_MS));
+    expect(result.current.card).not.toBeNull();
+    await act(async () => void vi.advanceTimersByTime(QUESTION_FOLD_MS - 1000));
+    expect(result.current.card).not.toBeNull();
+    await act(async () => void vi.advanceTimersByTime(1000));
+    expect(result.current.card).toBeNull();
+    expect(result.current.records()[0]).toMatchObject({ kind: "sunset", outcome: "ignored" });
+    expect(onAnswered).not.toHaveBeenCalled();
+  });
+
+  it("an answered question does not fold later as ignored", async () => {
+    const { result } = setup();
+    await act(async () => void vi.advanceTimersByTime(COMPANION_TICK_MS));
+    act(() => result.current.answer("shorten"));
+    await act(async () => void vi.advanceTimersByTime(QUESTION_FOLD_MS));
+    expect(result.current.records()).toHaveLength(1);
+    expect(result.current.records()[0].outcome).toBe("answered");
+  });
+
+  it("the card's X on a question with no \"Not now\" is recorded as ignored", async () => {
+    const { result, onAnswered } = setup();
+    await act(async () => void vi.advanceTimersByTime(COMPANION_TICK_MS));
+    expect(result.current.card?.notNowId).toBeUndefined();
+    act(() => result.current.dismiss());
+    expect(result.current.card).toBeNull();
+    expect(onAnswered).not.toHaveBeenCalled();
+    expect(result.current.records()[0]).toMatchObject({ outcome: "ignored" });
   });
 
   it("ending the walk takes the card down and logs it as ignored", async () => {

@@ -398,3 +398,26 @@ export const PushPinIcon = ({ className = SMALL }: IconProps) => (
     <path d="M9 3.8h6M10 3.8l-.6 5.2L6.5 12.2h11L14.6 9l-.6-5.2M12 12.2v8" />
   </Svg>
 );
+
+/** A museum: a pediment on columns. */
+export const MuseumIcon = ({ className = SMALL }: IconProps) => (
+  <Svg className={className}>
+    <path d="M3.500 9.500L12 4l8.500 5.500z" />
+    <path d="M6 12v6M10 12v6M14 12v6M18 12v6M4 20.500h16" />
+  </Svg>
+);
+
+/** A viewpoint: an eye. */
+export const ViewpointIcon = ({ className = SMALL }: IconProps) => (
+  <Svg className={className}>
+    <path d="M2.500 12s3.500-6 9.500-6 9.500 6 9.500 6-3.500 6-9.500 6-9.500-6-9.500-6z" />
+    <circle cx="12" cy="12" r="2.600" />
+  </Svg>
+);
+
+/** A holy site: a dome on walls. */
+export const HolyIcon = ({ className = SMALL }: IconProps) => (
+  <Svg className={className}>
+    <path d="M5 20.500V12a7 7 0 0 1 14 0v8.500M3.500 20.500h17M12 5V2.500" />
+  </Svg>
+);

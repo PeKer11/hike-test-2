@@ -10,6 +10,8 @@ import { MapGlyphs } from "@/components/map/MapGlyphs";
 import { routeColors, walkedTrail } from "@/lib/map/route-colors";
 import { fitPadding, overviewBounds } from "@/lib/map/route-overview";
 import { useFollowPause } from "@/lib/hooks/useFollowPause";
+import { useHudReaim } from "@/lib/hooks/useHudReaim";
+import { aheadBounds, REAIM_MAX_ZOOM } from "@/lib/map/route-ahead";
 import { WALK_FOLLOW_ZOOM } from "@/lib/walk/walk-cadence";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 
@@ -187,6 +189,14 @@ export function PositionFollower({
   useEffect(() => {
     if (map && followPosition && currentPosition && !paused) map.panTo(currentPosition);
   }, [map, currentPosition, followPosition, paused]);
+  // The sheet changed the visible map height: show the walker and the next stretch of route, not just the centre.
+  useHudReaim(map?.getDiv(), followPosition, () => {
+    if (!map || !currentPosition || paused || held) return;
+    const bounds = aheadBounds(routeGeometry, currentPosition);
+    if (!bounds) return;
+    map.fitBounds(bounds, fitPadding(hudInset, isPhone));
+    if ((map.getZoom() ?? 0) > REAIM_MAX_ZOOM) map.setZoom(REAIM_MAX_ZOOM);
+  });
   const recentre = () => {
     resume();
     if (!map || !currentPosition) return;
@@ -322,7 +332,7 @@ export default function GoogleMapView({
           <GoogleStopMarkers finishStopId={ends.finishStopId} waypoints={waypoints} pinnedIds={pinnedIds} onTogglePin={onTogglePin} nextStopId={nextStopId} lang={lang} />
           <GooglePreviewMarkers places={previewPlaces ?? []} />
           <QuietBoundary name="rated-layer"><GoogleRecommendedLayer enabled={topRated} showAll={googleAll} onNote={onTopRatedNote} onAddToWalk={onAddRated} addedIds={addedIds} lang={lang === "he" ? "he" : "en"} tapTick={topRatedTap} paused={mapCovered} cameraPlaced={cameraPlaced} searchSlot={ratedSearchSlot} onSpots={setRatedSpots} /></QuietBoundary>
-          <QuietBoundary name="places-layer"><RoutePlacesLayer enabled={placesLayer} routePlaces={routePlaces} ratedSpots={topRated ? ratedSpots : []} onAddToWalk={onAddPlace} addedIds={addedIds} lang={lang === "he" ? "he" : "en"} paused={mapCovered} cameraPlaced={cameraPlaced} /></QuietBoundary>
+          <QuietBoundary name="places-layer"><RoutePlacesLayer enabled={placesLayer} routePlaces={routePlaces} ratedSpots={topRated ? ratedSpots : []} onAddToWalk={onAddPlace} addedIds={addedIds} lang={lang === "he" ? "he" : "en"} paused={mapCovered} cameraPlaced={cameraPlaced} hint={hudInset} /></QuietBoundary>
           {currentPosition ? <GoogleCurrentPosition position={currentPosition} accuracyM={currentAccuracyM} headingDeg={currentHeadingDeg} headingStore={headingStore} /> : null}
           {callouts && onCalloutSelect ? <GoogleCallouts announcements={callouts} onSelect={onCalloutSelect} /> : null}
         </Map>

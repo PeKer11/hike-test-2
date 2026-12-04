@@ -16,6 +16,8 @@ import { fitPadding, overviewBounds } from "@/lib/map/route-overview";
 import { boundsOf } from "@/lib/utils/geo";
 import { useResolvedTheme } from "@/lib/theme/useResolvedTheme";
 import { useFollowPause } from "@/lib/hooks/useFollowPause";
+import { useHudReaim } from "@/lib/hooks/useHudReaim";
+import { aheadBounds, REAIM_MAX_ZOOM } from "@/lib/map/route-ahead";
 import { WALK_FOLLOW_ZOOM } from "@/lib/walk/walk-cadence";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { CurrentPositionMarker } from "@/components/map/CurrentPositionMarker";
@@ -210,6 +212,19 @@ function PositionFollower({
     map.panTo([currentPosition.lat, currentPosition.lng]);
   }, [currentPosition, followPosition, map, paused]);
 
+  // The sheet changed the visible map height: show the walker and the next stretch of route, not just the centre.
+  useHudReaim(map.getContainer(), followPosition, () => {
+    if (!currentPosition || paused || held) return;
+    const bounds = aheadBounds(routeGeometry, currentPosition);
+    if (!bounds) return;
+    const pad = fitPadding(hudInset, isPhone);
+    const sheetPx = hudInset ? Number.parseFloat(getComputedStyle(map.getContainer()).getPropertyValue("--hud-h")) || 0 : 0;
+    map.fitBounds([[bounds.south, bounds.west], [bounds.north, bounds.east]], {
+      paddingTopLeft: [pad.left, pad.top],
+      paddingBottomRight: [pad.right, pad.bottom + sheetPx],
+      maxZoom: REAIM_MAX_ZOOM,
+    });
+  });
   const recentre = () => {
     resume();
     if (!currentPosition) return;

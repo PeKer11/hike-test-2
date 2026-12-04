@@ -7,7 +7,17 @@ import type { Attraction } from "@/lib/types";
 
 const searchByText = vi.fn();
 const library = { Place: { searchByText, searchNearby: vi.fn() } };
-const fakeMap = { getCenter: () => ({ lat: () => 32.1, lng: () => 34.8 }), getBounds: () => undefined, addListener: () => ({ remove: () => {} }) };
+const view: { zoom: number | undefined } = { zoom: undefined };
+const moveCamera = vi.fn();
+const controlHosts: HTMLElement[] = [];
+const fakeMap = {
+  getCenter: () => ({ lat: () => 32.1, lng: () => 34.8 }),
+  getBounds: () => undefined,
+  getZoom: () => view.zoom,
+  moveCamera,
+  addListener: () => ({ remove: () => {} }),
+  controls: { 2: { push: (el: HTMLElement) => controlHosts.push(el), getArray: () => controlHosts, removeAt: (i: number) => void controlHosts.splice(i, 1) } },
+};
 vi.mock("@vis.gl/react-google-maps", () => ({
   AdvancedMarker: ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => <button type="button" data-testid="pin" onClick={onClick}>{children}</button>,
   InfoWindow: ({ children }: { children: React.ReactNode }) => <div data-testid="card">{children}</div>,
@@ -19,8 +29,19 @@ const { RoutePlacesLayer, resetPlacesMemory } = await import("@/components/map/R
 
 const place = (id: string, name: string, lat: number): Attraction => ({ id, name, coordinates: { lat, lng: 34.8 }, category: "nature", avgVisitMinutes: 10, tags: {} });
 
-beforeEach(resetPlacesMemory);
-afterEach(cleanup);
+beforeEach(() => {
+  resetPlacesMemory();
+  view.zoom = undefined;
+  moveCamera.mockReset();
+  controlHosts.length = 0;
+  const store = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+  vi.stubGlobal("google", { maps: { ControlPosition: { TOP_CENTER: 2 } } });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("the places layer", () => {
   const routePlaces = [
@@ -40,12 +61,84 @@ describe("the places layer", () => {
   it("a tap opens our own card; add goes to the walk and Google is never asked", async () => {
     const add = vi.fn();
     render(<RoutePlacesLayer enabled routePlaces={routePlaces} onAddToWalk={add} lang="he" />);
-    fireEvent.click(screen.getAllByTestId("pin")[0]);
+    // Pins come nearest the route first: the 42 m one is second.
+    fireEvent.click(screen.getAllByTestId("pin")[1]);
     await act(async () => {});
     expect(screen.getByTestId("card").textContent).toContain("40 מ׳ מהמסלול");
     fireEvent.click(screen.getByRole("button", { name: "להוסיף להליכה" }));
     expect(add).toHaveBeenCalledWith(routePlaces[0].attraction);
     expect(searchByText).not.toHaveBeenCalled();
+  });
+});
+
+describe("pins on the map", () => {
+  const make = (id: string, name: string, category: Attraction["category"], dLat: number, offRouteM?: number) => ({
+    attraction: { ...place(id, name, 32.1 + dLat), category },
+    offRouteM: offRouteM ?? 20,
+    notable: false,
+  });
+
+  it("each pin carries its category glyph and stays a small optional-looking circle", () => {
+    render(<RoutePlacesLayer enabled routePlaces={[make("f", "Cafe", "food", 0), make("m", "Museum", "museum", 0.01), make("s", "Square", "landmark", 0.02)]} lang="en" />);
+    const pins = screen.getAllByTestId("place-marker");
+    expect(pins.map((p) => p.getAttribute("data-category"))).toEqual(["food", "museum", "landmark"]);
+    // Three different drawings: fork and knife, columns, and the plain pin.
+    expect(new Set(pins.map((p) => p.querySelector("svg")!.innerHTML)).size).toBe(3);
+    expect(pins[0].className).toContain("h-[22px]");
+    expect(pins[0].className).toContain("border-[1.5px]");
+  });
+
+  it("pins closer than 32 px become one bubble with a count; a tap zooms in by two", () => {
+    view.zoom = 17;
+    render(<RoutePlacesLayer enabled routePlaces={[make("a", "A", "food", 0), make("b", "B", "food", 0.0001), make("c", "C", "nature", 0.01)]} lang="en" />);
+    const bubble = screen.getByTestId("place-cluster");
+    expect(bubble.textContent).toBe("2");
+    expect(screen.getAllByTestId("place-marker")).toHaveLength(1);
+    fireEvent.click(bubble.parentElement!);
+    expect(moveCamera).toHaveBeenCalledWith({ center: expect.objectContaining({ lat: expect.any(Number) }), zoom: 19 });
+  });
+
+  it("draws at most 12 places", () => {
+    view.zoom = 19;
+    const many = Array.from({ length: 20 }, (_, n) => make(`p${n}`, `P${n}`, "nature", n * 0.01, n));
+    render(<RoutePlacesLayer enabled routePlaces={many} lang="en" />);
+    expect(screen.getAllByTestId("place-marker")).toHaveLength(12);
+  });
+
+  it("names the 5 route places nearest the route, from zoom 17 only", () => {
+    const places = Array.from({ length: 7 }, (_, n) => make(`p${n}`, `Place number ${n} with a long name`, "nature", n * 0.01, n * 10));
+    view.zoom = 16;
+    const first = render(<RoutePlacesLayer enabled routePlaces={places} lang="en" />);
+    expect(screen.queryAllByTestId("place-label")).toHaveLength(0);
+    first.unmount();
+    view.zoom = 17;
+    render(<RoutePlacesLayer enabled routePlaces={places} lang="en" />);
+    const labels = screen.getAllByTestId("place-label");
+    expect(labels).toHaveLength(5);
+    expect(labels[0].textContent!.length).toBeLessThanOrEqual(16);
+  });
+
+  it("says once, during a walk, that tapping only shows details; then never again", () => {
+    vi.useFakeTimers();
+    const places = [make("a", "A", "food", 0)];
+    const first = render(<RoutePlacesLayer enabled routePlaces={places} lang="en" hint />);
+    expect(controlHosts[0].textContent).toBe("Places near your route. Tapping only shows details.");
+    expect(window.localStorage.getItem("traike.placesHint.v1")).toBe("1");
+    act(() => void vi.advanceTimersByTime(8000));
+    expect(controlHosts).toHaveLength(0);
+    first.unmount();
+    render(<RoutePlacesLayer enabled routePlaces={places} lang="en" hint />);
+    expect(controlHosts).toHaveLength(0);
+    vi.useRealTimers();
+  });
+
+  it("gives no hint outside a walk, and the Hebrew words in Hebrew", () => {
+    const places = [make("a", "A", "food", 0)];
+    const quiet = render(<RoutePlacesLayer enabled routePlaces={places} lang="he" />);
+    expect(controlHosts).toHaveLength(0);
+    quiet.unmount();
+    render(<RoutePlacesLayer enabled routePlaces={places} lang="he" hint />);
+    expect(controlHosts[0].textContent).toContain("לחיצה רק מראה פרטים");
   });
 });
 

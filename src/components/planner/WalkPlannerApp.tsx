@@ -4592,11 +4592,17 @@ export function WalkPlannerApp({
           (q.kind === "heat-water" || q.kind === "rain") && companion.attribution
             ? companion.attribution
             : undefined,
-        actions: q.answers.map((a, i) => ({
-          label: a.label,
-          primary: i === 0,
-          onClick: () => companion.answer(a.id),
-        })),
+        // "Not now" is the card's ✕, so it is not also a button.
+        actions: q.answers
+          .filter((a) => a.id !== q.notNowId)
+          .map((a, i) => ({
+            label: a.label,
+            primary: i === 0,
+            onClick: () => companion.answer(a.id),
+          })),
+        onDismiss: companion.dismiss,
+        dismissLabel: uiLang === "he" ? "לא עכשיו" : "Not now",
+        moreLabel: uiLang === "he" ? "עוד" : "More",
       };
     } else if (shortcut.offer) {
       const o = shortcut.offer;

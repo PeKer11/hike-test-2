@@ -46,6 +46,9 @@ export interface UseWalkCompanionOptions {
   onAnswered: (answered: AnsweredQuestion, snapshot: CompanionSnapshot | null) => void;
 }
 
+/** A question nobody answers folds away after this long and counts as ignored. */
+export const QUESTION_FOLD_MS = 45_000;
+
 /** A failed weather read is retried after this long, not on the next tick. */
 const CONDITIONS_RETRY_MS = 5 * 60_000;
 
@@ -135,6 +138,18 @@ export function useWalkCompanion(options: UseWalkCompanionOptions) {
     };
   }, [options.active, fetchConditions, publish]);
 
+  // An unanswered question leaves quietly: recorded as ignored, like a timeout.
+  const cardId = card?.id;
+  useEffect(() => {
+    if (!cardId) return;
+    const timer = window.setTimeout(() => {
+      engine.current.cancel();
+      stopSpeaking();
+      publish();
+    }, QUESTION_FOLD_MS);
+    return () => window.clearTimeout(timer);
+  }, [cardId, publish]);
+
   const answer = useCallback(
     (answerId: string) => {
       const result = engine.current.answer(answerId);
@@ -145,10 +160,20 @@ export function useWalkCompanion(options: UseWalkCompanionOptions) {
     [publish],
   );
 
+  /** The ✕: the question's own "Not now" if it has one, otherwise ignored. */
+  const dismiss = useCallback(() => {
+    const notNow = card?.notNowId;
+    if (notNow) return answer(notNow);
+    engine.current.cancel();
+    stopSpeaking();
+    publish();
+  }, [card, answer, publish]);
+
   return {
     /** The question to show, or null. */
     card,
     answer,
+    dismiss,
     /** Open-Meteo credit, once weather has been read. */
     attribution,
     /** This walk's asks so far (for the walk-end write). */

@@ -280,6 +280,8 @@ export interface QuestionCard {
   id: string;
   title: string;
   answers: Array<{ id: string; label: string }>;
+  /** The "Not now" answer, when the question has one: the card's ✕ records it. */
+  notNowId?: string;
 }
 
 /** The question and its answer labels in the walker's language. */
@@ -291,6 +293,7 @@ export function questionCard(cand: Candidate, lang: CopyLang, shownAtMs: number)
       id: a.id,
       label: companionText(lang, a.label, cand.context),
     })),
+    notNowId: cand.answers.find((a) => a.label === "answer.notNow" && a.operator?.op === "dismiss")?.id,
   };
 }
 
