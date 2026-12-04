@@ -7,51 +7,48 @@ import type { AttractionCategory } from "@/lib/types";
 /** Google types of a place to sleep. Such a place stays category "other" but is marked as lodging. */
 const LODGING = new Set(["lodging", "hotel", "hostel", "resort_hotel", "motel", "guest_house", "bed_and_breakfast", "inn", "extended_stay_hotel"]);
 
-/** Google type -> our category (the first category listed wins when a place has several types). */
-const KIND_TYPES: Record<AttractionCategory, string[]> = {
-  food: ["restaurant", "cafe", "coffee_shop", "bakery", "bar", "food_court"],
-  nature: ["national_park", "hiking_area", "nature_preserve", "nature_reserve", "beach"],
+/** Google place types to ask for, per kind of stop. Also the base table for classifying a place (and the search requests). */
+export const CATEGORY_TYPES: Record<AttractionCategory, string[]> = {
+  food: ["restaurant", "cafe", "bakery"],
+  nature: ["national_park", "hiking_area", "nature_preserve"],
   park: ["park", "garden"],
   museum: ["museum", "art_gallery"],
-  landmark: ["tourist_attraction", "historical_landmark", "monument", "historical_place"],
+  landmark: ["tourist_attraction", "historical_landmark", "monument"],
   viewpoint: ["observation_deck", "scenic_spot"],
-  religious: ["synagogue", "church", "mosque", "place_of_worship", "hindu_temple", "buddhist_temple"],
+  religious: ["synagogue", "church", "mosque"],
   shopping: ["market", "shopping_mall"],
   entertainment: ["movie_theater", "performing_arts_theater", "amusement_park"],
   other: ["tourist_attraction"],
 };
 
+/** Types added later: tried only when the base table matched nothing, so no old category changes. */
+const ADDED_TYPES: Partial<Record<AttractionCategory, string[]>> = {
+  food: ["coffee_shop", "bar", "food_court"],
+  nature: ["nature_reserve", "beach"],
+  religious: ["place_of_worship", "hindu_temple", "buddhist_temple"],
+  landmark: ["historical_place"],
+};
+
 /** Google names many kinds of eatery and shop with a suffix ("thai_restaurant", "book_store"). */
-function extraCategory(type: string): AttractionCategory | null {
+function suffixCategory(type: string): AttractionCategory | null {
   if (type.endsWith("_restaurant")) return "food";
   if (type === "store" || type.endsWith("_store")) return "shopping";
   return null;
-}
-
-function categoryOfType(type: string): AttractionCategory | null {
-  for (const [category, list] of Object.entries(KIND_TYPES) as Array<[AttractionCategory, string[]]>) {
-    if (category !== "other" && list.includes(type)) return category;
-  }
-  return extraCategory(type);
 }
 
 export function isLodgingTypes(primaryType: string | null | undefined, types: readonly string[] = []): boolean {
   return LODGING.has(primaryType ?? "") || (!primaryType && types.some((t) => LODGING.has(t)));
 }
 
-/** Our category for a Google place: its main type first, then the others. Lodging stays "other". */
+/** Our category for a Google place. Lodging stays "other"; otherwise a category wins if ANY of its types is in the base list. */
 export function categoryOfGoogleTypes(primaryType: string | null | undefined, types: readonly string[] = []): AttractionCategory {
-  if (primaryType) {
-    if (LODGING.has(primaryType)) return "other";
-    const main = categoryOfType(primaryType);
-    if (main) return main;
-  }
-  for (const category of Object.keys(KIND_TYPES) as AttractionCategory[]) {
-    if (category === "other") continue;
-    if (types.some((t) => KIND_TYPES[category].includes(t))) return category;
-  }
-  for (const t of types) {
-    const extra = extraCategory(t);
+  if (primaryType && LODGING.has(primaryType)) return "other";
+  const all = new Set([primaryType, ...types]);
+  const order = (Object.keys(CATEGORY_TYPES) as AttractionCategory[]).filter((c) => c !== "other");
+  for (const c of order) if (CATEGORY_TYPES[c].some((t) => all.has(t))) return c;
+  for (const c of order) if (ADDED_TYPES[c]?.some((t) => all.has(t))) return c;
+  for (const t of all) {
+    const extra = t ? suffixCategory(t) : null;
     if (extra) return extra;
   }
   return "other";
@@ -71,18 +68,6 @@ const TYPE_NAMES: Record<string, { he: string; en: string }> = {
   inn: { he: "פונדק", en: "Inn" },
 };
 
-const CATEGORY_NAMES: Record<Exclude<AttractionCategory, "other">, { he: string; en: string }> = {
-  landmark: { he: "אתר", en: "Landmark" },
-  museum: { he: "מוזיאון", en: "Museum" },
-  park: { he: "פארק", en: "Park" },
-  food: { he: "אוכל ושתייה", en: "Food & drink" },
-  viewpoint: { he: "תצפית", en: "Viewpoint" },
-  religious: { he: "אתר פולחן", en: "Place of worship" },
-  shopping: { he: "קניות", en: "Shop" },
-  entertainment: { he: "בילוי", en: "Entertainment" },
-  nature: { he: "טבע", en: "Nature" },
-};
-
 export interface TypeLineInput {
   category: string;
   /** Google's own main type, when known. */
@@ -98,8 +83,6 @@ export interface TypeLineInput {
 export function stopTypeLine(stop: TypeLineInput, lang: Lang): string {
   const named = stop.googleType && Object.hasOwn(TYPE_NAMES, stop.googleType) ? TYPE_NAMES[stop.googleType] : undefined;
   if (named) return named[lang];
-  const kind = Object.hasOwn(CATEGORY_NAMES, stop.category) ? CATEGORY_NAMES[stop.category as keyof typeof CATEGORY_NAMES] : undefined;
-  if (kind) return kind[lang];
   if (stop.asked) return lang === "he" ? "ביקשת" : "You asked for this";
   return lang === "he" ? "מקום" : "Place";
 }

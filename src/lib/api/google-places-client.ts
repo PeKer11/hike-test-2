@@ -2,7 +2,7 @@ import "server-only";
 
 import type { AttractionCategory, Coordinates } from "@/lib/types";
 import type { PlaceArea } from "@/lib/places/area-match";
-import { categoryOfGoogleTypes } from "@/lib/places/google-kind";
+import { CATEGORY_TYPES, categoryOfGoogleTypes } from "@/lib/places/google-kind";
 import { hoursFromGoogle, type WeeklyHours } from "@/lib/walk/opening-hours";
 
 const SEARCH_TEXT_URL = "https://places.googleapis.com/v1/places:searchText";
@@ -25,20 +25,6 @@ const REQUEST_TIMEOUT_MS = 6000;
 // Google's per-day quota in Cloud Console is the real cap; this is the in-process
 // belt for one server instance, so a loop can never run up a bill on its own.
 const DEFAULT_DAILY_CAP = 150;
-
-/** Google place types to ask for, per kind of stop. */
-const CATEGORY_TYPES: Record<AttractionCategory, string[]> = {
-  food: ["restaurant", "cafe", "bakery"],
-  nature: ["national_park", "hiking_area", "nature_preserve"],
-  park: ["park", "garden"],
-  museum: ["museum", "art_gallery"],
-  landmark: ["tourist_attraction", "historical_landmark", "monument"],
-  viewpoint: ["observation_deck", "scenic_spot"],
-  religious: ["synagogue", "church", "mosque"],
-  shopping: ["market", "shopping_mall"],
-  entertainment: ["movie_theater", "performing_arts_theater", "amusement_park"],
-  other: ["tourist_attraction"],
-};
 
 export interface GooglePlace {
   placeId: string;

@@ -13,7 +13,7 @@ import { WalkPlanResults } from "@/components/route/WalkPlanResults";
 import { categoryOfGooglePlace, searchTextPlaces } from "@/lib/api/google-places-client";
 import { EMPTY_STATE, isDestinationStop, visitMinutesAt, type Candidate } from "@/lib/assistant/state";
 import { runTool } from "@/lib/assistant/tools";
-import { categoryOfGoogleTypes, finishLabel, isLodgingTypes, stopTypeLine } from "@/lib/places/google-kind";
+import { CATEGORY_TYPES, categoryOfGoogleTypes, finishLabel, isLodgingTypes, stopTypeLine } from "@/lib/places/google-kind";
 import type { WalkPlan } from "@/lib/types";
 
 afterEach(cleanup);
@@ -33,6 +33,34 @@ describe("Google types become our categories", () => {
     expect(isLodgingTypes("hotel", ["hotel", "restaurant"])).toBe(true);
     expect(categoryOfGoogleTypes("hotel", ["hotel", "restaurant"])).toBe("other");
     expect(isLodgingTypes("cafe", ["cafe"])).toBe(false);
+  });
+
+  it("keeps the old precedence: a museum or park Google calls tourist_attraction stays museum / park", () => {
+    expect(categoryOfGoogleTypes("tourist_attraction", ["tourist_attraction", "museum"])).toBe("museum");
+    expect(categoryOfGoogleTypes("tourist_attraction", ["park", "tourist_attraction"])).toBe("park");
+  });
+
+  it("a hotel with a restaurant type is other + lodging", () => {
+    expect(categoryOfGoogleTypes("hotel", ["restaurant", "hotel"])).toBe("other");
+    expect(isLodgingTypes("hotel", ["restaurant", "hotel"])).toBe(true);
+  });
+
+  it("matches the old function wherever it did not say other", () => {
+    const old = (primary: string | null, types: string[]) => {
+      const all = new Set([primary, ...types]);
+      for (const [c, list] of Object.entries(CATEGORY_TYPES)) if (c !== "other" && list.some((x) => all.has(x))) return c;
+      return "other";
+    };
+    const samples: Array<[string | null, string[]]> = [
+      ["tourist_attraction", ["museum"]], ["tourist_attraction", ["park", "garden"]], ["restaurant", ["tourist_attraction"]],
+      ["cafe", ["bakery"]], ["church", ["place_of_worship"]], ["national_park", ["park"]], ["market", ["store"]],
+      ["observation_deck", ["tourist_attraction"]], ["amusement_park", []], [null, ["art_gallery"]], ["park", ["hotel"]],
+      ["monument", ["synagogue"]], ["movie_theater", ["shopping_mall"]], ["historical_landmark", ["museum", "park"]],
+    ];
+    for (const [p, ts] of samples) {
+      const was = old(p, ts);
+      if (was !== "other") expect(categoryOfGoogleTypes(p, ts)).toBe(was);
+    }
   });
 
   it("is the one mapping the server client uses", () => {
@@ -60,6 +88,16 @@ describe("a destination is not a visit", () => {
     expect(visitMinutesAt(stop({}), params({}))).toBe(0);
     expect(visitMinutesAt(stop({}), { order: { last: "c1" } })).toBe(0);
     expect(isDestinationStop(stop({}), params({}))).toBe(true);
+  });
+
+  it("an aquarium or spa Google types as other keeps its visit time, and so does anything with an unknown type", () => {
+    expect(visitMinutesAt(stop({ googleType: "aquarium" }), params({}))).toBe(30);
+    expect(isDestinationStop(stop({ googleType: "spa" }), params({}))).toBe(false);
+  });
+
+  it("a hotel and a street address are destinations", () => {
+    expect(isDestinationStop(stop({ lodging: true, googleType: "hotel" }), params({}))).toBe(true);
+    expect(isDestinationStop(stop({ googleType: "street_address" }), params({}))).toBe(true);
   });
 
   it("a loop is unchanged", () => {
@@ -110,6 +148,7 @@ describe("no stop type line is 'Other' alone", () => {
     expect(text).toContain("סיום: Kokotel");
     expect(text).toContain("מלון");
     expect(text).toContain("מקום");
+    expect(text).not.toContain("אתר ·");
     expect(text).not.toMatch(/(^|[^א-ת])אחר([^א-ת]|$)/);
     expect(text).not.toMatch(/(^|[^0-9])0 דק׳ ביקור/);
   });

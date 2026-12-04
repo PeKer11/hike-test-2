@@ -1278,6 +1278,8 @@ export async function runTool(
           name: p.name,
           coordinates: p.coordinates,
           category,
+          ...(isLodgingTypes(p.primaryType, p.types) ? { lodging: true } : {}),
+          ...(p.primaryType ? { googleType: p.primaryType } : {}),
           ...themeTag(p),
           placeId: p.placeId,
           distanceMeters: Math.round(haversineDistance(anchor, p.coordinates)),

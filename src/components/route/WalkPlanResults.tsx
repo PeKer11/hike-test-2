@@ -108,8 +108,8 @@ export function WalkPlanResults({ plan, error, community, lang = "en" }: WalkPla
                   {emoji} {destination ? finishLabel(attraction.name, lang) : attraction.name}
                 </p>
                 <p className="text-xs text-charcoal/60">
-                  {typeLine}
-                  {destination ? "" : ` · ${t.visit(attraction.avgVisitMinutes)}`}
+                  {attraction.category === "other" ? `${typeLine} · ` : ""}
+                  {destination ? "" : t.visit(attraction.avgVisitMinutes)}
                   {segment
                     ? ` · ${t.walk(Math.round(segment.walkingMinutes))} · ${formatDistance(segment.distanceMeters, lang)}`
                     : ""}
