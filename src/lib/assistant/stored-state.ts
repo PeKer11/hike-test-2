@@ -109,7 +109,7 @@ export function asState(raw: unknown): AssistantState {
   return {
     origin: parseOrigin(s.origin),
     params: params as AssistantState["params"],
-    candidates: candidates.map(({ themeKind, area, focus: tags, lodging, googleType, asked, ...c }) => ({ ...c, ...(lodging === true ? { lodging } : {}), ...(typeof googleType === "string" && /^[a-z_]{1,40}$/.test(googleType) ? { googleType } : {}), ...(asked === true ? { asked } : {}), ...(cleanFocusTypes(tags).length ? { focus: cleanFocusTypes(tags) } : {}), ...(area ? { area: cleanArea(area) } : {}), ...(THEME_KINDS.includes(themeKind as ThemeKind) ? { themeKind } : {}), name: cleanText(c.name, MAX_STORED_NAME) })),
+    candidates: candidates.map(({ themeKind, area, focus: tags, lodging, addressLike, googleType, asked, ...c }) => ({ ...c, ...(lodging === true ? { lodging } : {}), ...(addressLike === true ? { addressLike } : {}), ...(typeof googleType === "string" && /^[a-z_]{1,40}$/.test(googleType) ? { googleType } : {}), ...(asked === true ? { asked } : {}), ...(cleanFocusTypes(tags).length ? { focus: cleanFocusTypes(tags) } : {}), ...(area ? { area: cleanArea(area) } : {}), ...(THEME_KINDS.includes(themeKind as ThemeKind) ? { themeKind } : {}), name: cleanText(c.name, MAX_STORED_NAME) })),
     chosen: Array.isArray(s.chosen) ? s.chosen.filter((x): x is string => typeof x === "string").slice(0, MAX_STORED_CANDIDATES) : [],
     limitsSettled: s.limitsSettled === true,
     ...(offer ? { offer } : {}),

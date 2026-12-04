@@ -80,18 +80,16 @@ export function stopMinutes(c: Pick<Candidate, "category" | "themeKind" | "focus
  * to sleep, an address, or a plain place. It is a destination, not a visit: no minutes there, a finish flag, not a number.
  * Attractions at the end keep their visit time.
  */
-const ADDRESS_TYPES = new Set(["street_address", "premise", "subpremise", "route", "intersection", "plus_code", "geocode"]);
-
-export function isDestinationStop(c: Pick<Candidate, "id" | "category" | "lodging" | "googleType">, params: Pick<WalkParams, "order" | "endDistanceKm">): boolean {
+export function isDestinationStop(c: Pick<Candidate, "id" | "category" | "lodging" | "addressLike">, params: Pick<WalkParams, "order" | "endDistanceKm">): boolean {
   if (params.endDistanceKm === 0) return false;
   const ref = params.order?.endAt ?? params.order?.last;
   if (ref !== c.id) return false;
   // Only somewhere to sleep or an address: a spa or an aquarium that Google types as "other" is still a visit.
-  return c.lodging === true || (c.category === "other" && (!c.googleType || ADDRESS_TYPES.has(c.googleType)));
+  return c.lodging === true || (c.category === "other" && c.addressLike === true);
 }
 
 /** Minutes at this stop, 0 at the walk's destination (see isDestinationStop). */
-export function visitMinutesAt(c: Pick<Candidate, "id" | "category" | "lodging" | "googleType" | "themeKind" | "focus">, params: Pick<WalkParams, "theme" | "focus" | "order" | "endDistanceKm">): number {
+export function visitMinutesAt(c: Pick<Candidate, "id" | "category" | "lodging" | "addressLike" | "themeKind" | "focus">, params: Pick<WalkParams, "theme" | "focus" | "order" | "endDistanceKm">): number {
   return isDestinationStop(c, params) ? 0 : stopMinutes(c, params);
 }
 
@@ -108,7 +106,9 @@ export interface Candidate {
   placeId: string;
   /** Somewhere to sleep (Google lodging types). Its category stays "other". */
   lodging?: boolean;
-  /** Google's main type (hotel, hostel...), for the stop's type line and to tell an address from a place; a type name only, kept like the category. */
+  /** Our own flag: arrived at, not visited (no kind, or an address). Derived at creation, so it outlives the Google types. */
+  addressLike?: boolean;
+  /** Google's main type (hotel, hostel...), for the stop's type line; dropped with the other Google content after a day. */
   googleType?: string;
   /** The walker named this place themselves (a search by name). */
   asked?: boolean;
@@ -140,7 +140,7 @@ export function expireCandidates(candidates: Candidate[], now: number): Candidat
     .filter((c) => c.fetchedAt === undefined || now - c.fetchedAt < GOOGLE_COORDS_TTL_MS)
     .map((c) => {
       if (c.fetchedAt === undefined || now - c.fetchedAt < GOOGLE_CONTENT_TTL_MS) return c;
-      const { rating, ratingCount, openNow, hours, wheelchairEntrance, ...rest } = c;
+      const { rating, ratingCount, openNow, hours, wheelchairEntrance, googleType, ...rest } = c;
       // The marker stays, empty: a Google place is never tested against a town outline instead.
       return rest.area ? { ...rest, area: { locality: [], sub: [] } } : rest;
     });

@@ -1,5 +1,5 @@
 import { areaKey } from "@/lib/places/area-match";
-import { categoryOfGoogleTypes, isLodgingTypes } from "@/lib/places/google-kind";
+import { categoryOfGoogleTypes, isAddressLike, isLodgingTypes } from "@/lib/places/google-kind";
 import { fetchLittleKnown, type NotablePlace } from "@/lib/places/notable";
 import { GOOGLE_PLACE_ID, storedFact, type ProposedMemory } from "@/lib/preferences/memory-proposal";
 import { activeFocus, FOCUS_TYPES, cleanFocusTypes, FOCUS_RATING_BONUS, FOCUS_SEARCH, focusCategory, focusOfPlace, isGem, matchedTypes, minFocus, type FocusType } from "./focus";
@@ -636,6 +636,7 @@ function addCandidates(state: AssistantState, found: Candidate[]): Candidate[] {
       }
       if (c.themeKind) existing.themeKind = c.themeKind;
       if (c.lodging) existing.lodging = true;
+      if (c.addressLike) existing.addressLike = true;
       if (c.googleType) existing.googleType = c.googleType;
       if (c.asked) existing.asked = true;
       if (c.focus) existing.focus = [...new Set([...(existing.focus ?? []), ...c.focus])];
@@ -1203,6 +1204,7 @@ export async function runTool(
           coordinates: p.coordinates,
           category: categoryOfGoogleTypes(p.primaryType, p.types),
           ...(isLodgingTypes(p.primaryType, p.types) ? { lodging: true } : {}),
+          ...(isAddressLike(p.primaryType, p.types) ? { addressLike: true } : {}),
           ...(p.primaryType ? { googleType: p.primaryType } : {}),
           asked: true,
           ...themeTag(p),
@@ -1279,6 +1281,7 @@ export async function runTool(
           coordinates: p.coordinates,
           category,
           ...(isLodgingTypes(p.primaryType, p.types) ? { lodging: true } : {}),
+          ...(category === "other" && isAddressLike(p.primaryType, p.types) ? { addressLike: true } : {}),
           ...(p.primaryType ? { googleType: p.primaryType } : {}),
           ...themeTag(p),
           placeId: p.placeId,

@@ -95,3 +95,10 @@ export function googleKindTags(googleType: string | null | undefined): Record<st
   if (!googleType || !/^[a-z_]{1,40}$/.test(googleType)) return {};
   return { googleType, ...(isLodgingTypes(googleType) ? { lodging: "1" } : {}) };
 }
+
+const ADDRESS_TYPES = new Set(["street_address", "premise", "subpremise", "route", "intersection", "plus_code", "geocode"]);
+
+/** A place Google gives no kind (or an address kind): somewhere to arrive at. Derived once, so it outlives the raw Google types. */
+export function isAddressLike(primaryType: string | null | undefined, types: readonly string[] = []): boolean {
+  return categoryOfGoogleTypes(primaryType, types) === "other" && !isLodgingTypes(primaryType, types) && (!primaryType || ADDRESS_TYPES.has(primaryType));
+}

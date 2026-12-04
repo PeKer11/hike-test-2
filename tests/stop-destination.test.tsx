@@ -11,7 +11,7 @@ vi.mock("@/lib/api/google-places-client", async (orig) => ({
 
 import { WalkPlanResults } from "@/components/route/WalkPlanResults";
 import { categoryOfGooglePlace, searchTextPlaces } from "@/lib/api/google-places-client";
-import { EMPTY_STATE, isDestinationStop, visitMinutesAt, type Candidate } from "@/lib/assistant/state";
+import { EMPTY_STATE, expireCandidates, isDestinationStop, visitMinutesAt, type Candidate } from "@/lib/assistant/state";
 import { runTool } from "@/lib/assistant/tools";
 import { CATEGORY_TYPES, categoryOfGoogleTypes, finishLabel, isLodgingTypes, stopTypeLine } from "@/lib/places/google-kind";
 import type { WalkPlan } from "@/lib/types";
@@ -85,9 +85,9 @@ const params = (over: object) => ({ order: { endAt: "c1" }, ...over });
 describe("a destination is not a visit", () => {
   it("lodging, address or 'other' where the walk ends has no visit time", () => {
     expect(visitMinutesAt(stop({ lodging: true }), params({}))).toBe(0);
-    expect(visitMinutesAt(stop({}), params({}))).toBe(0);
-    expect(visitMinutesAt(stop({}), { order: { last: "c1" } })).toBe(0);
-    expect(isDestinationStop(stop({}), params({}))).toBe(true);
+    expect(visitMinutesAt(stop({ addressLike: true }), params({}))).toBe(0);
+    expect(visitMinutesAt(stop({ addressLike: true }), { order: { last: "c1" } })).toBe(0);
+    expect(isDestinationStop(stop({ addressLike: true }), params({}))).toBe(true);
   });
 
   it("an aquarium or spa Google types as other keeps its visit time, and so does anything with an unknown type", () => {
@@ -97,11 +97,31 @@ describe("a destination is not a visit", () => {
 
   it("a hotel and a street address are destinations", () => {
     expect(isDestinationStop(stop({ lodging: true, googleType: "hotel" }), params({}))).toBe(true);
-    expect(isDestinationStop(stop({ googleType: "street_address" }), params({}))).toBe(true);
+    expect(isDestinationStop(stop({ addressLike: true, googleType: "street_address" }), params({}))).toBe(true);
+  });
+
+  it("a stored candidate with no flags is not a destination", () => {
+    expect(isDestinationStop(stop({}), params({}))).toBe(false);
+  });
+
+  it("the flags are set at creation and survive the 1-day expiry that drops googleType", async () => {
+    vi.mocked(searchTextPlaces).mockResolvedValueOnce([
+      { placeId: "h", name: "Hotel", coordinates: { lat: 1, lng: 1 }, primaryType: "hotel", types: ["hotel"] },
+      { placeId: "q", name: "Aquarium", coordinates: { lat: 1, lng: 1.1 }, primaryType: "aquarium", types: ["aquarium"] },
+      { placeId: "a", name: "1 Main St", coordinates: { lat: 1, lng: 1.2 }, primaryType: "street_address", types: ["street_address"] },
+    ]);
+    const { state } = await runTool("search_place", JSON.stringify({ query: "x" }), { ...EMPTY_STATE, origin: { lat: 1, lng: 1 } });
+    const later = expireCandidates(state.candidates, Date.now() + 2 * 24 * 3600 * 1000);
+    const [hotel, aquarium, address] = ["h", "q", "a"].map((id) => later.find((c) => c.placeId === id)!);
+    expect(aquarium.googleType).toBeUndefined();
+    for (const [c, dest] of [[hotel, true], [aquarium, false], [address, true]] as const) {
+      expect(isDestinationStop(c, { order: { endAt: c.id } })).toBe(dest);
+      expect(visitMinutesAt(c, { order: { endAt: c.id } })).toBe(dest ? 0 : 30);
+    }
   });
 
   it("a loop is unchanged", () => {
-    expect(visitMinutesAt(stop({}), params({ endDistanceKm: 0 }))).toBe(30);
+    expect(visitMinutesAt(stop({ addressLike: true }), params({ endDistanceKm: 0 }))).toBe(30);
   });
 
   it("an attraction at the end keeps its visit time, and so does a stop that is not the end", () => {
