@@ -176,7 +176,13 @@ export function RoutePlacesLayer({ enabled, routePlaces = [], ratedSpots = [], o
   const t = COPY[lang];
   const map = useMap();
   const [around, setAround] = useState<Item[]>([]);
-  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [openKey, setOpenKeyState] = useState<string | null>(null);
+  // The list a tapped bubble opens (its bubble key); only one of list and card is open at a time.
+  const [listKey, setListKey] = useState<string | null>(null);
+  const setOpenKey = (key: string | null) => {
+    if (key) setListKey(null);
+    setOpenKeyState(key);
+  };
   const busy = useRef(false);
   // Where the camera is, for merging pins (it changes only when the map settles).
   const [view, setView] = useState<{ zoom: number; lat: number; lng: number; box: google.maps.LatLngBounds | null } | null>(null);
@@ -237,6 +243,11 @@ export function RoutePlacesLayer({ enabled, routePlaces = [], ratedSpots = [], o
   const shown = pickPlaces(inView, view ?? { lat: 0, lng: 0 });
   const bubbles = view ? clusterPlaces(shown, view.zoom) : shown.map((i) => ({ key: i.key, lat: i.lat, lng: i.lng, items: [i] }));
   const named = labelledKeys(shown, view?.zoom ?? 0);
+  // The list follows its bubble: if the bubble is gone or no longer a bubble of several places, it closes.
+  const listBubble = listKey ? bubbles.find((b) => b.key === listKey && b.items.length > 1) : undefined;
+  useEffect(() => {
+    if (listKey && !listBubble) setListKey(null);
+  });
 
   // The first pins of a walk: the hint, once per user.
   useEffect(() => {
@@ -262,7 +273,10 @@ export function RoutePlacesLayer({ enabled, routePlaces = [], ratedSpots = [], o
             <AdvancedMarker
               key={`c-${b.key}-${b.items.length}`}
               position={{ lat: b.lat, lng: b.lng }}
-              onClick={() => map?.moveCamera({ center: { lat: b.lat, lng: b.lng }, zoom: Math.min((view?.zoom ?? 15) + 2, 20) })}
+              onClick={() => {
+                setOpenKeyState(null);
+                setListKey(b.key);
+              }}
               zIndex={280}
             >
               <span data-testid="place-cluster" className={`${CIRCLE} text-[13px] font-bold`}>
@@ -286,6 +300,35 @@ export function RoutePlacesLayer({ enabled, routePlaces = [], ratedSpots = [], o
         );
       })}
       {hintOn && map ? <PlacesHint map={map} text={t.hint} onDone={() => setHintOn(false)} /> : null}
+      {listBubble ? (
+        <InfoWindow position={{ lat: listBubble.lat, lng: listBubble.lng }} pixelOffset={[0, -16]} onCloseClick={() => setListKey(null)}>
+          <div dir={lang === "he" ? "rtl" : "ltr"} data-testid="place-cluster-list" style={{ minWidth: 200 }}>
+            {listBubble.items.map((item) => {
+              const Glyph = glyphFor(item.attraction.category);
+              const kind = ((t.kinds as Record<string, string>)[item.attraction.category] ?? t.kinds.landmark);
+              const where = item.source === "route" ? (item.offRouteM ? t.off(item.offRouteM) : t.onRoute) : null;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  data-testid="place-cluster-row"
+                  onClick={() => {
+                    setListKey(null);
+                    setOpenKey(item.key);
+                  }}
+                  className="flex min-h-[40px] w-full items-center gap-2 text-start text-[13px]"
+                >
+                  <Glyph className="h-4 w-4 shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{shortName(item.name)}</span>
+                    <span className="block truncate text-charcoal/80">{[kind, where].filter(Boolean).join(" · ")}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </InfoWindow>
+      ) : null}
       {open ? (
         <InfoWindow position={{ lat: open.lat, lng: open.lng }} pixelOffset={[0, -16]} onCloseClick={() => setOpenKey(null)}>
           <div dir={lang === "he" ? "rtl" : "ltr"} className="space-y-1" style={{ minWidth: 200 }}>

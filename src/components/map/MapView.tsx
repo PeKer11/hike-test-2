@@ -222,7 +222,7 @@ function PositionFollower({
     map.fitBounds([[bounds.south, bounds.west], [bounds.north, bounds.east]], {
       paddingTopLeft: [pad.left, pad.top],
       paddingBottomRight: [pad.right, pad.bottom + sheetPx],
-      maxZoom: REAIM_MAX_ZOOM,
+      maxZoom: Math.min(REAIM_MAX_ZOOM, map.getZoom()),
     });
   });
   const recentre = () => {

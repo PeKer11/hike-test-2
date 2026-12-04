@@ -1,4 +1,5 @@
 import type { Coordinates } from "@/lib/types";
+import { metresPerPixel } from "@/lib/map/place-clusters";
 import { boundsOf, closestPointOnSegment, haversineDistance } from "@/lib/utils/geo";
 
 /** How much of the route ahead the camera shows when the map gets shorter. */
@@ -44,4 +45,27 @@ export function aheadBounds(
   }
   if (points.length < 2) points.push(from);
   return boundsOf(points);
+}
+
+/**
+ * The zoom at which, with `centre` (the walker) in the middle of the map, all of `bounds` lies within `half.x` px
+ * left/right and `half.y` px up/down. `preferred` if it already fits; otherwise the nearest lower whole zoom that does,
+ * never below `min` and never above `preferred`.
+ */
+export function zoomToShow(
+  bounds: { north: number; south: number; east: number; west: number },
+  centre: Coordinates,
+  preferred: number,
+  half: { x: number; y: number },
+  min = 15,
+): number {
+  const dx = Math.max(Math.abs(bounds.east - centre.lng), Math.abs(centre.lng - bounds.west)) * 111_320 * Math.cos((centre.lat * Math.PI) / 180);
+  const dy = Math.max(Math.abs(bounds.north - centre.lat), Math.abs(centre.lat - bounds.south)) * 111_320;
+  const fits = (z: number) => {
+    const m = metresPerPixel(centre.lat, z);
+    return dx / m <= half.x && dy / m <= half.y;
+  };
+  let z = preferred;
+  while (!fits(z) && z > min) z = Math.max(Math.ceil(z) - 1, min);
+  return Math.min(z, preferred);
 }

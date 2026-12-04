@@ -88,14 +88,23 @@ describe("pins on the map", () => {
     expect(pins[0].className).toContain("border-[1.5px]");
   });
 
-  it("pins closer than 32 px become one bubble with a count; a tap zooms in by two", () => {
+  it("pins closer than 32 px become one bubble with a count; a tap lists its places and never moves the camera", () => {
     view.zoom = 17;
-    render(<RoutePlacesLayer enabled routePlaces={[make("a", "A", "food", 0), make("b", "B", "food", 0.0001), make("c", "C", "nature", 0.01)]} lang="en" />);
+    render(<RoutePlacesLayer enabled routePlaces={[make("a", "A", "food", 0), make("b", "B", "food", 0.0001), make("c", "C", "nature", 0.01)]} onAddToWalk={vi.fn()} lang="en" />);
     const bubble = screen.getByTestId("place-cluster");
     expect(bubble.textContent).toBe("2");
     expect(screen.getAllByTestId("place-marker")).toHaveLength(1);
     fireEvent.click(bubble.parentElement!);
-    expect(moveCamera).toHaveBeenCalledWith({ center: expect.objectContaining({ lat: expect.any(Number) }), zoom: 19 });
+    expect(moveCamera).not.toHaveBeenCalled();
+    const list = screen.getByTestId("place-cluster-list");
+    const rows = screen.getAllByTestId("place-cluster-row");
+    expect(rows).toHaveLength(2);
+    expect(list.textContent).toContain("Food");
+    // A row opens that place's own card and closes the list.
+    fireEvent.click(rows[1]);
+    expect(screen.queryByTestId("place-cluster-list")).toBeNull();
+    expect(screen.getByRole("button", { name: "Add to walk" })).toBeTruthy();
+    expect(moveCamera).not.toHaveBeenCalled();
   });
 
   it("draws at most 12 places", () => {

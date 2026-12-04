@@ -11,7 +11,7 @@ import { routeColors, walkedTrail } from "@/lib/map/route-colors";
 import { fitPadding, overviewBounds } from "@/lib/map/route-overview";
 import { useFollowPause } from "@/lib/hooks/useFollowPause";
 import { useHudReaim } from "@/lib/hooks/useHudReaim";
-import { aheadBounds, REAIM_MAX_ZOOM } from "@/lib/map/route-ahead";
+import { aheadBounds, zoomToShow } from "@/lib/map/route-ahead";
 import { WALK_FOLLOW_ZOOM } from "@/lib/walk/walk-cadence";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 
@@ -189,13 +189,26 @@ export function PositionFollower({
   useEffect(() => {
     if (map && followPosition && currentPosition && !paused) map.panTo(currentPosition);
   }, [map, currentPosition, followPosition, paused]);
+  const zoomBefore = useRef<number | null>(null);
+  useEffect(() => {
+    if (paused) zoomBefore.current = null;
+  }, [paused]);
   // The sheet changed the visible map height: show the walker and the next stretch of route, not just the centre.
   useHudReaim(map?.getDiv(), followPosition, () => {
     if (!map || !currentPosition || paused || held) return;
     const bounds = aheadBounds(routeGeometry, currentPosition);
     if (!bounds) return;
-    map.fitBounds(bounds, fitPadding(hudInset, isPhone));
-    if ((map.getZoom() ?? 0) > REAIM_MAX_ZOOM) map.setZoom(REAIM_MAX_ZOOM);
+    const zoom = map.getZoom() ?? WALK_FOLLOW_ZOOM;
+    const div = map.getDiv();
+    const pad = fitPadding(hudInset, isPhone);
+    const half = { x: div.clientWidth / 2 - Math.max(pad.left, pad.right), y: div.clientHeight / 2 - Math.max(pad.top, pad.bottom) };
+    if (half.x <= 0 || half.y <= 0) return;
+    // Only ever zoom out to keep the stretch ahead in view; the walker's own zoom comes back when it fits again.
+    const want = zoomToShow(bounds, currentPosition, zoomBefore.current ?? zoom, half);
+    if (want === zoom) return;
+    if (zoomBefore.current === null) zoomBefore.current = zoom;
+    if (want >= zoomBefore.current) zoomBefore.current = null;
+    map.moveCamera({ center: currentPosition, zoom: want });
   });
   const recentre = () => {
     resume();
