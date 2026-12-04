@@ -8,6 +8,7 @@ import { formatDistance } from "@/lib/utils/geo";
 import { CATEGORY_EMOJI } from "@/lib/constants/categories";
 import { CommunityBadge } from "@/components/walk/CommunityBadge";
 import type { CommunityAggregates, SocialLang } from "@/lib/social/aggregates";
+import { comfortCopy } from "@/lib/walk/comfort-copy";
 
 interface WalkPlanResultsProps {
   plan: WalkPlan | null;
@@ -15,6 +16,10 @@ interface WalkPlanResultsProps {
   /** Social layer (NEXT_PUBLIC_SOCIAL=1 + opt-in); absent => nothing extra renders. */
   community?: CommunityAggregates;
   lang?: SocialLang;
+  /** Set when the route was swapped for one that skips back-alleys; the button puts the original back. */
+  comfort?: { alleys: number; extraMin: number; onRestore: () => void } | null;
+  /** Development only: how much of the route runs on back-ways. */
+  comfortDebug?: string | null;
 }
 
 const COPY = {
@@ -46,7 +51,7 @@ const COPY = {
   },
 } as const;
 
-export function WalkPlanResults({ plan, error, community, lang = "en" }: WalkPlanResultsProps) {
+export function WalkPlanResults({ plan, error, community, lang = "en", comfort, comfortDebug }: WalkPlanResultsProps) {
   const t = COPY[lang];
   if (error) {
     return (
@@ -88,6 +93,18 @@ export function WalkPlanResults({ plan, error, community, lang = "en" }: WalkPla
           <span className="inline-flex items-center gap-1"><TrailIcon className="h-4 w-4" /> {formatDistance(plan.totalDistanceMeters, lang)}</span>
         </div>
       </div>
+
+      {comfort ? (
+        <div data-testid="comfort-line" className="flex items-center justify-between gap-2 text-xs text-charcoal/70">
+          <span>{comfortCopy[lang].skipped(comfort.alleys, comfort.extraMin)}</span>
+          <button type="button" onClick={comfort.onRestore} className="min-h-9 shrink-0 font-semibold text-terra underline">
+            {comfortCopy[lang].restore}
+          </button>
+        </div>
+      ) : null}
+      {process.env.NODE_ENV !== "production" && comfortDebug ? (
+        <p data-testid="comfort-debug" className="text-[10px] text-charcoal/40">{comfortDebug}</p>
+      ) : null}
 
       {/* Ordered stops */}
       <ol className="space-y-2">

@@ -16,8 +16,12 @@ import { localProjector } from "./route-frame";
 export function buildAvoidPolygons(
   walked: Coordinates[],
   keepDisks: Coordinates[],
+  /** Strip half-width and keep-disk radius; the defaults are the walked-track ones. */
+  size: { bufferM?: number; keepDiskM?: number } = {},
 ): { type: "MultiPolygon"; coordinates: number[][][][] } | null {
   if (walked.length < 2) return null;
+  const bufferM = size.bufferM ?? AVOID_BUFFER_M;
+  const keepDiskM = size.keepDiskM ?? AVOID_KEEP_DISK_M;
   const proj = localProjector(walked[walked.length - 1]);
   const pts = walked.map((p) => proj.toXY(p));
   const xs = pts.map((p) => p.x);
@@ -46,7 +50,7 @@ export function buildAvoidPolygons(
       const fy = a.y - c.y;
       const qa = dx * dx + dy * dy;
       const qb = 2 * (fx * dx + fy * dy);
-      const qc = fx * fx + fy * fy - AVOID_KEEP_DISK_M * AVOID_KEEP_DISK_M;
+      const qc = fx * fx + fy * fy - keepDiskM * keepDiskM;
       const disc = qb * qb - 4 * qa * qc;
       if (disc <= 0) continue;
       const root = Math.sqrt(disc);
@@ -61,8 +65,8 @@ export function buildAvoidPolygons(
       });
     }
 
-    const nx = (-dy / len) * AVOID_BUFFER_M;
-    const ny = (dx / len) * AVOID_BUFFER_M;
+    const nx = (-dy / len) * bufferM;
+    const ny = (dx / len) * bufferM;
     for (const [s, e] of keep) {
       if ((e - s) * len < 1) continue;
       const p0 = { x: a.x + dx * s, y: a.y + dy * s };

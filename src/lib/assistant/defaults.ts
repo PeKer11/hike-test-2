@@ -2,10 +2,17 @@ import type { WalkParams } from "./state";
 
 export type TasteLevel = "less" | "more";
 
+/** Where the chat's gear menu keeps the standing answers in this browser. */
+export const ASSISTANT_DEFAULTS_STORAGE_KEY = "traike.assistantDefaults.v1";
+
 /** The walker's standing answers from the chat's gear menu. Anything missing means "not set". */
 export interface AssistantDefaults extends WalkParams {
   /** Per kind of place: "more" / "less" than normal. A kind that is absent is neutral. */
   tastes?: Record<string, TasteLevel>;
+  /** "The way itself": how much of a detour the walker accepts to stay off back-alleys. Absent = balanced. */
+  streetLevel?: "shortest" | "balanced" | "main";
+  /** At night prefer lit streets. Absent = on. */
+  nightLit?: boolean;
 }
 
 const KINDS = ["food", "nature", "park", "museum", "landmark", "viewpoint", "religious", "shopping", "entertainment"];

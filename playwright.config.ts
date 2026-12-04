@@ -110,6 +110,8 @@ export default defineConfig({
       ...DEFAULT_MAP_ENV,
       // Keeps the e2e build out of `.next`, which a running `npm run dev` owns.
       NEXT_DIST_DIR: ".next-e2e",
+      // The comfort check would reach out to Overpass and the router; the e2e server asks no real service anything.
+      ROUTE_COMFORT_OFF: "1",
     },
   },
 });

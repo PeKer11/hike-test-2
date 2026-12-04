@@ -41,6 +41,8 @@ import { WalkFeedbackCard } from "@/components/walk/WalkFeedbackCard";
 import { googlePlaceId } from "@/lib/preferences/memory-proposal";
 import { AssistantChat, type AssistantBuild } from "@/components/assistant/AssistantChat";
 import type { WalkCompanionInput } from "@/lib/types/walk-companion";
+import { canSwapNow } from "@/lib/walk/route-comfort";
+import { checkComfort, readStreetPrefs } from "@/lib/walk/route-comfort-client";
 import { walkPlanRequestBody } from "@/lib/walk/plan-request";
 import type { ChatAction, ProposalRoute } from "@/lib/walk/chat/reply";
 import { basisCheck, previewFromPlan, violationText, type ProposalBasis, type ProposalPreview, appliedNote, endClock, fitTolerance, pickFit } from "@/lib/walk/chat/proposal";
@@ -640,6 +642,10 @@ export function WalkPlannerApp({
   // The chat's onBuild closure can be older than the walk it reports on (replies take many seconds).
   const walkPhaseRef = useRef(walkPhase);
   walkPhaseRef.current = walkPhase;
+  // Back-alleys: the comfortable route that replaced the original before the walk started, and the original to go back to.
+  const [comfort, setComfort] = useState<{ plan: WalkPlan; alleys: number; extraMin: number; original: { plan: WalkPlan; geometry: Coordinates[] } } | null>(null);
+  const [comfortDebug, setComfortDebug] = useState<string | null>(null);
+  const showPlanRef = useRef<((plan: WalkPlan, geometry: Coordinates[], keepViewport?: boolean) => void) | null>(null);
   // The planning form is hidden while walking; this opens it as a bottom sheet.
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   // Map controls that used to float over the map live in Details now.
@@ -1536,6 +1542,33 @@ export function WalkPlannerApp({
     }
   };
 
+  showPlanRef.current = showPlan;
+
+  // One background look at a freshly built walk: how much of it runs on back-alleys, and (when the walker's level
+  // allows and it is worth it) one alternative around them. Any failure leaves the original exactly as it is. The swap
+  // happens only for this very plan, before the walk starts.
+  const launchComfort = (plan: WalkPlan, input: WalkCompanionInput, requestId: number) => {
+    setComfort(null);
+    setComfortDebug(null);
+    void checkComfort({
+      plan,
+      geometry: plan.geometry ?? [],
+      prefs: readStreetPrefs(),
+      availableMinutes: input.availableMinutes,
+      paceMinPerKm: input.walkingPaceMinPerKm,
+      nowMs: Date.now(),
+    }).then((out) => {
+      if (!out || isUnmountedRef.current) return;
+      const fresh = canSwapNow({ launchedPlan: plan, currentPlan: walkPlanRef.current, phase: walkPhaseRef.current, requestId, currentRequestId: buildWalkRequestIdRef.current });
+      if (!fresh) return;
+      setComfortDebug(`back-ways ${Math.round(out.backWayM)} m (${Math.round(out.share * 100)}% of the route)`);
+      if (!out.swap) return;
+      const original = { plan, geometry: plan.geometry ?? [] };
+      showPlanRef.current?.(out.swap.plan, out.swap.geometry, true);
+      setComfort({ plan: out.swap.plan, alleys: out.swap.alleys, extraMin: out.swap.extraMin, original });
+    });
+  };
+
   // `autoResume` is set only by the pace-triggered rebuild below: after a slow-pace
   // re-plan we jump straight back into live tracking instead of dropping the walker
   // on the "planned" screen. User-initiated rebuilds keep the manual Start Walk step.
@@ -2045,6 +2078,19 @@ export function WalkPlannerApp({
         if (snapshot) commitSwap();
         showPlan(data, data.geometry ?? [], options?.autoResume === true);
         built = data;
+        // Only a walk the walker asked for, before it starts: not a mid-walk rebuild, not a saved walk replayed, and not one
+        // with route rules (streets to avoid, no repeat, stroller or wheelchair) that a re-route could break.
+        const rules = routeRulesRef.current;
+        if (
+          !snapshot &&
+          !options?.autoResume &&
+          !options?.existingWalkId &&
+          data.orderedAttractions.length > 0 &&
+          (data.geometry?.length ?? 0) >= 2 &&
+          !(rules && (rules.noRepeat || rules.avoidStreets?.length || rules.avoidDangerous || rules.stayInArea || rules.access))
+        ) {
+          launchComfort(data, input, requestId);
+        }
         if (options?.backfillGeometry && data.geometry && data.geometry.length >= 2) {
           const facts = geometryFacts(data.geometry);
           const walkId = options.backfillGeometry.id;
@@ -5707,6 +5753,19 @@ export function WalkPlannerApp({
                   error={walkPlanError}
                   community={communityAggregates}
                   lang={uiLang}
+                  comfort={
+                    comfort && comfort.plan === walkPlan
+                      ? {
+                          alleys: comfort.alleys,
+                          extraMin: comfort.extraMin,
+                          onRestore: () => {
+                            showPlan(comfort.original.plan, comfort.original.geometry, true);
+                            setComfort(null);
+                          },
+                        }
+                      : null
+                  }
+                  comfortDebug={comfortDebug}
                 />
               </div>
               {walkPhase !== "walking" && (walkPlan || isSimulating) && (

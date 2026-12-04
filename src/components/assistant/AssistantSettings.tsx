@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import type { AssistantDefaults, TasteLevel } from "@/lib/assistant/defaults";
+import { ASSISTANT_DEFAULTS_STORAGE_KEY, type AssistantDefaults, type TasteLevel } from "@/lib/assistant/defaults";
+import { comfortCopy } from "@/lib/walk/comfort-copy";
 import { FOCUS_TYPES, focusName, type FocusType } from "@/lib/assistant/focus";
 import type { RememberedFocus } from "./useFocusMemory";
 import { chipCell } from "@/components/ui/panel-style";
 
-const STORAGE_KEY = "traike.assistantDefaults.v1";
+const STORAGE_KEY = ASSISTANT_DEFAULTS_STORAGE_KEY;
 
 export type AssistantLang = "en" | "he";
 
@@ -212,6 +213,27 @@ export function AssistantSettings({
             {t.notSure}
           </button>
         </div>
+      </div>
+
+      <div className="space-y-1" data-testid="street-settings">
+        <p className="text-xs font-medium text-charcoal/80">{comfortCopy[lang].settingsTitle}</p>
+        <div className="flex flex-wrap items-center gap-1">
+          {(["shortest", "balanced", "main"] as const).map((level) => (
+            <button
+              key={level}
+              type="button"
+              aria-pressed={(defaults.streetLevel ?? "balanced") === level}
+              className={chip((defaults.streetLevel ?? "balanced") === level)}
+              onClick={() => onChange({ streetLevel: level })}
+            >
+              {comfortCopy[lang].levels[level]}
+            </button>
+          ))}
+        </div>
+        <label className="flex min-h-9 items-center justify-between gap-2 text-xs font-medium text-charcoal/80">
+          <span>{comfortCopy[lang].nightLit}</span>
+          <input type="checkbox" checked={defaults.nightLit ?? true} onChange={(e) => onChange({ nightLit: e.target.checked })} className="h-5 w-5 shrink-0 accent-terra" />
+        </label>
       </div>
 
       <div className="space-y-1">
