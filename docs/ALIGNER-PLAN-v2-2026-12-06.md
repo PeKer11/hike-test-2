@@ -398,3 +398,148 @@ How the phase-1 caps are enforced:
 7. Use curated public Tel Aviv place names in pairs (no user data) rather than kind-only labels? **Rec: yes.**
 8. If no judge passes: hand scorer only (`ROUTE_JUDGE_MODEL=none`), and add the S2 defects as detectors? **Rec: yes.**
 9. Label ≥60 taste pairs yourself (§5b, about 20–40 min, free) as the value gate this benchmark cannot replace? **Rec: yes.**
+
+# §15. Haiku judge in shadow + best-of-N fixes + owner taste labels (plan, 2026-12-06)
+
+Status: **plan only**, branch `feat/design-r13-port` @ `7ffe355`. Builder: Sonnet, red→green each step; `vitest`, `tsc --noEmit`, lint, `deps:check` per step. Commit per step with explicit `git add <paths>`. **Never stage** `.gitignore`, `tsconfig.json`, `src/components/auth/*`, `tests/auth-form.test.tsx`, `tests/password-reset*.test.tsx`. The §0 no-debt rule applies throughout.
+
+### 15.1 What exists vs what is missing
+
+| piece | exists | missing / wrong |
+|---|---|---|
+| Flags (`route-choice/flags.ts`) | `ROUTE_BEST_OF_N`, `_SHADOW`, `_USERS`, `_DAILY_USD`, `_N`, `ROUTE_JUDGE_CEILING_USD`, `_TIMEOUT_MS`, `_DEADLINE_MS` | `ROUTE_JUDGE_MODEL` only knows `jev`/`none`, and **unset means `jev`**. There is no Haiku path in `best-of-n.ts judgeFor()`. |
+| LLM judge | `judge-llm.ts llmJudge(callAnthropic, …)`, which passed the bench with **summary v2** | The product `chooseRoute` sends **v1** summaries, a format Haiku was never tested on. |
+| Billing stop | `billing.ts isBillingError` | `chooseRoute` only catches `JevBillingError`, so an Anthropic credit error goes unnoticed. A billing error on B is silently swallowed by `settle()`. |
+| Shadow | `flags.shadow` returns A | It runs **inline**: `run.ts` awaits `bestOfN()` before returning, so B + judge add 10–25 s to the user's build. |
+| Metering | Shadow cost goes into `billed`, then `runMeteredTurn` | Once moved out of the request, nothing meters it. The `ROUTE_BEST_OF_N_DAILY_USD` counter lives in memory only, so it resets on a cold start and each instance has its own. |
+| Pricing | `pricing.ts` lists `claude-haiku-5-5` at $0.10/$0.50, unverified | The bench assumed $1/$5. The table price is ×10 cheaper than that. |
+| Persistence | `logChoice` → `console.info` | **No `route_choice_events` migration.** No DB writer. Vercel logs don't keep the data long enough to measure anything. |
+| `maxDuration` | `assistant/route.ts` has 120 | `ai-walk-plan/route.ts` has none. |
+| Labels | `bench/pairs.ts` (competence pairs) | No taste pairs, no labelling page, no labels file. |
+| Env docs | — | No `ROUTE_*` vars in `.env.example`. |
+
+### 15.2 Step order
+
+**Step 1: §14 step 8 product fixes (free, one commit).** Files: `src/lib/route-choice/index.ts`, `src/lib/ai-builder/best-of-n.ts`, `src/lib/ai-builder/run.ts`, `src/lib/aligner/ops.ts`.
+- Generators return `{candidate} | {skip: reason}`, logged as `ChoiceLog.generated`. Reasons: `no_tool_call`, `max_tokens`, `bad_args`, `unknown_ids`, `refused:<rule>`, `over_ceiling`, `deadline`, `threw:<name>`.
+- Before B, give every unanswered `tool_use` id in `messages` a `{"skipped":"walk already built"}` tool result.
+- B: `ALT_MAX_OUTPUT_TOKENS` 2000, effort `low`.
+- `run.ts` builds a fuller `RouteRequest`:
+  - `focusStrict` comes from `params.focus`.
+  - The theme kinds go into `focusKinds`.
+  - `night` = `isNight(params.startAt ?? Date.now(), origin.lat, origin.lng)` from `src/lib/walk/sun.ts`. The builder checks the exact field names.
+- `variantC` replace skips a spare whose visit is longer than the stop it replaces.
+- `chooseRoute` uses `isBillingError(err)`. A billing error from B or the judge calls `disableJudgeToday()` and also turns best-of-N off for the UTC day (new `disableBestOfNToday()`).
+- Tests (`tests/route-choice/best-of-n.test.ts`, `choose.test.ts`):
+  - every skip reason is logged;
+  - padded history has no orphan ids;
+  - the time-aware replace;
+  - an Anthropic 400 "credit balance" wrapped in `BilledFailureError` switches it off;
+  - **flag-off snapshot unchanged**.
+
+**Step 2: judge selection (free).** Files: `src/lib/route-choice/flags.ts`, `best-of-n.ts`, `src/lib/llm/pricing.ts`.
+- `ROUTE_JUDGE_MODEL`: unset or `none` → hand scorer; `jev` → Jev; `claude-haiku-5-5` (pinned id) → `llmJudge(callAnthropic, {model, name:"haiku"})`. Any other value → `none`, with a warning. **The default changes from `jev` to `none`.**
+- **The Haiku judge is honoured only when `ROUTE_BEST_OF_N_SHADOW` is on.** Without shadow, it falls back to the hand scorer and logs a warning. Even if the config is wrong, this step cannot change what the user gets.
+- `ChooseInput.summaryVersion` (default 1). The Haiku judge gets **v2 with flags on**, the bench condition it passed.
+- Always log `handPick` (free), so the judge can be compared with the scorer.
+- The two swap calls run in parallel.
+- `pricing.ts`: `claude-haiku-5-5` → `[1, 5]` until the owner checks the price page (decision D3).
+- Tests (`flags.test.ts`, `judges.test.ts`):
+  - unset → none;
+  - unknown id → none;
+  - haiku without shadow → hand scorer, judge never called;
+  - haiku in shadow gets v2 summaries;
+  - billing error → judge off for the day.
+
+**Step 3: shadow off the request path (free).** Files: `src/lib/ai-builder/run.ts`, `best-of-n.ts`, `src/lib/llm/llm-client.ts`, `src/app/api/ai-walk-plan/route.ts`.
+- When shadow is on, `runAiBuild` returns A at once, **exactly as with the flag off**. It also returns a non-enumerable `shadowJob?: () => Promise<number>`, a closure over a `structuredClone` of `messages`/`state`. The job returns the micro-USD it spent.
+- The live (non-shadow) path stays inline, unchanged.
+- The route calls `after(() => runMeteredBackground({ userId: user.id }, holdMicros, job))` from `next/server`, after the JSON response is built.
+- New `runMeteredBackground` in `llm-client.ts`: `budget.reserve(ctx, hold)`, then the job, then `settle`. If reserve throws (global `LLM_DAILY_BUDGET_USD` reached), the job is skipped. Never throws.
+- `holdMicros` = `ceiling − billedA`. B + judge must still fit the $0.40 build ceiling.
+- The job uses its own `AbortSignal.timeout(ROUTE_BEST_OF_N_DEADLINE_MS + 2 × judge timeout)`, not the build's signal.
+- Add `export const maxDuration = 150` to `ai-walk-plan/route.ts`: build ≤100 s + shadow ≤40 s. Check that the Vercel plan allows it.
+- Tests (`tests/route-choice/shadow-after.test.ts`, with a fake `after` and fake calls):
+  - the response resolves before a 5 s fake B finishes;
+  - the response body is byte-identical to flag-off;
+  - the job is metered via reserve/settle;
+  - a global-budget refusal means 0 B calls;
+  - a job that throws is swallowed.
+
+**Step 4: persistence (free to build; the owner applies the SQL).**
+- New migration file `supabase/migrations/20261207100000_route_choice_events.sql`. It uses the §6 table, with these columns: `id`, `user_id` (references `auth.users`, on delete cascade), `created_at`, `rules_version`, `shadow bool`, `candidates jsonb`, `generated jsonb`, `dropped jsonb`, `perm`, `judge_model`, `judge_winner`, `judge_confidence`, `judge_violations jsonb`, `hand_pick`, `shown`, `cost_micros`, `ms jsonb`.
+  - `candidates` holds kinds, visitMin, totalMin, km, flags, verdict and `poi_key` sha256 hashes. **No names, coordinates, origin or walker text.**
+  - RLS on, no policies (service role only), `revoke all from anon, authenticated`.
+  - The judge's `reason` is **not stored**, because it may echo place names.
+- `src/lib/route-choice/store.ts`:
+  - A service-role insert behind `ROUTE_CHOICE_LOG_DB=1`, only when `profiles.learning_consent='granted'`.
+  - Fail-soft: if the table is missing or the insert errors, it falls back to `console.info`.
+- Add the table to `api/forget-everything/route.ts`.
+- Tests:
+  - the row payload has no coordinates, names or free text (property test over fixtures);
+  - a missing table → console fallback;
+  - no consent → no insert;
+  - forget-everything deletes the rows.
+
+**Step 5: owner taste labels, §5b (free).**
+- `src/lib/route-choice/bench/taste.ts` is pure and deterministic, and builds **72 pairs** so that ≥60 non-tie labels remain after "same" answers.
+  - On **both** sides, `breaksRule` is false for every rule and `detectDefects` is empty.
+  - Each pair differs on one or two taste axes: time fit (85% vs 100%), 2 vs 4 stops, kind mix, km at equal time, one long visit vs several short, famous vs lesser-known public name, loop vs end near the start.
+  - The pairs are committed as `tests/llm-eval/judge-bench/taste-pairs.v1.jsonl`, rewritten only with `UPDATE_BENCH=1`.
+- `scripts/judge/label.html` is a single static file opened via `file://`:
+  - CSP meta `default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'`. No network and no dependencies, and it is never served by Next.
+  - The owner loads the JSONL with a file picker and sees two cards, with left/right shuffled and the side recorded. Each card shows stops (kind label in Hebrew, public name, minutes), total min of asked, and km.
+  - Keys: ← / → / `0` for same, plus optional why-chips (`זמן`, `סוג מקומות`, `פחות עצירות`, `מקום מוכר`, `מרחק`).
+  - It autosaves to localStorage and has a "Download labels" button that writes `taste-labels.v1.jsonl`. The owner drops that file into `tests/llm-eval/judge-bench/`.
+- Tests (`tests/llm-eval/taste-pairs.test.ts`):
+  - regenerating gives the same bytes;
+  - both sides are clean;
+  - no forbidden fields;
+  - when the labels file exists, its schema is checked and every `pairId` is known.
+- `label.html` is a lint/CSP check only (grep for `fetch`/`http` = 0).
+
+**Step 6: docs (free).** Add the `ROUTE_*` vars to `.env.example`, commented out. Paste this §15 into the plan doc. **Stop for the owner's yes.**
+
+### 15.3 Privacy
+- Models get only stripped summaries: kinds, minutes, km, flags, the rules block, and public place names fenced by `wrapUntrusted`.
+- Never sent: user id, coordinates, origin, walker text, lodging/address names (shown as `<destination>`), or Sonnet's `why` prose.
+- The DB row stores no names at all. Taste pairs are synthetic.
+
+### 15.4 Cost caps (paid only after an explicit yes)
+- **Shadow per build:** B (Sonnet, ~$0.04–0.07) + 2 Haiku calls (~$0.008 at $1/$5) ≈ **$0.05–0.08**.
+- **The bounds that hold even on misconfig:**
+  - owner-only `ROUTE_BEST_OF_N_USERS`;
+  - the $0.40 build ceiling;
+  - the global `LLM_DAILY_BUDGET_USD` $3, which lasts across restarts via `llm_usage`;
+  - the in-process `ROUTE_BEST_OF_N_DAILY_USD` $1;
+  - a billing error turns best-of-N off for the day.
+- The owner also confirms that the Anthropic console has auto-reload off and a monthly spend limit.
+- **First shadow run:** ≥20 owner builds, about $1–1.6 in extra spend (shadow only), hard cap $1/day.
+- **Later: Haiku on the taste pairs** (separate yes): 72 pairs × 2 orders = 144 calls, about $0.6 at $1/$5, **cap $1**. Note: §14.4's $0.5 cap is too low at the pessimistic price.
+
+### 15.5 Deploy posture
+- Preview only (`vercel deploy`, **never `--prod`**), and only after the owner's yes.
+- Env vars the owner sets, **Preview scope only**:
+  - `ROUTE_BEST_OF_N=1`
+  - `ROUTE_BEST_OF_N_SHADOW=1`
+  - `ROUTE_BEST_OF_N_USERS=<owner uuid>`
+  - `ROUTE_JUDGE_MODEL=claude-haiku-5-5`
+  - `ROUTE_BEST_OF_N_DAILY_USD=1`
+  - `ROUTE_JUDGE_CEILING_USD=0.03`
+  - `ROUTE_JUDGE_TIMEOUT_MS=10000`
+  - `ROUTE_CHOICE_LOG_DB=1`, only after the migration is applied.
+  - `ANTHROPIC_API_KEY` is assumed to be present already.
+- Unverified: whether Preview uses the production Supabase project. The owner checks before applying the migration.
+
+### 15.6 Out of scope
+Making the judge pick live (it is shadow only), Jev in the product, Gemini/Sol (phase 2), Mercury/D, ranker training, a 👍/👎 row or `/api/route-feedback`, any cap change, the assistant-chat builds, and labelling real shadow pairs (later; it needs names).
+
+### 15.7 Owner decisions
+1. Build steps 1–6 (free, flags off by default)? **Rec: yes.**
+2. In shadow, move B + judge into `after()` so the user waits for nothing, metered against the global daily budget? **Rec: yes.**
+3. Price Haiku 5.5 at $1/$5 in `pricing.ts` until you check Anthropic's price page? **Rec: yes.**
+4. Change the default `ROUTE_JUDGE_MODEL` from `jev` to `none`, and honour Haiku only in shadow? **Rec: yes.**
+5. Approve the `route_choice_events` migration file (no names, no judge reason; you apply it)? **Rec: yes.**
+6. Label 72 synthetic taste pairs in the local page (~30–40 min, free)? **Rec: yes.**
+7. **Paid:** preview deploy + owner-only shadow, ≥20 builds, about $1–1.6, cap $1/day? **Rec: yes, after steps 1–4 are green and the migration is applied.**
+8. **Paid, later:** Haiku on the taste labels, 144 calls, about $0.6, cap $1? **Rec: yes, after decision 6.** Say beforehand what counts as "adds value", e.g. agreement with you ≥ the hand scorer's + 10 points.
