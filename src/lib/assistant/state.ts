@@ -212,6 +212,8 @@ export interface AssistantState {
   paceSetThisTurn?: boolean;
   /** Set when the walker stated an end limit this turn ("back where I started"); only then does a mid-walk build apply it. Never stored. */
   endSetThisTurn?: boolean;
+  /** Set when the walker added a "no X" this turn: a stop already on the walk no longer counts as theirs to keep. Never stored. */
+  excludeSetThisTurn?: boolean;
 }
 
 export const EMPTY_STATE: AssistantState = {

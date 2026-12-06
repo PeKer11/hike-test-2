@@ -39,6 +39,21 @@ describe("POST /api/ai-walk-plan", () => {
     expect(req.params.maxGradePct).toBeUndefined();
   });
 
+  it("passes the walker's exclusions to the builder and drops unknown kinds", async () => {
+    await post({ origin: { lat: 32, lng: 34 }, excludeCategories: ["park", "<x>"], excludePlaceIds: ["g1", 5] });
+    const req = (runAiBuild.mock.calls[0] as unknown as [{ excludeCategories: string[]; excludePlaceIds: string[] }])[0];
+    expect(req.excludeCategories).toEqual(["park"]);
+    expect(req.excludePlaceIds).toEqual(["g1"]);
+  });
+
+  it("a loop request (end distance 0) implies no-repeat; an open walk does not (P0-4)", async () => {
+    await post({ origin: { lat: 32, lng: 34 }, maxEndDistanceMeters: 0 });
+    await post({ origin: { lat: 32, lng: 34 }, maxEndDistanceMeters: 800 });
+    const get = (i: number) => (runAiBuild.mock.calls[i] as unknown as [{ params: Record<string, unknown> }])[0].params.noRepeat;
+    expect(get(0)).toBe(true);
+    expect(get(1)).toBeUndefined();
+  });
+
   it("refuses an oversized body with 413", async () => {
     const res = await post({ origin: { lat: 32, lng: 34 } }, { "content-length": "300000" });
     expect(res.status).toBe(413);

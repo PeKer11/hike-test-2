@@ -28,8 +28,9 @@ describe("time rule and climbing", () => {
     expect(v.climbMin).toBe(2);
   });
 
-  it("stays met when far under the limit without heights", () => {
+  it("far under the limit without heights is partial (P0-3: under 70% of the asked time), never not_met", () => {
     const v = evaluateRoute({ ...base, params: { timeMinutes: 120 } });
-    expect(v.rules.find((r) => r.rule === "time")?.status).toBe("met");
+    expect(v.rules.find((r) => r.rule === "time")?.status).toBe("partial");
+    expect(v.broken).toBe(false);
   });
 });

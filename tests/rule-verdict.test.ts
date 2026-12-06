@@ -134,3 +134,17 @@ describe("limitRules", () => {
     expect(limitRules({ maxWalkKm: 4 }, 4.5, 40, 0)[0].status).toBe("not_met");
   });
 });
+
+describe("time rule is two-sided (P0-3)", () => {
+  const time = (total: number) => limitRules({ timeMinutes: 30 }, 1, total, 0).find((r) => r.rule === "time")!;
+  it("flags a walk under 70% of the asked time as partial, informational only", () => {
+    const r = time(20);
+    expect(r.status).toBe("partial");
+    expect(r.dataGap).toBe(true);
+  });
+  it("keeps 21-30 min met and over-limit not_met", () => {
+    expect(time(21).status).toBe("met");
+    expect(time(30).status).toBe("met");
+    expect(time(31).status).toBe("not_met");
+  });
+});

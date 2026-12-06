@@ -58,7 +58,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       radiusKm: positive(body.radiusMeters) ? positive(body.radiusMeters)! / 1000 : undefined,
       endDistanceKm: finite(body.maxEndDistanceMeters) && body.maxEndDistanceMeters >= 0 ? body.maxEndDistanceMeters / 1000 : undefined,
       paceMinPerKm: positive(body.walkingPaceMinPerKm),
-      noRepeat: rules.noRepeat === true ? true : undefined,
+      // A loop ("back where I started") never repeats a street, as in the chat (ROUND6 A2).
+      noRepeat: rules.noRepeat === true || body.maxEndDistanceMeters === 0 ? true : undefined,
       avoidStreets: strings(rules.avoidStreets, 10).length ? strings(rules.avoidStreets, 10) : undefined,
       avoidDangerous: rules.avoidDangerous === true ? true : undefined,
       stayInArea: typeof rules.stayInArea === "string" && rules.stayInArea.trim() ? rules.stayInArea.trim().slice(0, 80) : undefined,
@@ -73,6 +74,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     notableOnly: body.notableOnly === true,
     heading: finite(body.heading) ? body.heading : undefined,
     fillRemainingTime: body.fillRemainingTime === true,
+    excludeCategories: strings(body.excludeCategories, 10).filter((c) => CATEGORIES.includes(c)),
+    excludePlaceIds: strings(body.excludePlaceIds, 40),
   };
 
   const buildCeiling = ceilingMicros("AI_BUILD_CEILING_USD", 0.4);

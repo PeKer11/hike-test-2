@@ -946,9 +946,9 @@ function dayLabel(todayIso: string, dateIso: string): string {
 export type MakeVariantFn = (walkId: string, request: VariantRequest) => Promise<Record<string, unknown>>;
 
 /** The ways forward from a refused route that one tap can build: each meets every rule once its own setting applies. */
-/** A place the walker said no to. A stop already on their walk stays: it is theirs to drop. */
+/** A place the walker said no to. A stop already on their walk stays (it is theirs to drop), unless they said no this turn. */
 const saidNo = (c: Candidate, state: AssistantState): boolean =>
-  !(state.current?.ids ?? []).includes(c.id) && Boolean(state.exclude?.categories.includes(c.category as AttractionCategory) || state.exclude?.placeIds.includes(c.placeId));
+  (state.excludeSetThisTurn || !(state.current?.ids ?? []).includes(c.id)) && Boolean(state.exclude?.categories.includes(c.category as AttractionCategory) || state.exclude?.placeIds.includes(c.placeId));
 
 const offFocus = (c: Candidate, state: AssistantState): boolean =>
   Boolean(activeFocus(state.params)) && c.category !== "area" && !(state.current?.ids ?? []).includes(c.id) && matchedTypes(c, state.params).length === 0;
@@ -1560,6 +1560,7 @@ export async function runTool(
           categories: [...new Set([...(state.exclude?.categories ?? []), ...kinds])].slice(0, 10),
           placeIds: [...new Set([...(state.exclude?.placeIds ?? []), ...places])].slice(0, 40),
         };
+        state.excludeSetThisTurn = true;
       }
       const cleared: string[] = [];
       const ignored: string[] = [];

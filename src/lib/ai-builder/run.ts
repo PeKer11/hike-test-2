@@ -6,6 +6,7 @@ import { BilledFailureError } from "@/lib/llm/types";
 import { toolCallFor } from "@/lib/llm/providers/anthropic-tools";
 import { callOpenAiTools, type ChatMessage } from "@/lib/llm/providers/openai-tools";
 import { TURN_ROUTING_CALLS } from "@/lib/assistant/route-check";
+import { cleanExclude } from "@/lib/assistant/stored-state";
 import { visitMinutes, type AssistantState, type Candidate, type WalkParams } from "@/lib/assistant/state";
 import { ASSISTANT_TOOLS, runTool } from "@/lib/assistant/tools";
 import type { Attraction, Coordinates } from "@/lib/types";
@@ -33,6 +34,9 @@ export interface AiBuildRequest {
   notableOnly?: boolean;
   heading?: number;
   fillRemainingTime?: boolean;
+  /** What the walker said no to: build_walk refuses these kinds and places (same filter as the chat). */
+  excludeCategories?: string[];
+  excludePlaceIds?: string[];
 }
 
 export interface AiBuildResult {
@@ -75,7 +79,8 @@ export async function runAiBuild(
   });
   const idOf = (attractionId: string) => candidates.find((c) => kept.get(c.id)?.id === attractionId)?.id;
   const pinned = req.pinnedIds.filter((id) => idOf(id));
-  let state: AssistantState = { origin: req.origin, params: { ...req.params }, candidates, chosen: [], limitsSettled: true };
+  const exclude = cleanExclude({ categories: req.excludeCategories, placeIds: req.excludePlaceIds });
+  let state: AssistantState = { origin: req.origin, params: { ...req.params }, candidates, chosen: [], limitsSettled: true, ...(exclude ? { exclude } : {}) };
 
   const situation = {
     reason: req.reason,

@@ -40,6 +40,7 @@ export const callGemini: ProviderCall = async (req) => {
   return {
     text: response.text ?? "",
     inTok: response.usageMetadata?.promptTokenCount ?? 0,
-    outTok: response.usageMetadata?.candidatesTokenCount ?? 0,
+    // Thinking tokens are billed as output.
+    outTok: (response.usageMetadata?.candidatesTokenCount ?? 0) + (response.usageMetadata?.thoughtsTokenCount ?? 0),
   };
 };

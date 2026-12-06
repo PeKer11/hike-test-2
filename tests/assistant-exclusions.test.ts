@@ -66,6 +66,14 @@ describe("build_walk", () => {
     expect(run.action).toBeUndefined();
   });
 
+  it("drops the protection of a current stop when the walker says no this turn (P0-2)", async () => {
+    const state = settled({ exclude: undefined, current: { ids: ["c1"], source: "walking" } });
+    const said = await runTool("set_walk_params", JSON.stringify({ exclude_categories: ["park"] }), state);
+    const run = await runTool("build_walk", JSON.stringify({ stop_ids: ["c1", "c2"] }), said.state);
+    expect(run.output).toMatch(/said no to c1 \(park\)/);
+    expect(run.action).toBeUndefined();
+  });
+
   it("keeps a stop already on the walk (it is the walker's to drop), and tells the client the exclusions", async () => {
     const state = settled({ current: { ids: ["c1"], source: "walking" } });
     const run = await runTool("build_walk", JSON.stringify({ stop_ids: ["c1", "c2"] }), state);

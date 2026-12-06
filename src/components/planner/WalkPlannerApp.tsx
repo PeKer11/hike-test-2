@@ -2006,6 +2006,8 @@ export function WalkPlannerApp({
             notableOnly: promptNotableOnly,
             heading: options?.heading,
             fillRemainingTime: options?.fillRemainingTime ?? false,
+            excludeCategories: planStateRef.current?.hard.excludedCategories,
+            excludePlaceIds: planStateRef.current?.hard.excludedPlaces.flatMap((x) => (x.id ? [x.id, x.id.replace(/^google-/, "")] : [])),
           }),
         });
         const ai = (await aiRes.json().catch(() => ({}))) as { stops?: Attraction[]; geometry?: Coordinates[] | null; error?: string };

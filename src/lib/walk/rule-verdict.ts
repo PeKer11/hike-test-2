@@ -64,6 +64,9 @@ export interface VerdictParams {
   acceptRoughKm?: number;
 }
 
+/** A walk under this share of the asked time is flagged `partial` (informational). */
+const MIN_TIME_FILL = 0.7;
+
 /** A via street counts as walked along when at least this much of the route runs on it. */
 const VIA_MIN_KM = 0.06;
 
@@ -78,7 +81,9 @@ export function limitRules(params: VerdictParams, walkKm: number, walkMin: numbe
   const estimated = "distances are straight-line estimates, not a real route";
   if (params.timeMinutes) {
     const fits = totalMin <= params.timeMinutes;
-    rules.push({ rule: "time", status: !fits ? "not_met" : approx ? "partial" : "met", value: Math.round(totalMin), limit: params.timeMinutes, ...(fits && approx ? { detail: estimated } : {}) });
+    // Far under the asked time is informational (never a refusal): `dataGap` keeps it from counting as unsettled.
+    const short = fits && !approx && totalMin < params.timeMinutes * MIN_TIME_FILL;
+    rules.push({ rule: "time", status: !fits ? "not_met" : approx || short ? "partial" : "met", value: Math.round(totalMin), limit: params.timeMinutes, ...(fits && approx ? { detail: estimated } : {}), ...(short ? { detail: "well under the asked time", dataGap: true as const } : {}) });
   }
   if (params.maxWalkKm) {
     const fits = walkKm <= params.maxWalkKm;

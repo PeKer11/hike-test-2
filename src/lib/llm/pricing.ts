@@ -17,13 +17,16 @@ const PRICES: Record<string, [number, number]> = {
   "claude-haiku-4-5-20251001": [1, 5],
   "claude-sonnet-5-5": [2, 10],
   "gpt-6.1-sol": [2, 10],
+  // Third-party figure, unverified; judge model. Gemini bills thinking tokens as output.
+  "gemini-3.1-pro": [2, 12],
 };
 
 // Pessimistic: the dearest known rate on each side, so a dated or mistyped id
 // is never counted cheaper than the priciest model we know.
+// Never below [5, 25], so an unknown id is not cheap even if the table only holds cheap models.
 const UNKNOWN_MODEL_PRICE: [number, number] = [
-  Math.max(...Object.values(PRICES).map(([i]) => i)),
-  Math.max(...Object.values(PRICES).map(([, o]) => o)),
+  Math.max(5, ...Object.values(PRICES).map(([i]) => i)),
+  Math.max(25, ...Object.values(PRICES).map(([, o]) => o)),
 ];
 
 /** Estimated cost of one call in micro-dollars (1e-6 USD). */
