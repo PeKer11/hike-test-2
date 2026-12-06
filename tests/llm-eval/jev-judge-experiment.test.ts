@@ -103,7 +103,13 @@ describe.skipIf(!live)("live Jev judge experiment: A (Sonnet), B (Sonnet alterna
           const ceiling = Math.min(400_000, spend.remainingMicros);
           await runAiBuild(requestForCase(c, START) as never, { provider: "anthropic", model: MODEL } as never, "high", metered as never, undefined, ceiling, { userId: USER });
         } catch (err) {
-          appendRow(out, { ...base, error: (err as Error).name, spentUsd: spend.spentMicros / 1e6 });
+          const cause = (err as { cause?: unknown }).cause;
+          appendRow(out, { ...base, error: (err as Error).name, cause: String((cause as Error)?.message ?? cause ?? (err as Error).message).slice(0, 300), spentUsd: spend.spentMicros / 1e6 });
+          // Owner's no-debt rule: a billing/credit error stops the whole run.
+          if (/credit|billing|balance|quota|payment|402/i.test(`${(err as Error).message} ${(cause as Error)?.message ?? cause ?? ""}`)) {
+            aborted = true;
+            break;
+          }
           continue;
         }
         const e = event as BestOfNEvent | null;
