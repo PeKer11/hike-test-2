@@ -35,13 +35,14 @@ export function routeChoiceFlags(env: Env = process.env): RouteChoiceFlags {
 }
 
 /** Whether this user's build may go through best-of-N at all. */
-export const bestOfNAllowed = (f: RouteChoiceFlags, userId: string | undefined): boolean => f.enabled && f.n > 1 && Boolean(userId) && f.users.includes(userId!);
+export const bestOfNAllowed = (f: RouteChoiceFlags, userId: string | undefined): boolean => f.enabled && f.n > 1 && Boolean(userId) && f.users.includes(userId!) && !bestOfNDisabledToday();
 
-// In-process, per UTC day: a cap on what best-of-N spends beyond plain builds, and a judge kill switch after a billing error.
+// In-process, per UTC day: a cap on what best-of-N spends beyond plain builds, and kill switches after a billing error.
 const day = () => new Date().toISOString().slice(0, 10);
 let spendDay = day();
 let spentMicros = 0;
 let judgeOffDay: string | null = null;
+let bestOfNOffDay: string | null = null;
 
 export const dailySpentMicros = () => (spendDay === day() ? spentMicros : 0);
 export function addDailySpend(micros: number): void {
@@ -56,9 +57,14 @@ export const judgeDisabledToday = () => judgeOffDay === day();
 export function disableJudgeToday(): void {
   judgeOffDay = day();
 }
+export const bestOfNDisabledToday = () => bestOfNOffDay === day();
+export function disableBestOfNToday(): void {
+  bestOfNOffDay = day();
+}
 /** Test seam. */
 export function resetRouteChoiceState(): void {
   spendDay = day();
   spentMicros = 0;
   judgeOffDay = null;
+  bestOfNOffDay = null;
 }

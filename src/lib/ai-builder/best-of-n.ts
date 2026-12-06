@@ -8,17 +8,17 @@ import { estimateCallMicros, estimateCostMicros } from "@/lib/llm/pricing";
 import type { ChatMessage, ToolDef, callOpenAiTools } from "@/lib/llm/providers/openai-tools";
 import type { ProviderChoice } from "@/lib/llm/config";
 import type { PlacesGate } from "@/lib/api/places-quota";
-import type { AssistantState, BuildAction, Candidate } from "@/lib/assistant/state";
+import { stopMinutes, visitMinutesAt, type AssistantState, type BuildAction, type Candidate } from "@/lib/assistant/state";
 import { runTool } from "@/lib/assistant/tools";
-import { chooseRoute, logChoice, type ChoiceLog, type RouteCandidate } from "@/lib/route-choice";
-import { addDailySpend, dailyCapReached, judgeDisabledToday, routeChoiceFlags, type RouteChoiceFlags } from "@/lib/route-choice/flags";
+import { chooseRoute, logChoice, type ChoiceLog, type Generated } from "@/lib/route-choice";
+import { addDailySpend, bestOfNDisabledToday, dailyCapReached, judgeDisabledToday, routeChoiceFlags, type RouteChoiceFlags } from "@/lib/route-choice/flags";
 import { jevJudge } from "@/lib/route-choice/judge-jev";
 import type { RouteJudge } from "@/lib/route-choice/judge";
 import type { RoutingBudget } from "@/lib/walk/routing-budget";
 
 import { OWNER_RULES_VERSION } from "./owner-rules";
 
-const ALT_MAX_OUTPUT_TOKENS = 600;
+const ALT_MAX_OUTPUT_TOKENS = 2000;
 const ALT_TOOL: ToolDef = {
   type: "function",
   function: {
@@ -68,6 +68,18 @@ export const setBestOfNObserver = (fn: ((e: BestOfNEvent) => void) | null): void
   observer = fn;
 };
 
+/** Every tool call needs a result before the next user turn; A's build ended the loop, so later calls have none. */
+function answerAll(messages: ChatMessage[]): ChatMessage[] {
+  const answered = new Set(messages.flatMap((m) => (m.role === "tool" ? [m.tool_call_id] : [])));
+  const open = messages.flatMap((m) => (m.role === "assistant" ? (m.tool_calls ?? []).filter((t) => !answered.has(t.id)) : []));
+  return [...messages, ...open.map((t): ChatMessage => ({ role: "tool", tool_call_id: t.id, content: JSON.stringify({ skipped: "walk already built" }) }))];
+}
+
+/** The first rule a refused build_walk broke. */
+function refusal(output: string): string {
+  return verdictOf(output)?.rules.find((r) => r.status === "not_met")?.rule ?? "other";
+}
+
 export interface BestOfNResult {
   /** The action to return; the original when A stays. */
   action: BuildAction;
@@ -96,36 +108,39 @@ function judgeFor(flags: RouteChoiceFlags): RouteJudge | null {
 export async function bestOfN(ctx: BestOfNContext): Promise<BestOfNResult> {
   const flags = ctx.flags ?? routeChoiceFlags();
   const keepA: BestOfNResult = { action: ctx.action, extraMicros: 0 };
-  if (dailyCapReached(flags)) return keepA;
+  if (dailyCapReached(flags) || bestOfNDisabledToday()) return keepA;
   const verdictA = verdictOf(ctx.output);
   if (!verdictA) return keepA;
-  const featuresA = routeFeatures({ stops: ctx.action.stops, verdict: verdictA, request: ctx.request, pinnedIds: ctx.pinnedIds });
+  const features = (action: BuildAction, verdict: NonNullable<ReturnType<typeof verdictOf>>) =>
+    routeFeatures({ stops: action.stops, verdict, request: ctx.request, pinnedIds: ctx.pinnedIds, visitMin: Object.fromEntries(action.stops.map((c) => [c.id, visitMinutesAt(c, action.params)])) });
+  const featuresA = features(ctx.action, verdictA);
   let extra = 0;
 
-  const check = async (ids: string[], ordered: boolean, label: "B" | "C"): Promise<RouteCandidate<BuildAction> | null> => {
+  const check = async (ids: string[], ordered: boolean, label: "B" | "C"): Promise<Generated<BuildAction>> => {
     const clone = structuredClone(ctx.state);
     const run = await runTool("build_walk", JSON.stringify({ stop_ids: ids, ordered }), clone, ctx.budget, undefined, ctx.places);
     const v = run.action ? verdictOf(run.output) : null;
-    if (!run.action || !v) return null;
-    const features: RouteFeatures = routeFeatures({ stops: run.action.stops, verdict: v, request: ctx.request, pinnedIds: ctx.pinnedIds });
-    return { label, features, names: run.action.stops.map((s) => s.name), payload: run.action };
+    if (!run.action || !v) return { skip: `refused:${refusal(run.output)}` };
+    return { candidate: { label, features: features(run.action, v), names: run.action.stops.map((s) => s.name), payload: run.action } };
   };
 
-  const makeB = async () => {
-    const messages: ChatMessage[] = [...ctx.messages, { role: "user", content: "Now call propose_alternatives with one different walk made only of places you already found." }];
-    if (ctx.billedMicros + extra + estimateCallMicros(ctx.choice.model, { messages, tools: [ALT_TOOL], maxOutputTokens: ALT_MAX_OUTPUT_TOKENS }) > ctx.ceilingMicros) return null;
-    const res = await ctx.call({ model: ctx.choice.model, messages, tools: [ALT_TOOL], maxOutputTokens: ALT_MAX_OUTPUT_TOKENS, signal: ctx.signal, reasoningEffort: "medium" });
+  const makeB = async (): Promise<Generated<BuildAction>> => {
+    const messages: ChatMessage[] = [...answerAll(ctx.messages), { role: "user", content: "Now call propose_alternatives with one different walk made only of places you already found." }];
+    if (ctx.billedMicros + extra + estimateCallMicros(ctx.choice.model, { messages, tools: [ALT_TOOL], maxOutputTokens: ALT_MAX_OUTPUT_TOKENS }) > ctx.ceilingMicros) return { skip: "over_ceiling" };
+    const res = await ctx.call({ model: ctx.choice.model, messages, tools: [ALT_TOOL], maxOutputTokens: ALT_MAX_OUTPUT_TOKENS, signal: ctx.signal, reasoningEffort: "low" });
     extra += estimateCostMicros(ctx.choice.model, res.inTok, res.outTok);
     const tc = res.toolCalls.find((t) => t.function.name === "propose_alternatives");
-    if (!tc) return null;
+    // The Anthropic path drops a tool call cut off by max_tokens, so a full budget with no call means that.
+    if (!tc) return { skip: res.outTok >= ALT_MAX_OUTPUT_TOKENS ? "max_tokens" : "no_tool_call" };
     let walk;
     try {
       walk = AltArgs.parse(JSON.parse(tc.function.arguments)).walks[0];
     } catch {
-      return null;
+      return { skip: "bad_args" };
     }
+    if (!walk) return { skip: "bad_args" };
     const known = new Set(ctx.state.candidates.map((c) => c.id));
-    if (!walk || walk.stop_ids.some((id) => !known.has(id))) return null;
+    if (walk.stop_ids.some((id) => !known.has(id))) return { skip: "unknown_ids" };
     return check(walk.stop_ids, walk.ordered === true, "B");
   };
 
@@ -134,10 +149,11 @@ export async function bestOfN(ctx: BestOfNContext): Promise<BestOfNResult> {
     category: c.category,
     excluded: Boolean(ctx.state.exclude?.categories.includes(c.category as never) || ctx.state.exclude?.placeIds.includes(c.placeId)),
     rating: c.rating,
+    visitMin: stopMinutes(c, ctx.state.params),
   }));
-  const makeC = async () => {
+  const makeC = async (): Promise<Generated<BuildAction>> => {
     const c = variantC(featuresA, pool);
-    if (!c) return null;
+    if (!c) return { skip: "no_defect" };
     return check(c.applied.stopIds, true, "C");
   };
 

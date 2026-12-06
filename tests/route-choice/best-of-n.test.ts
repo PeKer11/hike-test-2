@@ -19,7 +19,7 @@ vi.mock("@/lib/assistant/tools", () => ({
   }),
 }));
 
-import { runAiBuild } from "@/lib/ai-builder/run";
+import { routeRequest, runAiBuild } from "@/lib/ai-builder/run";
 import { resetRouteChoiceState } from "@/lib/route-choice/flags";
 
 const choice = { provider: "openai", model: "gpt-6.1-sol" } as never;
@@ -87,14 +87,70 @@ describe("best-of-N inside runAiBuild", () => {
     expect(out.stops.map((x) => x.name)).toEqual(["P1", "P2"]);
     expect(s.names).toContain("propose_alternatives");
   });
-  it("a failing B call never breaks the build (C still competes)", async () => {
+  it("a failing B call never breaks the build", async () => {
     on();
     const call = vi.fn(async (r: { tools: Array<{ function: { name: string } }> }) => {
       if (r.tools.length === 1) throw new Error("boom");
       return call.mock.calls.length === 1 ? tc("find_nearby", {}) : tc("build_walk", { stop_ids: ["c1", "c2"], ordered: true });
     });
     const out = await runAiBuild(req(), choice, undefined, call as never, undefined, undefined, { userId: "u1" });
-    expect(out.stops.map((x) => x.name)).toEqual(["P1", "F1"]); // C (the detectors' fix) wins; A is only kept when nothing better survives
+    expect(out.stops.map((x) => x.name)).toEqual(["P1", "P2"]); // C has no spare as short as the park it would replace
+  });
+  const alt = (reply: unknown, over: Record<string, unknown> = {}) => {
+    let n = 0;
+    return vi.fn(async (r: { tools: unknown[]; messages: Array<{ role: string; tool_call_id?: string; tool_calls?: Array<{ id: string }>; content: string | null }>; maxOutputTokens: number; reasoningEffort?: string }) => {
+      if (r.tools.length === 1) return reply as never;
+      n += 1;
+      if (n === 1) return tc("find_nearby", {});
+      const built = tc("build_walk", { stop_ids: ["c1", "c2"], ordered: true });
+      return { ...built, toolCalls: [...built.toolCalls, { id: "orphan", type: "function", function: { name: "check_weather", arguments: "{}" } }], ...over };
+    });
+  };
+  const generatedB = async (reply: unknown, ceiling?: number) => {
+    on();
+    const call = alt(reply);
+    await runAiBuild(req(), choice, undefined, call as never, undefined, ceiling, { userId: "u1" });
+    const line = vi.mocked(console.info).mock.calls.filter((c) => c[0] === "[route-choice]").at(-1);
+    return { call, b: JSON.parse(String(line?.[1])).generated.B as string };
+  };
+  const plain = { content: "no", inTok: 100, outTok: 10, toolCalls: [] };
+
+  it("logs why B was skipped", async () => {
+    expect((await generatedB(plain)).b).toBe("no_tool_call");
+    expect((await generatedB({ ...plain, outTok: 2000 })).b).toBe("max_tokens");
+    expect((await generatedB(tc("propose_alternatives", { walks: [] }))).b).toBe("bad_args");
+    expect((await generatedB(tc("propose_alternatives", { walks: [{ stop_ids: ["zz"] }] }))).b).toBe("unknown_ids");
+    expect((await generatedB(tc("propose_alternatives", { walks: [{ stop_ids: ["c3", "c4"] }] }))).b).toBe("ok");
+  });
+  it("B gets 2000 tokens at low effort and a history with no unanswered tool call", async () => {
+    const { call } = await generatedB(plain);
+    const b = call.mock.calls.at(-1)![0];
+    expect(b.maxOutputTokens).toBe(2000);
+    expect(b.reasoningEffort).toBe("low");
+    const asked = b.messages.flatMap((m) => m.tool_calls?.map((t) => t.id) ?? []);
+    const answered = b.messages.filter((m) => m.role === "tool").map((m) => m.tool_call_id);
+    expect(asked.filter((id) => !answered.includes(id))).toEqual([]);
+    expect(b.messages.find((m) => m.tool_call_id === "orphan")?.content).toBe('{"skipped":"walk already built"}');
+  });
+  it("a credit error from B turns best-of-N off for the next build", async () => {
+    on();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let n = 0;
+    const call = vi.fn(async (r: { tools: unknown[] }) => {
+      if (r.tools.length === 1) throw new Error("Anthropic 400: credit balance is too low");
+      n += 1;
+      return n % 2 === 1 ? tc("find_nearby", {}) : tc("build_walk", { stop_ids: ["c1", "c2"], ordered: true });
+    });
+    await runAiBuild(req(), choice, undefined, call as never, undefined, undefined, { userId: "u1" });
+    await runAiBuild(req(), choice, undefined, call as never, undefined, undefined, { userId: "u1" });
+    expect(call.mock.calls.filter((c) => c[0].tools.length === 1)).toHaveLength(1);
+  });
+  it("builds the fuller route request", () => {
+    const night = Date.UTC(2026, 11, 6, 21, 0);
+    const r = routeRequest(req({ origin: { lat: 32.08, lng: 34.78 }, params: { timeMinutes: 60, startAt: night, theme: { kinds: ["market", "meal"], only: true } } }) as never);
+    expect(r).toMatchObject({ askedMin: 60, night: true, focusStrict: true, focusKinds: ["shopping", "food"] });
+    const day = routeRequest(req({ origin: { lat: 32.08, lng: 34.78 }, params: { startAt: Date.UTC(2026, 11, 6, 9, 0), focus: { types: ["viewpoints"], strict: false, from: "chip" } } }) as never);
+    expect(day).toMatchObject({ night: false, focusStrict: false, focusKinds: ["food", "museum"] });
   });
   it("skips B when it would not fit the build's cost ceiling", async () => {
     on();

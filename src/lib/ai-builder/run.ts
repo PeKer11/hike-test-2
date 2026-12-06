@@ -5,6 +5,8 @@ import { cleanUntrustedText, UNTRUSTED_SYSTEM_RULE, wrapUntrusted } from "@/lib/
 import { BilledFailureError } from "@/lib/llm/types";
 import { toolCallFor } from "@/lib/llm/providers/anthropic-tools";
 import { callOpenAiTools, type ChatMessage } from "@/lib/llm/providers/openai-tools";
+import type { RouteRequest } from "@/lib/aligner/features";
+import { activeFocus } from "@/lib/assistant/focus";
 import { TURN_ROUTING_CALLS } from "@/lib/assistant/route-check";
 import { cleanExclude } from "@/lib/assistant/stored-state";
 import { visitMinutes, type AssistantState, type Candidate, type WalkParams } from "@/lib/assistant/state";
@@ -12,6 +14,7 @@ import { ASSISTANT_TOOLS, runTool } from "@/lib/assistant/tools";
 import type { Attraction, Coordinates } from "@/lib/types";
 import { redactForLog } from "@/lib/utils/redact";
 import { makeBudget } from "@/lib/walk/routing-budget";
+import { isNight } from "@/lib/walk/sun";
 
 import { bestOfNAllowed, routeChoiceFlags } from "@/lib/route-choice/flags";
 import { bestOfN } from "./best-of-n";
@@ -62,6 +65,22 @@ function toAttraction(c: Candidate, kept: Map<string, Attraction>): Attraction {
     category: c.category === "area" ? "landmark" : c.category,
     avgVisitMinutes: visitMinutes(c.category),
     tags: { source: "ai-builder", placeId: c.placeId },
+  };
+}
+
+/** What the walker asked for, as the route detectors and the judge read it. */
+export function routeRequest(req: AiBuildRequest): RouteRequest {
+  // Theme kinds are finer than stop categories: a market is "shopping", the rest are food.
+  const themed = [...new Set((req.params.theme?.kinds ?? []).map((k) => (k === "market" ? "shopping" : "food")))];
+  return {
+    askedMin: req.params.timeMinutes,
+    loop: req.params.endDistanceKm === 0,
+    count: req.stopCount,
+    focusKinds: themed.length ? themed : req.preferredCategories,
+    focusStrict: activeFocus(req.params)?.strict,
+    night: isNight(req.params.startAt ?? Date.now(), req.origin.lat, req.origin.lng),
+    excludeCategories: req.excludeCategories,
+    excludePlaceIds: req.excludePlaceIds,
   };
 }
 
@@ -164,14 +183,7 @@ export async function runAiBuild(
               const picked = await bestOfN({
                 flags, userId: options.userId, choice, effort, call, places, budget, state, messages, signal,
                 billedMicros: billed, ceilingMicros: costCeilingMicros, action: run.action, output: run.output,
-                request: {
-                  askedMin: req.params.timeMinutes,
-                  loop: req.params.endDistanceKm === 0,
-                  count: req.stopCount,
-                  focusKinds: req.preferredCategories,
-                  excludeCategories: req.excludeCategories,
-                  excludePlaceIds: req.excludePlaceIds,
-                },
+                request: routeRequest(req),
                 pinnedIds: pinned.flatMap((id) => idOf(id) ?? []),
               });
               billed += picked.extraMicros;

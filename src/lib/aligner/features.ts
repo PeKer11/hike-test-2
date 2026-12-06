@@ -67,6 +67,8 @@ export interface BuildInput {
   detourMin?: Record<string, number>;
   legBackWayM?: Record<string, number>;
   backWayM?: number;
+  /** Minutes at each stop. */
+  visitMin?: Record<string, number>;
 }
 
 export function routeFeatures(b: BuildInput): RouteFeatures {
@@ -89,6 +91,7 @@ export function routeFeatures(b: BuildInput): RouteFeatures {
       ...(b.detourMin?.[c.id] !== undefined ? { detourMin: b.detourMin[c.id] } : {}),
       ...(b.votes?.[c.id] !== undefined ? { vote: b.votes[c.id] } : {}),
       ...(b.legBackWayM?.[c.id] !== undefined ? { legBackWayM: b.legBackWayM[c.id] } : {}),
+      ...(b.visitMin?.[c.id] !== undefined ? { visitMin: b.visitMin[c.id] } : {}),
     })),
     totalMin: b.verdict.totalMin,
     km,

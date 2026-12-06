@@ -23,6 +23,8 @@ export interface PoolPlace {
   excluded?: boolean;
   vote?: -1 | 0 | 1;
   rating?: number;
+  /** Minutes a visit there takes, when known. */
+  visitMin?: number;
 }
 
 export interface OpContext {
@@ -64,11 +66,11 @@ export function validateOps(raw: unknown, ctx: OpContext): { ops: Op[]; rejected
   return { ops, rejected };
 }
 
-/** The best unused pool place for a slot: allowed, not disliked, in the chosen kinds first, highest rating. */
-function bestSpare(f: RouteFeatures, pool: PoolPlace[], opts: { notFood?: boolean } = {}): PoolPlace | undefined {
+/** The best unused pool place for a slot: allowed, not disliked, no longer a visit than the slot, chosen kinds first, highest rating. */
+function bestSpare(f: RouteFeatures, pool: PoolPlace[], opts: { notFood?: boolean; maxVisitMin?: number } = {}): PoolPlace | undefined {
   const used = new Set(f.stops.map((s) => s.id));
   const focus = f.request.focusKinds ?? [];
-  const ok = pool.filter((p) => !used.has(p.id) && !p.excluded && p.vote !== -1 && !(f.request.excludeCategories ?? []).includes(p.category) && !(opts.notFood && p.category === "food") && (!f.request.focusStrict || !focus.length || focus.includes(p.category)));
+  const ok = pool.filter((p) => !used.has(p.id) && !p.excluded && p.vote !== -1 && !(f.request.excludeCategories ?? []).includes(p.category) && !(opts.notFood && p.category === "food") && !(opts.maxVisitMin !== undefined && (p.visitMin ?? 0) > opts.maxVisitMin) && (!f.request.focusStrict || !focus.length || focus.includes(p.category)));
   return ok.sort((a, b) => Number(focus.includes(b.category)) - Number(focus.includes(a.category)) || (b.rating ?? 0) - (a.rating ?? 0))[0];
 }
 
@@ -96,7 +98,7 @@ export function proposeOps(defects: Defect[], ctx: OpContext): Op[] {
     const reason = REASON[d.code];
     const i = d.stopIndex;
     if ((d.code === "excluded_category" || d.code === "off_theme" || d.code === "off_preference" || d.code === "disliked_place" || d.code === "meal_doubling") && i !== undefined && !touched.has(i)) {
-      const spare = bestSpare(ctx.features, ctx.pool, { notFood: d.code === "meal_doubling" });
+      const spare = bestSpare(ctx.features, ctx.pool, { notFood: d.code === "meal_doubling", maxVisitMin: ctx.features.stops[i].visitMin });
       if (spare) {
         out.push({ op: "replace_stop", index: i, with: { candidate_id: spare.id }, reason });
         touched.add(i);

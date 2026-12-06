@@ -1,9 +1,9 @@
 import { detectDefects, hasBrokenRule, type DefectCode } from "@/lib/aligner/detectors";
 import type { RouteFeatures } from "@/lib/aligner/features";
 import { handScore } from "@/lib/aligner/scorer";
-import { JevBillingError } from "@/lib/llm/providers/jev";
 
-import { disableJudgeToday } from "./flags";
+import { isBillingError } from "./billing";
+import { disableBestOfNToday, disableJudgeToday } from "./flags";
 import { judgeWithSwap, type RouteJudge } from "./judge";
 import { requestSummary, summarize } from "./summary";
 
@@ -17,8 +17,13 @@ export interface RouteCandidate<T> {
   payload: T;
 }
 
+/** What a generator of an alternative returns: the walk, or why there is none. */
+export type Generated<T> = { candidate: RouteCandidate<T> } | { skip: string };
+
 export interface ChoiceLog {
   n: number;
+  /** "ok" or the skip reason, per alternative that was tried. */
+  generated: Partial<Record<"B" | "C", string>>;
   survivors: Label[];
   dropped: Array<{ label: Label; reason: string }>;
   permutation?: number[];
@@ -32,9 +37,9 @@ export interface ChoiceLog {
 
 export interface ChooseInput<T> {
   a: RouteCandidate<T>;
-  /** Generators for the alternatives; each returns null when it has nothing valid. They run in parallel. */
-  makeB?: () => Promise<RouteCandidate<T> | null>;
-  makeC?: () => Promise<RouteCandidate<T> | null>;
+  /** Generators for the alternatives. They run in parallel. */
+  makeB?: () => Promise<Generated<T>>;
+  makeC?: () => Promise<Generated<T>>;
   /** Pinned and asked stop ids that every surviving walk must keep. */
   requiredIds: string[];
   judge: RouteJudge | null;
@@ -67,15 +72,31 @@ export async function chooseRoute<T>(input: ChooseInput<T>): Promise<{ winner: R
   const t0 = Date.now();
   const { a } = input;
   const dropped: ChoiceLog["dropped"] = [];
-  const settle = async (g?: () => Promise<RouteCandidate<T> | null>) => {
-    if (!g) return null;
-    try {
-      return await withDeadline(g(), input.deadlineMs);
-    } catch {
-      return null;
-    }
+  const generated: ChoiceLog["generated"] = {};
+  let billingStop = false;
+  // Credit or quota ran out on a paid call (B or the judge): nothing more is bought today.
+  const stopOnBilling = (err: unknown) => {
+    if (billingStop || !isBillingError(err)) return;
+    billingStop = true;
+    disableJudgeToday();
+    disableBestOfNToday();
+    console.error("[route-choice] billing/credit error: judge and best-of-N off for the rest of the UTC day");
   };
-  const [b, c] = await Promise.all([settle(input.makeB), settle(input.makeC)]);
+  const settle = async (label: "B" | "C", g?: () => Promise<Generated<T>>) => {
+    if (!g) return null;
+    let out: Generated<T>;
+    try {
+      const p = g();
+      // Attached to the call itself, so an error that arrives after the deadline still stops the spending.
+      if (label === "B") p.catch(stopOnBilling);
+      out = (await withDeadline(p, input.deadlineMs)) ?? { skip: "deadline" };
+    } catch (err) {
+      out = { skip: `threw:${(err as Error | null)?.name ?? "Error"}` };
+    }
+    generated[label] = "skip" in out ? out.skip : "ok";
+    return "skip" in out ? null : out.candidate;
+  };
+  const [b, c] = await Promise.all([settle("B", input.makeB), settle("C", input.makeC)]);
   const generateMs = Date.now() - t0;
 
   const all: RouteCandidate<T>[] = [a];
@@ -90,7 +111,7 @@ export async function chooseRoute<T>(input: ChooseInput<T>): Promise<{ winner: R
     if (why && x.label !== "A") dropped.push({ label: x.label, reason: why });
     return !why;
   });
-  const base = { n: all.length, dropped, costMicros: { judge: 0 }, ms: { generate: generateMs, judge: 0 } };
+  const base = { n: all.length, generated, dropped, costMicros: { judge: 0 }, ms: { generate: generateMs, judge: 0 } };
   if (survivors.length === 0) return { winner: a, all, log: { ...base, survivors: [], winner: "A", fallbackUsed: "single" } };
   if (survivors.length === 1) return { winner: survivors[0], all, log: { ...base, survivors: survivors.map((s) => s.label), winner: survivors[0].label, fallbackUsed: "single" } };
 
@@ -108,7 +129,7 @@ export async function chooseRoute<T>(input: ChooseInput<T>): Promise<{ winner: R
     log: { ...base, survivors: survivors.map((s) => s.label), winner: winner.label, fallbackUsed: "none", ...extra },
   });
 
-  if (!input.judge || (input.judgeFits && !input.judgeFits())) return log(byScore(), { fallbackUsed: "no_judge" });
+  if (!input.judge || billingStop || (input.judgeFits && !input.judgeFits())) return log(byScore(), { fallbackUsed: "no_judge" });
   const tJ = Date.now();
   try {
     const summaries = survivors.map((s) => summarize(s.label, s.features, s.names, flagsOf(s)));
@@ -124,10 +145,7 @@ export async function chooseRoute<T>(input: ChooseInput<T>): Promise<{ winner: R
     if (res.winner === null) return log(byScore(), { ...common, fallbackUsed: "tie" });
     return log(survivors[res.winner], common);
   } catch (err) {
-    if (err instanceof JevBillingError) {
-      disableJudgeToday();
-      console.error("[route-choice] judge billing/credit error: judge off for the rest of the UTC day");
-    }
+    stopOnBilling(err);
     return log(byScore(), { judge: input.judge.name, fallbackUsed: "judge_error", ms: { generate: generateMs, judge: Date.now() - tJ } });
   }
 }
