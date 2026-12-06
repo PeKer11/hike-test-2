@@ -731,3 +731,57 @@ Open the labelling page: `open scripts/judge/label.html`, pick `tests/llm-eval/j
 6. Add the free D generators, and drop paid B later if they reach parity? **Rec: yes.**
 7. A "What the app learned" settings section with Reset? **Rec: yes.**
 8. Build steps 1–7 now (free, flags off)? **Rec: yes.** Step 8 needs a separate yes with the $1/day cap.
+
+### 16.10 Build status (2026-12-07)
+Steps 1–7 are built, one commit each, all flags off (`ROUTE_RANKER=off`, `ROUTE_GENERATORS` off, `ROUTE_OWNER_LABELS` off). Nothing was deployed, no migration applied, no paid call made. `vitest`, `tsc --noEmit` and `deps:check` are as before (the one `deps:check` error and the 13 lint errors are in files this work did not touch).
+
+**Cross-validation (step 3, `npx tsx scripts/ranker/fit.ts`).** 6 folds over the 72 owner labels, stratified by axis (each axis dealt round-robin over the folds). Fit settings and the no-pick margin (0.05) were fixed before the first run.
+
+| Method | Agree | Disagree | No pick |
+|---|---|---|---|
+| Ranker, out-of-fold | 49 | 11 | 12 |
+| Lexicographic rule, out-of-fold | 53 | 9 | 10 |
+| Lexicographic rule, in-sample | 55 | 9 | 8 |
+| Always A | 33 | 39 | 0 |
+| Hand scorer | 7 | 6 | 59 |
+| Haiku, cached answers (0 live calls) | 18 | 18 | 36 |
+
+- pairs.v1 H/S1: 27/27 (in-sample: these pairs are training data). Z: 0 picks.
+- **Gate: FAIL.** The ranker agrees less often than the lexicographic rule out-of-fold (49 vs 53) and has 11 disagreements (more than 9). It cannot replace anything. It may only run in shadow.
+- The run history is reported honestly, because the model changed twice. Both changes were made to fix the training pairs, not the taste folds:
+  - First run: 52/12/8, H/S1 21/27.
+  - Defect and broken-rule weights were fixed at the hand scorer's penalties: 51/10/11, H/S1 25/27.
+  - A place to sleep no longer counts as a visit: 49/11/12, H/S1 27/27.
+- The "known" axis (famous vs lesser places) is always a no pick: the pairs carry no OSM tags, so `interest` is 0 on both sides.
+- The plan's lexicographic rule (46/9/17) is not defined in the repo. The rule here is greedy: it picks the best feature and direction on the training folds, then the next best on the pairs still undecided. That is why its in-sample result differs.
+
+**Where the build differs from §16**
+- Step 1:
+  - The leg split uses `legKmsFromGeometry`. A walk partly outside the fetched corridor (more than 20 m) stays unknown.
+  - Variant C is still made from A's features before back-ways are measured, so C never fixes `back_way`.
+  - House stairs (`stepsM`) are not added.
+- Step 2: `interest` exists on stops, but nothing fills it yet. Google candidates carry no OSM tags.
+- Step 3: defect and broken-rule weights are fixed (hand scorer penalties, broken rule −10). Only taste weights are learned. This follows "the scorer never overrides what was asked".
+- Step 4:
+  - The ranker replaces only the hand-scorer fallback when `on`; a judge's pick still stands.
+  - The live Google bonus is (mean `placeScore` − 4) × 0.5.
+  - The margin is 0.5. Propensity is estimated from 64 draws.
+- Step 5:
+  - D+, D− and Dmix use straight-line detours to pick a stop. build_walk then checks the real walk.
+  - Dcomfort is not re-checked by build_walk (it cannot take a fixed line). It reuses A's facts with the new km and minutes, and the time and private-way filters still apply.
+  - "Top 4" means A plus the 3 best others by the hand scorer.
+  - Duplicates must now also match km (±0.05), so Dcomfort is not dropped.
+- Step 6:
+  - The profile starting point (tastes, attraction_focus, "usually a loop") is not wired. The server does not see those settings yet.
+  - There is no client endpoint for events yet. The mappers and the store exist, but nothing calls `updatePosterior` in the product.
+  - The settings section is only a helper (`topLearned`, after 5 events). There is no UI or Reset button yet.
+  - Defect weights get no personal offset.
+- Step 7: the page shows kinds, minutes, km and flags, not names. Event rows hold no names by design (§16.5), so the owner has nothing to see them by. The pick is stored in `outcome` as `owner:<label>`.
+
+**Owner steps**
+1. Paste `supabase/migrations/20261208100000_route_taste.sql` into the SQL editor (safe twice). Until then, keep `ROUTE_RANKER` off wherever `ROUTE_CHOICE_LOG_DB=1`: its columns do not exist yet.
+2. To collect labels:
+   - set `ROUTE_RANKER=shadow` and `ROUTE_OWNER_LABELS=1` on a preview only
+   - add your id to `LLM_OWNER_USER_IDS`
+   - open `/owner/labels`
+3. Decide whether to keep the ranker in shadow given the failed gate. **Rec:** shadow only; re-run the CV after 100+ new owner labels.
