@@ -85,6 +85,8 @@ describe("best-of-N inside runAiBuild", () => {
     const s = script();
     const out = await runAiBuild(req(), choice, undefined, s.call as never, undefined, undefined, { userId: "u1" });
     expect(out.stops.map((x) => x.name)).toEqual(["P1", "P2"]);
+    expect(s.names).not.toContain("propose_alternatives");
+    await out.shadowJob!();
     expect(s.names).toContain("propose_alternatives");
   });
   it("a failing B call never breaks the build", async () => {

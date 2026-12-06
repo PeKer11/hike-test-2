@@ -279,6 +279,26 @@ export async function runMeteredTurn<T>(
   }
 }
 
+/**
+ * Meters work done after the response (shadow best-of-N): holds `holdMicros`, runs `job`, settles what it spent.
+ * A refused budget skips the job. A job that fails may have been billed, so its whole hold stays counted. Never throws.
+ */
+export async function runMeteredBackground(ctx: LlmCallContext, holdMicros: number, job: () => Promise<number>, deps: LlmDeps = {}): Promise<void> {
+  try {
+    const budget = deps.budget ?? defaultBudget(resolveLlmConfig(3, deps.env ?? process.env, "plan").dailyBudgetUsd);
+    const hold = Math.max(0, Math.round(holdMicros));
+    await budget.reserve(ctx, hold);
+    let billed = hold;
+    try {
+      billed = await job();
+    } finally {
+      await budget.settle(ctx, billed, hold);
+    }
+  } catch (error) {
+    console.warn("[llm] background job skipped or failed:", error instanceof Error ? error.name : "Error");
+  }
+}
+
 /** Only a failure of the model call itself is worth a second model; a cancel, a budget stop or a busy lock is not. */
 function isProviderFailure(error: unknown): boolean {
   const name = (error as { name?: string } | null)?.name;

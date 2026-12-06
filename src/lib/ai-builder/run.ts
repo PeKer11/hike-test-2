@@ -16,7 +16,7 @@ import { redactForLog } from "@/lib/utils/redact";
 import { makeBudget } from "@/lib/walk/routing-budget";
 import { isNight } from "@/lib/walk/sun";
 
-import { bestOfNAllowed, routeChoiceFlags } from "@/lib/route-choice/flags";
+import { bestOfNAllowed, dailyCapReached, routeChoiceFlags } from "@/lib/route-choice/flags";
 import { bestOfN } from "./best-of-n";
 import { withOwnerRules } from "./owner-rules";
 import { AI_BUILDER_SYSTEM } from "./prompt";
@@ -53,6 +53,8 @@ export interface AiBuildResult {
   params: WalkParams;
   summary: string;
   billedMicros: number;
+  /** Shadow best-of-N, to run after the response; returns what it spent (micro-USD). Not enumerable. */
+  readonly shadowJob?: () => Promise<number>;
 }
 
 function toAttraction(c: Candidate, kept: Map<string, Attraction>): Attraction {
@@ -178,14 +180,17 @@ export async function runAiBuild(
         if (missing.length === 0) {
           const flags = routeChoiceFlags();
           // Best-of-N: only a fresh plan (no kept stops, nothing pinned or visited), never mid-walk or a small edit.
-          if (bestOfNAllowed(flags, options.userId) && req.keep.length === 0 && req.visitedIds.length === 0 && req.pinnedIds.length === 0) {
+          const eligible = bestOfNAllowed(flags, options.userId) && req.keep.length === 0 && req.visitedIds.length === 0 && req.pinnedIds.length === 0;
+          const compare = (over: { state: AssistantState; messages: ChatMessage[]; signal: AbortSignal }) =>
+            bestOfN({
+              flags, userId: options.userId, choice, effort, call, places, budget, ...over,
+              billedMicros: billed, ceilingMicros: costCeilingMicros, action: run.action!, output: run.output,
+              request: routeRequest(req),
+              pinnedIds: pinned.flatMap((id) => idOf(id) ?? []),
+            });
+          if (eligible && !flags.shadow) {
             try {
-              const picked = await bestOfN({
-                flags, userId: options.userId, choice, effort, call, places, budget, state, messages, signal,
-                billedMicros: billed, ceilingMicros: costCeilingMicros, action: run.action, output: run.output,
-                request: routeRequest(req),
-                pinnedIds: pinned.flatMap((id) => idOf(id) ?? []),
-              });
+              const picked = await compare({ state, messages, signal });
               billed += picked.extraMicros;
               const won = picked.action;
               return { stops: won.stops.map((c) => toAttraction(c, kept)), ordered: won.ordered === true, geometry: won.geometry, params: won.params, summary: won === run.action ? (response.content ?? "").trim() : "", billedMicros: billed };
@@ -193,7 +198,15 @@ export async function runAiBuild(
               console.error("[route-choice] best-of-N failed, keeping the first walk:", redactForLog(err));
             }
           }
-          return { stops, ordered: run.action.ordered === true, geometry: run.action.geometry, params: run.action.params, summary: (response.content ?? "").trim(), billedMicros: billed };
+          const result: AiBuildResult = { stops, ordered: run.action.ordered === true, geometry: run.action.geometry, params: run.action.params, summary: (response.content ?? "").trim(), billedMicros: billed };
+          // Shadow: the walker gets A now. The array is copied, not cloned: the Anthropic path finds its thinking blocks by the tool_calls objects.
+          if (eligible && flags.shadow && !dailyCapReached(flags)) {
+            const snapshot = { state: structuredClone(state), messages: [...messages] };
+            Object.defineProperty(result, "shadowJob", {
+              value: async () => (await compare({ ...snapshot, signal: AbortSignal.timeout(flags.deadlineMs + 2 * flags.judgeTimeoutMs) })).extraMicros,
+            });
+          }
+          return result;
         }
         nag = true;
       }

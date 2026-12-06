@@ -1,9 +1,9 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 
 import { createPlacesGate, placesDailyCap } from "@/lib/api/places-quota";
 import { aiBuildUserRateLimiter, assistantRateLimiter, callerKey, rateLimitedResponse } from "@/lib/api/rate-limit";
 import { AiBuildRefusedError, runAiBuild, type AiBuildRequest } from "@/lib/ai-builder/run";
-import { runMeteredTurn } from "@/lib/llm/llm-client";
+import { runMeteredBackground, runMeteredTurn } from "@/lib/llm/llm-client";
 import { ceilingMicros } from "@/lib/llm/pricing";
 import { TurnBusyError } from "@/lib/llm/turn-lock";
 import { LlmBudgetExceededError } from "@/lib/llm/types";
@@ -19,6 +19,9 @@ const CATEGORIES = ["food", "nature", "park", "museum", "landmark", "viewpoint",
 const MAX_BODY_BYTES = 200_000;
 /** Building a route is the hard reasoning task, so it always runs at high effort. */
 const BUILD_EFFORT = "high";
+
+/** The build (up to 100 s) plus shadow best-of-N after the response (up to 45 s). */
+export const maxDuration = 150;
 
 /** The AI decides which stops a walk has and in what order; the planner then only measures it. */
 export async function POST(request: Request): Promise<NextResponse> {
@@ -93,7 +96,13 @@ export async function POST(request: Request): Promise<NextResponse> {
       {},
       { reserveMicros: buildCeiling, lockKey: `ai-walk-plan:${user.id}`, lockTtlMs: 130_000 },
     );
-    return NextResponse.json({ stops: result.stops, ordered: result.ordered, geometry: result.geometry ?? null, summary: result.summary });
+    const response = NextResponse.json({ stops: result.stops, ordered: result.ordered, geometry: result.geometry ?? null, summary: result.summary });
+    const job = result.shadowJob;
+    if (job) {
+      const ctx = { userId: user.id, ip: callerKey(request) };
+      after(() => runMeteredBackground(ctx, buildCeiling - result.billedMicros, job));
+    }
+    return response;
   } catch (error) {
     if (error instanceof TurnBusyError) {
       return NextResponse.json({ code: "busy", error: "Still working on your last message." }, { status: 409 });

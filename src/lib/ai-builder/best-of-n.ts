@@ -127,6 +127,7 @@ export async function bestOfN(ctx: BestOfNContext): Promise<BestOfNResult> {
     routeFeatures({ stops: action.stops, verdict, request: ctx.request, pinnedIds: ctx.pinnedIds, visitMin: Object.fromEntries(action.stops.map((c) => [c.id, visitMinutesAt(c, action.params)])) });
   const featuresA = features(ctx.action, verdictA);
   let extra = 0;
+  let pendingB: Promise<unknown> | undefined;
 
   const check = async (ids: string[], ordered: boolean, label: "B" | "C"): Promise<Generated<BuildAction>> => {
     const clone = structuredClone(ctx.state);
@@ -139,7 +140,9 @@ export async function bestOfN(ctx: BestOfNContext): Promise<BestOfNResult> {
   const makeB = async (): Promise<Generated<BuildAction>> => {
     const messages: ChatMessage[] = [...answerAll(ctx.messages), { role: "user", content: "Now call propose_alternatives with one different walk made only of places you already found." }];
     if (ctx.billedMicros + extra + estimateCallMicros(ctx.choice.model, { messages, tools: [ALT_TOOL], maxOutputTokens: ALT_MAX_OUTPUT_TOKENS }) > ctx.ceilingMicros) return { skip: "over_ceiling" };
-    const res = await ctx.call({ model: ctx.choice.model, messages, tools: [ALT_TOOL], maxOutputTokens: ALT_MAX_OUTPUT_TOKENS, signal: ctx.signal, reasoningEffort: "low" });
+    const sent = ctx.call({ model: ctx.choice.model, messages, tools: [ALT_TOOL], maxOutputTokens: ALT_MAX_OUTPUT_TOKENS, signal: ctx.signal, reasoningEffort: "low" });
+    pendingB = sent;
+    const res = await sent;
     extra += estimateCostMicros(ctx.choice.model, res.inTok, res.outTok);
     const tc = res.toolCalls.find((t) => t.function.name === "propose_alternatives");
     // The Anthropic path drops a tool call cut off by max_tokens, so a full budget with no call means that.
@@ -182,6 +185,8 @@ export async function bestOfN(ctx: BestOfNContext): Promise<BestOfNResult> {
     deadlineMs: flags.deadlineMs,
     judgeTimeoutMs: flags.judgeTimeoutMs,
   });
+  // Nobody is waiting in shadow, so a B that missed the deadline is awaited to count what it cost.
+  if (flags.shadow) await pendingB?.catch(() => undefined);
   extra += log.costMicros.judge;
   addDailySpend(extra);
   logChoice(OWNER_RULES_VERSION, log, { defectsA: detectDefects(featuresA).map((d) => d.code), costMicros: { B: extra - log.costMicros.judge, judge: log.costMicros.judge }, shadow: flags.shadow });
