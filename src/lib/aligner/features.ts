@@ -35,6 +35,8 @@ export interface StopFeature {
   excluded: boolean;
   /** Extra minutes this stop adds to the walk (leg in + out - direct), when known. */
   detourMin?: number;
+  /** How notable the place is from its OSM tags (osmInterest), 0..1, when known. Never a Google value. */
+  interest?: number;
   /** -1 / 0 / +1 from the walker's earlier votes on this place. */
   vote?: -1 | 0 | 1;
   /** Back-way metres on the leg into this stop, when measured. */
