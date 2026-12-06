@@ -15,6 +15,12 @@ export interface RouteRequest {
   focusStrict?: boolean;
   excludeCategories?: string[];
   excludePlaceIds?: string[];
+  /** Benchmark only (never set by the product build): public names of the stops the walker asked for. */
+  askedStops?: string[];
+  /** Benchmark only: a vague amount ("one or two more") as [min, max]. */
+  vagueCount?: [number, number];
+  /** Benchmark only: the walk ends at a destination the walker named. */
+  destination?: boolean;
 }
 
 export interface StopFeature {
@@ -31,6 +37,10 @@ export interface StopFeature {
   vote?: -1 | 0 | 1;
   /** Back-way metres on the leg into this stop, when measured. */
   legBackWayM?: number;
+  /** Minutes spent at the stop, when known (summary v2). */
+  visitMin?: number;
+  /** "finish" for the destination the walk ends at (summary v2). */
+  role?: "visit" | "finish";
 }
 
 /** One candidate walk as plain numbers: no coordinates, no names. Pure data, no network. */
