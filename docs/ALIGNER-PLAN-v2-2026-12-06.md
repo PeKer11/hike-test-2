@@ -210,3 +210,191 @@ Owner decision: run an experiment now. Sonnet keeps building exactly as today (c
 - **Prereqs (owner):** (1) TypeSafe: auto-refill OFF confirmed, small prepaid balance; preferably a separate key for Traike rather than reusing the menu-demo key. (2) Inception: new account, prepaid credit only, auto-refill OFF; key into Traike `.env.local`. (3) Explicit yes for the run cost. (4) Privacy: TypeSafe and Inception receive only stripped summaries.
 - **Report:** per case A vs D vs Jev pick vs owner's known correction (does the picked route avoid the defect the owner corrected?); D validity rate; Jev order-swap consistency; Jev agreement with owner where determinable. Owner reviews ≥10 cases side by side.
 - **Decision after:** if Jev agrees with the owner ≥80% with ≥85% swap consistency → Jev becomes the default judge candidate in P4. D kept only under §12's success criteria.
+
+# §14. Judge benchmark before any decision on Jev (Opus plan, 2026-12-06)
+
+Status: **plan only**, branch `feat/design-r13-port` @ `92cc136`. This replaces the "decision after" bullet in §13. Mercury/D stays deferred and is not planned here. The no-debt rule from §0 applies to every paid step: cost and max calls are stated first, nothing runs without the owner's explicit yes, the run stops on any billing or credit error (the underlying cause chain is checked too), and every loop is capped.
+
+## 14.1 What the 12-06 run actually showed
+
+**(a) Jev had a preference. The decision layer threw it away (free re-score of the logged probabilities).** `judge-jev.ts` adds TIE as a full option, requires the top label to be non-TIE and ≥ `MIN_PROB` 0.4, and `judgeWithSwap` then requires both orders to pass that test. TIE was the top answer in 16 of 18 calls. If TIE is left out and only X and Y are compared:
+
+| case | A / B min (asked 90) | B's share of X+Y, order 1 / order 2 | Jev leans | hand scorer |
+|---|---|---|---|---|
+| C01 | 80 / 85 | .98 / .95 | B | B |
+| C03 | 71 / 81 | .78 / .67 | B | B |
+| C06 | 71 / 83 | .55 / .57 | B (weak) | B |
+| C08 | 42 / 34 | .03 / .06 | A | A |
+| C12 | 80 / 78 | .39 / .03 | A | A |
+| C13 | 84 / 86 | .90 / .84 | B | B |
+| C15 | 80 / 78 | .12 / .02 | A | A |
+| C16 | 80 / 81 | .80 / .89 | B | B |
+| C20 | 84 / 86 | .73 / .77 | B | B |
+
+- Jev leaned the same way in both orders in **9 of 9 cases**. Its lean matched the hand scorer in 9 of 9 (the hand scorer picks the walk closer to the asked time).
+- **C03 and C06 did not flip with position.** B led in both orders in both cases. What changed between orders was whether B or TIE came out on top.
+- Those two are also the only pairs in the run with a rules-based answer. A was 71 of 90 min (79%), outside R3's −15% window; B was inside it. Jev leaned B in both.
+- `jevPick` in the results file is really the hand scorer's pick (`fallbackUsed: "tie"`), so that column is misleading.
+- Conclusion: the run neither shows that Jev is weak nor that it is good. It shows that (1) the TIE and threshold rule hid Jev's signal, and (2) the pairs had nothing to decide.
+
+**(b) Why only 9 of 21 cases got a B.** `chooseRoute` dropped nothing (`dropped: []` in every row), so in 12 cases `makeB` itself returned null. Neither `makeB` nor `settle()` records why, so the exact cause is unknown. The candidates from the code (`best-of-n.ts`, `run.ts`, `anthropic-tools.ts`):
+1. **No tool call.** The tool cannot be forced (`anthropic.ts`: forced `tool_choice` returns 400 on the newest models). The only nudge is a user line, so at effort "medium" Sonnet can simply answer in text.
+2. **Output cut off.** `ALT_MAX_OUTPUT_TOKENS` is 600, which becomes the 1,024 floor. Thinking counts against that budget, and `callAnthropicTools` drops tool calls when `stop_reason` is `max_tokens`.
+3. **History without tool results.** `run.ts` returns from inside the tool loop as soon as `build_walk` is accepted. Any tool calls that came after it in the same response never get a `tool_result`, and the API rejects that history with a 400, which `settle()` swallows. Probably rare.
+4. **B refused by `build_walk`** (verdict broken), or B used stop ids that are not in `state.candidates`.
+5. **Deadline.** `withDeadline` gives up at 25 s (`ROUTE_BEST_OF_N_DEADLINE_MS`).
+
+**(c) Why C never appeared.** `variantC` runs only if `detectDefects(A)` fires and yields a valid op. It fired twice:
+- **C08 (`time_undershoot`):** `proposeOps` has no op for this defect.
+- **C21 (`off_preference`):** the replacement put a second 45-min food stop in place of a 30-min landmark (84 → about 99 min, over 90), so `build_walk` refused it. The replace op does not check time.
+
+Most detectors cannot fire in product best-of-N at all:
+- The `RouteRequest` built in `run.ts` never sets `night`, `directTo` or `focusStrict`. That turns off back_way's night threshold, `unasked_stop` and `off_theme`.
+- `routeFeatures` is never given `backWayM`, `votes` or `detourMin`, and back-ways are not measured in the server verdict.
+
+**(d) Why no candidate ever had the owner's defect.**
+- **Hard rules are filtered before the judge.** `build_walk` refuses any `not_met`: `no_repeat` fails above 0.05 km, which is stricter than the detector's 0.15 km; `time` fails above the asked minutes; `buildRefusal` refuses excluded kinds, a strict theme and two meals. Defects under R1, R2, the upper half of R3, R8 and R12 can never reach a judge.
+- **The fixture world cannot produce defects.** `bentRoute` never retraces (by design). There is no lodging and no back-way data. The nearest places are a museum at 146 m (60-min visit) and a market at 255 m (30 min), so no 30-min walk exists; C11 and C14 were therefore correct refusals under R3.
+- **`requestForCase` drops context:** pace, night, destination, asked stops, and the theme. The theme only reaches `preferredKinds`, not `params.theme`/`focus`, so the server's theme rules never ran.
+- **Four cases are chat behaviour, not walk shape:** C02, C04, C18 (R6) and C07 (R11).
+
+**What to change.** The experiment stops depending on generation (14.2). The product gets the small fixes in step 8: free, behind the existing flags, and needed before P6 shadow means anything. The 12-06 experiment file is kept as history and not re-run.
+
+## 14.2 Labeled pair benchmark
+
+**Recommendation: deterministic defect injection at the features level. No Sonnet and no router.**
+- Judges only ever see `JudgeSummary` plus the request, so pairs can be built directly as `RouteFeatures` + names and passed through the real `summarize()`.
+- Recorded real walks would bring user data and still be filtered by the server.
+- Richer fixtures would need a fake router that retraces and fakes back-ways, and hard-rule cases would still be filtered.
+
+**Base walks.** The 21 A walks from the 12-06 run (kinds, totalMin, km), widened to 2–4 stops where an injection needs room. Names come from a small curated list of public Tel Aviv places by kind (`bench/places.ts`). There are no coordinates and no walker text. `request_he`, `quote`, `wrong` and `doc` are never copied (tested).
+
+**Inverse ops** (reverse of the fixes; the clean walk is the ground truth):
+
+| rule | injection on the clean walk |
+|---|---|
+| R1 | fold the loop: `repeatedKm` 0.3 / 0.6, `no_repeat` not_met |
+| R2 | replace a stop with an excluded kind |
+| R3 | remove stops to reach <70% (detector sees it) or 75–84% (detector-blind); add stops to reach 110% (time not_met) |
+| R4 | add 1 stop over `count`; a vague-count request (`vagueCount:[1,2]`) built with 2 |
+| R5 | add an unasked stop on a directTo walk; a 4–5-stop walk asked by time only (">3 stops", detector-blind) |
+| R7 | swap a chosen-kind stop for another kind; strict theme sent without `focusStrict` (blind) |
+| R8 | make two adjacent stops food |
+| R9 | lodging as a 30/45-min visit at the end, or mid-walk (blind) |
+| R10 | `backWayM` 120/250 by day, 60/150 at night |
+| R12 | drop an asked stop (`request.askedStops` lists it) |
+
+**Buckets** (19 walk-shaped cases; R6/R11 are out):
+- **H, hard (11 pairs):** C01, C10, C15, C16, C19 (R1, 1 each); C12 (R1 + R12); C13 (R2); C14 (R3 over), 2 each. In the product the filter removes these before the judge; here they are a sanity floor.
+- **S1, soft, a detector sees it (16):** C03, C05×2, C06, C08×2, C11, C17×2, C20×2, C21, C22×2, C23×2.
+- **S2, soft, no detector sees it (10):** C03×2, C08, C09×2, C11×2, C17, C21, C22.
+- **T, true ties (12):** the same kinds, different public names, ±2 min, ±0.1 km, both inside every rule.
+- **Z, identical twins (6):** the same summary under two labels. Any pick here is position bias.
+
+H and S1 run twice, **flags on** (the product setting) and **flags off** (can the judge see the defect without the detector's hint?). S2/T/Z have empty flags anyway. That gives 82 pair-conditions × 2 orders = **164 calls per judge-format**.
+
+**Frozen and cached.**
+- Pairs: `tests/llm-eval/judge-bench/pairs.v1.jsonl`, committed and regenerated byte-identically.
+- Every judge answer: `tests/llm-eval/judge-bench/cache/<judge>-<format>.jsonl`, keyed by sha256(pairId|order|judge|format|model|promptVersion). A re-run or resume never pays twice, and new decision rules re-score the cached answers for free.
+
+**Honest limit.** Injected defects are, by definition, defects code can describe, so a detector could catch them too. This benchmark is a **competence gate** (can the judge be trusted at all?). Whether a judge adds anything over the hand scorer still needs the owner's taste pairs (§5b, decision 17). S2 is the only part here that hints at value.
+
+## 14.3 Judge harness
+
+**Judges and formats, all on the same frozen pairs:**
+- **Free baselines:** the hand scorer (the real fallback, and the bar to beat), always-first, and closer-to-asked-time.
+- **Jev J0:** today's format, as run on 12-06.
+- **Jev J1, self-describing options.** This follows the menu demo, where each criterion's `definition` is the option itself; today X and Y get identical definitions and only the label differs, so Jev has to match labels back into a JSON blob.
+  - `state` = rules block + the request in one plain-English line.
+  - Each option's `definition` = "Walk X: 3 stops: Carmel Market (market, 30 min), …; 84 of 90 min (93%); 1.6 km; loop closed; 0.0 km of street repeated; 0 m back ways; flags: none". Names are cleaned and capped.
+  - TIE = "Both follow the owner rules equally; they differ only in names or a few minutes."
+  - Instruction: "A walk that breaks a rule the other keeps is worse, even if it is longer or has more stops."
+- **Jev J2:** J1 without the TIE option.
+- **Haiku 5.5:** new `judge-llm.ts` over the existing `callAnthropic` `ProviderCall` (effort low). Schema `{winner:"X"|"Y"|"tie", confidence, violations:{X:[R..],Y:[R..]}, reason≤200}`. The same adapter serves Gemini and Sol later.
+
+**Summary v2 (an explicit argument; product default stays v1, byte-identical).**
+- Per stop: `visitMin` and `role: visit|finish`.
+- Per walk: `timeFitPct`, `stopCount`, `meals`.
+- Request: `directTo`, `focusStrict`, `askedStops` (public names), `destination: true`, `vagueCount`.
+- These are facts, not verdicts.
+
+**Decision rules (pure `decide.ts`, applied to cached raw answers, pre-registered):**
+- **R-a:** today's rule, for reproduction.
+- **R-b (Jev):** s = mean over both orders of P(walk) / (P(X) + P(Y)). Decisive if |s − .5| ≥ **δ = 0.15**. Abstain if mean P(TIE) ≥ **τ = 0.8**. On the 12-06 data this gives 8 of 9 decisive (C06 is a tie) and all 8 agree across orders.
+- **LLM judges:** both orders must agree.
+- A δ sweep is reported as exploratory only. If δ is ever tuned, it is tuned on odd case ids and reported on even ones.
+
+**Metrics per judge-format:**
+- correct decisive picks / wrong picks / tie rate, per bucket and per flags condition;
+- swap consistency (among pairs with at least one decisive order);
+- position bias on Z;
+- decisive rate on T (reported only: picking between two good walks does no harm);
+- S2 accuracy minus the hand scorer's;
+- measured $/call (from usage tokens; Jev estimated) and p50/p95 latency;
+- Wilson 95% CI on each.
+
+**Gate (all required; the §5 thresholds, adapted):**
+- **G1, floor:** flags on, H+S1: 0 wrong picks on H, ≥95% correct overall. A judge below the hand scorer here is worse than no judge.
+- **G2, competence:** flags off, H+S1+S2 (37 pairs): ≥80% correct decisive picks, ≤1 wrong pick.
+- **G3:** swap consistency ≥85%.
+- **G4:** position bias on Z ≤10 points.
+- With n = 37, the CI is about ±13 points. A judge between 70% and 85% is "inconclusive, add pairs", not a pass.
+- **If a judge passes:** it becomes the candidate for P6 shadow (owner yes).
+- **If none passes:** `ROUTE_JUDGE_MODEL=none` and the S2 defects become new detectors (free).
+
+## 14.4 Cost (estimates; Haiku 5.5's price and Jev's $0.042/M with free output are unverified)
+
+| phase | content | max calls | est. | hard cap |
+|---|---|---|---|---|
+| 0 | re-score, pair factory, harness, baselines, fakes | 0 | $0 | — |
+| **1 (default first live run)** | Jev J0/J1/J2 (492) + Haiku (164) | **656** | **$0.15–0.5** | **$2.50** (sub-caps: Jev $0.75, Haiku $1.75) |
+| 2 (optional, separate yes) | Gemini 3.1 Pro + Sol + Flash-Lite on flags-off H/S1 + S2 + T + Z (110 each) | 330 | ≈ $4.1 | $5 |
+| 3 | passing judges on ≥60 owner taste pairs | ≤240 | < $0.4 | $0.5 |
+
+How the phase-1 caps are enforced:
+- The spend counter prices Haiku at **$1/$5** (pessimistic) until the price is verified. Worst case is about $0.0076/call × 164 ≈ $1.25. Jev's worst case at 10× the listed price is about $0.6.
+- Calls run one at a time, so at most one call can be in flight past the cap.
+- A network allowlist (Anthropic + the Jev host only), as in the 12-06 test.
+- The run stops on the first billing error, detected by `isBillingError`: it walks `.cause`, checks status 402, `JevBillingError`, and matches `credit|billing|balance|quota|payment|insufficient|RESOURCE_EXHAUSTED`.
+- The live test prints max calls, the estimate and the cap first, and refuses to run unless `JUDGE_BENCH_CAP_USD` is set and ≤ 2.5.
+- The owner checks the TypeSafe console balance before and after, because Jev returns no token usage.
+- Phase 2 needs P0-6 first: the Gemini id and price checked with a free `models.list` call.
+
+## 14.5 Build steps (Sonnet; red→green each; `vitest`, `tsc --noEmit`, lint, `deps:check` per step)
+
+0. **Re-score (free).** `tests/llm-eval/jev-rescore.test.ts` reads `results/jev-experiment-2026-12-06.jsonl`. It asserts that R-a reproduces 9 of 9 ties (proving the permutation handling is right), and that R-b gives 8 decisive picks, consistent across orders and equal to the hand scorer's picks.
+1. **`src/lib/route-choice/billing.ts`** with `isBillingError(err)` (cause chain up to 3 deep). Replace the inline regex in `jev-judge-experiment.test.ts`. Tests: an Anthropic 400 "credit balance", OpenAI `insufficient_quota`, a wrapped `BilledFailureError` cause, `JevBillingError`.
+2. **`decide.ts`** (pure R-a, R-b). Tests use the 12-06 numbers plus edge cases: both-TIE, missing labels, and probabilities that do not sum to 1.
+3. **Summary v2** in `summary.ts` (`summarize(..., {version, withFlags})`, plus `summaryLine()` for Jev). Add optional `visitMin`/`role` to `StopFeature` in `aligner/features.ts`. Tests: v1 output byte-identical; the existing no-coords/no-ids/no-lodging-name test extended to v2; injection payloads stay fenced or cleaned in J1 definitions.
+4. **Pair factory** `src/lib/route-choice/bench/{places,pairs}.ts` (pure injectors per rule). `tests/llm-eval/judge-bench-pairs.test.ts` writes `pairs.v1.jsonl` only with `UPDATE_BENCH=1`, otherwise checks that the committed file matches. Tests:
+   - in H and S1, `detectDefects` fires on the defective side only;
+   - in S2 it fires on neither side, but a test oracle `breaksRule(features, rule)` does;
+   - the hand scorer picks the clean side in all H and S1 pairs;
+   - bucket counts are as listed;
+   - no forbidden fields.
+5. **Judges.** `judge-jev.ts` gains `format: j0|j1|j2` and returns raw probabilities plus Jev's `choice`/`confidence` if present. The existing `jevJudge` keeps the J0 default, so nothing changes in the product. New `judge-llm.ts`. Tests with a fake fetch / `ProviderCall`: request shape, J2 has no TIE, a garbage reply → recorded error and "tie", billing errors propagate.
+6. **Metrics** `bench/metrics.ts` (pure, Wilson CI). Tests on a hand-computed 6-pair set.
+7. **Harness.** `tests/llm-eval/judge-bench.ts` (runner, cache, spend counter, plan printout) + `judge-bench-offline.test.ts` (baselines + fake judges end to end, free) + `judge-bench-live.test.ts`. The live test is opt-in: `env -u OPENAI_API_KEY RUN_LIVE_JUDGE_BENCH=1 JUDGE_BENCH_CAP_USD=2.5 JUDGE_BENCH_JUDGES=jev-j0,jev-j1,jev-j2,haiku JEV_KEY=… npx vitest run tests/llm-eval/judge-bench-live.test.ts`. It writes `results/judge-bench-<date>.jsonl` plus a Markdown summary table to stdout. Stop after this step for the owner's yes on phase 1.
+8. **Product best-of-N fixes (free, flags off by default, separate commit):**
+   - generators return `{candidate}|{skip: reason}`, logged as `ChoiceLog.generated`; `settle` records `deadline`/`threw:<name>`;
+   - pad unanswered tool_use ids before B;
+   - B gets `maxOutputTokens` 2000 and effort low;
+   - map `focus.strict`/`theme`/`order`/night (from `startAt` + `sun.ts`) into `RouteRequest`;
+   - `variantC` replace stays time-aware (skip a spare whose visit is longer than the stop it replaces).
+   Tests use fake calls. The flag-off snapshot stays identical.
+
+**Out of scope:** Mercury/D; ranker training; `label.html` (it remains §5b, the next free step); any production flag or cap change; the `route_choice_events` migration; phase 2 live calls; re-running the end-to-end Sonnet experiment.
+
+**Privacy:** pairs are synthetic, with no user ids, coordinates, origin or walker text. Jev and Anthropic receive only summaries, the rules block and public place names (cleaned, fenced for LLM judges).
+
+## 14.6 Owner decisions
+
+1. Treat the 12-06 "all ties" result as a problem in how ties were decided, not as a verdict on Jev? **Rec: yes.**
+2. Build the benchmark by deterministic injection (H/S1/S2/T/Z, flags on and off), with no Sonnet rebuilds? **Rec: yes.**
+3. Pre-register the Jev formats J0/J1/J2 and decision rule R-b (δ 0.15, τ 0.8), with the gates G1–G4? **Rec: yes.**
+4. **Paid phase 1:** Jev ×3 formats + Haiku, ≤656 calls, about $0.15–0.5, hard cap $2.50, run after steps 0–7 are green? **Rec: yes.**
+5. Phase 2 (Gemini Pro / Sol / Flash-Lite, 330 calls, about $4.1, cap $5)? **Rec: decide after phase 1; run it only if no judge passes, or if Haiku is the only one that passes.**
+6. Product best-of-N fixes (step 8) as a separate free commit? **Rec: yes, after the benchmark.**
+7. Use curated public Tel Aviv place names in pairs (no user data) rather than kind-only labels? **Rec: yes.**
+8. If no judge passes: hand scorer only (`ROUTE_JUDGE_MODEL=none`), and add the S2 defects as detectors? **Rec: yes.**
+9. Label ≥60 taste pairs yourself (§5b, about 20–40 min, free) as the value gate this benchmark cannot replace? **Rec: yes.**
