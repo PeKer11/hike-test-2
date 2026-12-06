@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { forgetTaste } from "@/lib/route-choice/taste-store";
 import { createClient } from "@/lib/supabase/server";
 
 /** Keeps the walker's learning choice on the server, so the AI routes can check it before saving anything. */
@@ -23,6 +24,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     .update({ learning_consent: body.consent, learning_consent_at: new Date().toISOString() })
     .eq("id", user.id);
   if (error) return NextResponse.json({ error: "Could not save." }, { status: 500 });
+  // Revoking consent removes what the route scorer learned (§16.5).
+  if (body.consent === "declined") await forgetTaste(user.id);
   return new NextResponse(null, { status: 204 });
 }
 

@@ -50,6 +50,10 @@ export function choiceRow(input: { userId: string; rulesVersion: string; shadow:
     judge_confidence: log.judgeConfidence ?? null,
     judge_violations: log.judgeViolations ?? null,
     hand_pick: log.handPick,
+    // Only when the ranker ran: its columns come with migration 20261208100000.
+    ...(log.rankerPick && log.rankerScores && log.propensity
+      ? { ranker_pick: log.rankerPick, ranker_scores: log.rankerScores, propensity: log.propensity[log.survivors.indexOf(log.rankerPick)] ?? null }
+      : {}),
     shown: input.shadow ? "A" : log.winner,
     cost_micros: Math.round(input.costMicros),
     ms: log.ms,

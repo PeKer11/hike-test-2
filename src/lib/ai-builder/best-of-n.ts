@@ -18,6 +18,7 @@ import type { RouteJudge } from "@/lib/route-choice/judge";
 import { llmJudge } from "@/lib/route-choice/judge-llm";
 import { GLOBAL_WEIGHTS, RANKER_VERSION, rankerPick } from "@/lib/route-choice/ranker";
 import { choiceRow, storeChoice } from "@/lib/route-choice/store";
+import { loadPosterior } from "@/lib/route-choice/taste-store";
 import { mixSwap, onePlus, oneLess, type GenStop } from "@/lib/route-choice/generators";
 import { detourMinutes, measureStreets } from "@/lib/route-choice/street-facts";
 import { loadWalkerFacts } from "@/lib/route-choice/walker";
@@ -239,6 +240,8 @@ export async function bestOfN(ctx: BestOfNContext): Promise<BestOfNResult> {
       ]
     : undefined;
 
+  // The walker's learned offset (consent-gated inside); guests and walkers without consent get the global weights.
+  const posterior = flags.ranker !== "off" && ctx.userId ? await loadPosterior(ctx.userId) : null;
   const chosen = ctx.judge === undefined ? judgeFor(flags) : ctx.judge && { judge: ctx.judge, summaryVersion: undefined };
   const required = featuresA.stops.filter((s) => s.pinned || s.asked).map((s) => s.id);
   const { winner, log, all } = await chooseRoute<BuildAction>({
@@ -257,7 +260,7 @@ export async function bestOfN(ctx: BestOfNContext): Promise<BestOfNResult> {
       ? {
           ranker: {
             mode: flags.ranker,
-            pick: (walks) => rankerPick(walks, { weights: GLOBAL_WEIGHTS }),
+            pick: (walks) => rankerPick(walks, { weights: GLOBAL_WEIGHTS, ...(posterior ? { posterior } : {}) }),
             // Google ratings only live, at a fixed weight: how much better than an average place the stops look.
             bonus: (c) => (c.payload.stops.length ? c.payload.stops.reduce((s, x) => s + placeScore(x), 0) / c.payload.stops.length - 4 : 0),
           },

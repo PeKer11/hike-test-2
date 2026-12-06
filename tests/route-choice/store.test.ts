@@ -102,7 +102,7 @@ describe("forget everything", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", env.NEXT_PUBLIC_SUPABASE_URL);
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test");
     expect((await DELETE()).status).toBe(204);
-    expect(db.deletes).toEqual([{ table: "route_choice_events", id: "u1" }]);
+    expect(db.deletes).toEqual([{ table: "route_choice_events", id: "u1" }, { table: "route_taste_weights", id: "u1" }]);
     db.error = { code: "PGRST205", message: "no table" };
     expect((await DELETE()).status).toBe(204);
     db.error = { code: "XX000", message: "down" };
