@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>איזה מסלול עדיף?</title>
+<style>
+  body { margin: 0; min-height: 100vh; font: 18px/1.5 system-ui, sans-serif; color: #2b2118; background: linear-gradient(#ffe3c4, #fff7ee 60%); }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 16px 48px; text-align: center; }
+  h1 { margin: 0 0 4px; font-size: 32px; }
+  #cards { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; margin: 20px 0; }
+  .card { flex: 1 1 320px; max-width: 430px; border: 0; border-radius: 24px; padding: 20px; background: #fff; box-shadow: 0 14px 32px rgba(120, 66, 20, .16); font: inherit; color: inherit; text-align: right; cursor: pointer; }
+  .card:hover, .card:focus-visible { box-shadow: 0 18px 40px rgba(230, 110, 30, .38); }
+  .card h2 { margin: 0 0 10px; font-size: 24px; }
+  .card ol { margin: 0 0 12px; padding-inline-start: 22px; }
+  .card bdi { font-weight: 600; }
+  button.plain, label.chip { display: inline-block; border: 0; border-radius: 999px; padding: 10px 18px; margin: 4px; background: #fff; box-shadow: 0 4px 12px rgba(120, 66, 20, .14); font: inherit; color: inherit; cursor: pointer; }
+  label.chip input { position: absolute; opacity: 0; pointer-events: none; }
+  label.chip:has(input:checked) { background: #f08a3c; color: #fff; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>איזה מסלול עדיף?</h1>
+  <p id="status">בחר את הקובץ taste-pairs.v1.jsonl</p>
+  <input id="file" type="file" accept=".jsonl">
+  <section id="play" hidden>
+    <div id="cards" dir="ltr"></div>
+    <div id="chips"></div>
+    <p>
+      <button class="plain" id="same">אותו דבר (0)</button>
+      <button class="plain" id="back">חזרה</button>
+    </p>
+    <p>← כרטיס שמאלי, → כרטיס ימני</p>
+  </section>
+  <p><button class="plain" id="download" hidden>Download labels</button></p>
+</main>
+<script>
+  "use strict";
+  var STORE = "taste-labels.v1";
+  var KINDS = { park: "פארק", landmark: "אתר", museum: "מוזיאון", viewpoint: "תצפית", shopping: "שוק", food: "אוכל" };
+  var WHY = { time: "זמן", kinds: "סוג מקומות", fewer: "פחות עצירות", known: "מקום מוכר", distance: "מרחק" };
+  var pairs = [];
+  var index = 0;
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { saved = {}; }
+  var answers = saved.answers || {};
+  var sides = saved.sides || {};
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, text) { var node = document.createElement(tag); if (text !== undefined) node.textContent = text; return node; }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify({ answers: answers, sides: sides })); } catch (e) { $("status").textContent = "השמירה האוטומטית לא זמינה: הורד את התוויות לפני שסוגרים"; } }
+  function leftOf(pair) { if (!sides[pair.id]) sides[pair.id] = Math.random() < 0.5 ? "a" : "b"; return sides[pair.id]; }
+
+  Object.keys(WHY).forEach(function (code) {
+    var label = el("label");
+    label.className = "chip";
+    var box = el("input");
+    box.type = "checkbox";
+    box.value = code;
+    label.append(box, el("span", WHY[code]));
+    $("chips").append(label);
+  });
+
+  function card(side, key) {
+    var f = side.features;
+    var button = el("button");
+    button.className = "card";
+    button.dir = "rtl";
+    button.append(el("h2", f.totalMin + " דק' מתוך " + f.request.askedMin + " · " + f.km + " ק\"מ"));
+    var list = el("ol");
+    f.stops.forEach(function (stop, i) {
+      var item = el("li");
+      item.append(el("span", (KINDS[stop.category] || stop.category) + ": "), el("bdi", side.names[i]), el("span", " · " + stop.visitMin + " דק'"));
+      list.append(item);
+    });
+    button.append(list, el("div", f.endGapM > 100 ? "מסתיים " + f.endGapM + " מ' מההתחלה" : "מסתיים בנקודת ההתחלה"));
+    button.onclick = function () { answer(key); };
+    return button;
+  }
+
+  function show() {
+    var done = pairs.filter(function (p) { return answers[p.id]; }).length;
+    $("download").hidden = done === 0;
+    if (index >= pairs.length) {
+      $("play").hidden = true;
+      $("status").textContent = "סיימת: " + done + " מתוך " + pairs.length;
+      return;
+    }
+    var pair = pairs[index];
+    var left = leftOf(pair);
+    var right = left === "a" ? "b" : "a";
+    $("play").hidden = false;
+    $("status").textContent = "זוג " + (index + 1) + " מתוך " + pairs.length;
+    $("cards").replaceChildren(card(pair[left], left), card(pair[right], right));
+    var why = answers[pair.id] ? answers[pair.id].why : [];
+    $("chips").querySelectorAll("input").forEach(function (box) { box.checked = why.indexOf(box.value) >= 0; });
+  }
+
+  function answer(pick) {
+    var pair = pairs[index];
+    if (!pair) return;
+    var why = Array.from($("chips").querySelectorAll("input:checked"), function (box) { return box.value; });
+    answers[pair.id] = { pairId: pair.id, pick: pick, left: leftOf(pair), why: why };
+    index += 1;
+    save();
+    show();
+  }
+
+  $("file").onchange = function () {
+    var file = $("file").files[0];
+    if (!file) return;
+    file.text().then(function (text) {
+      try {
+        pairs = text.trim().split("\n").map(function (line) { return JSON.parse(line); });
+      } catch (e) {
+        $("status").textContent = "הקובץ לא נקרא";
+        return;
+      }
+      index = pairs.findIndex(function (p) { return !answers[p.id]; });
+      if (index < 0) index = pairs.length;
+      $("file").hidden = true;
+      show();
+    });
+  };
+  $("same").onclick = function () { answer("same"); };
+  $("back").onclick = function () { if (index > 0) { index -= 1; show(); } };
+  document.addEventListener("keydown", function (event) {
+    if ($("play").hidden || event.repeat) return;
+    var pair = pairs[index];
+    var left = leftOf(pair);
+    if (event.key === "ArrowLeft") answer(left);
+    else if (event.key === "ArrowRight") answer(left === "a" ? "b" : "a");
+    else if (event.key === "0") answer("same");
+    else return;
+    event.preventDefault();
+  });
+  $("download").onclick = function () {
+    var lines = pairs.filter(function (p) { return answers[p.id]; }).map(function (p) { return JSON.stringify(answers[p.id]); });
+    var link = el("a");
+    link.href = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "application/jsonl" }));
+    link.download = "taste-labels.v1.jsonl";
+    link.click();
+  };
+</script>
+</body>
+</html>
