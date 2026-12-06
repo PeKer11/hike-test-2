@@ -22,7 +22,7 @@ describe("route-choice flags", () => {
   it("reads the judge and cost knobs, with the plan's defaults", () => {
     const f = routeChoiceFlags({ ROUTE_JUDGE_MODEL: "none" });
     expect(f).toMatchObject({ judge: "none", judgeCeilingUsd: 0.03, judgeTimeoutMs: 10_000, deadlineMs: 25_000, dailyUsd: 1, n: 3 });
-    expect(routeChoiceFlags({}).judge).toBe("jev");
+    expect(routeChoiceFlags({}).judge).toBe("none");
   });
   it("the daily cap turns best-of-N off once reached", () => {
     const f = routeChoiceFlags({ ROUTE_BEST_OF_N_DAILY_USD: "0.5" });

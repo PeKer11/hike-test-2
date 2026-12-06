@@ -6,7 +6,8 @@ import type { ChatMessage, ToolDef } from "./providers/openai-tools";
 const PRICES: Record<string, [number, number]> = {
   "gpt-5-nano": [0.05, 0.4],
   "gpt-6-luna": [0.1, 0.5],
-  "claude-haiku-5-5": [0.1, 0.5],
+  // Unverified: priced as Haiku 4.5 until Anthropic's price page is checked.
+  "claude-haiku-5-5": [1, 5],
   "gemini-2.5-flash-lite": [0.1, 0.4],
   "gpt-4o-mini": [0.15, 0.6],
   "gpt-5.4-nano": [0.2, 1.25],

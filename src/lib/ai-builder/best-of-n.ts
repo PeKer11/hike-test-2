@@ -3,6 +3,7 @@ import { z } from "zod";
 import { detectDefects } from "@/lib/aligner/detectors";
 import { routeFeatures, type RouteFeatures, type RouteRequest } from "@/lib/aligner/features";
 import { variantC } from "@/lib/aligner";
+import { callAnthropic } from "@/lib/llm/providers/anthropic";
 import { createJevClient } from "@/lib/llm/providers/jev";
 import { estimateCallMicros, estimateCostMicros } from "@/lib/llm/pricing";
 import type { ChatMessage, ToolDef, callOpenAiTools } from "@/lib/llm/providers/openai-tools";
@@ -14,6 +15,7 @@ import { chooseRoute, logChoice, type ChoiceLog, type Generated } from "@/lib/ro
 import { addDailySpend, bestOfNDisabledToday, dailyCapReached, judgeDisabledToday, routeChoiceFlags, type RouteChoiceFlags } from "@/lib/route-choice/flags";
 import { jevJudge } from "@/lib/route-choice/judge-jev";
 import type { RouteJudge } from "@/lib/route-choice/judge";
+import { llmJudge } from "@/lib/route-choice/judge-llm";
 import type { RoutingBudget } from "@/lib/walk/routing-budget";
 
 import { OWNER_RULES_VERSION } from "./owner-rules";
@@ -52,7 +54,7 @@ export interface BestOfNContext {
   output: string;
   request: RouteRequest;
   pinnedIds: string[];
-  /** Test seam; default builds the Jev judge from env. */
+  /** Test seam; default builds the judge from env. */
   judge?: RouteJudge | null;
 }
 
@@ -96,9 +98,19 @@ const verdictOf = (output: string): Parameters<typeof routeFeatures>[0]["verdict
   }
 };
 
-function judgeFor(flags: RouteChoiceFlags): RouteJudge | null {
-  if (flags.judge === "none" || judgeDisabledToday() || !process.env.JEV_KEY || process.env.JEV_DISABLED === "1") return null;
-  return jevJudge(createJevClient({ capMicros: Math.round(flags.judgeCeilingUsd * 1_000_000), timeoutMs: flags.judgeTimeoutMs }));
+export function judgeFor(flags: RouteChoiceFlags): { judge: RouteJudge; summaryVersion?: 2 } | null {
+  if (flags.judge === "none" || judgeDisabledToday()) return null;
+  if (flags.judge === "jev") {
+    if (!process.env.JEV_KEY || process.env.JEV_DISABLED === "1") return null;
+    return { judge: jevJudge(createJevClient({ capMicros: Math.round(flags.judgeCeilingUsd * 1_000_000), timeoutMs: flags.judgeTimeoutMs })) };
+  }
+  // Haiku only watches for now: outside shadow it can never change what the walker gets.
+  if (!flags.shadow) {
+    console.warn("[route-choice] the Haiku judge runs only with ROUTE_BEST_OF_N_SHADOW: using the hand scorer");
+    return null;
+  }
+  // v2 summaries with flags on: the format it passed the benchmark with.
+  return { judge: llmJudge(callAnthropic, { model: flags.judge, name: "haiku", timeoutMs: flags.judgeTimeoutMs }), summaryVersion: 2 };
 }
 
 /**
@@ -157,14 +169,15 @@ export async function bestOfN(ctx: BestOfNContext): Promise<BestOfNResult> {
     return check(c.applied.stopIds, true, "C");
   };
 
-  const judge = ctx.judge === undefined ? judgeFor(flags) : ctx.judge;
+  const chosen = ctx.judge === undefined ? judgeFor(flags) : ctx.judge && { judge: ctx.judge, summaryVersion: undefined };
   const required = featuresA.stops.filter((s) => s.pinned || s.asked).map((s) => s.id);
   const { winner, log, all } = await chooseRoute<BuildAction>({
     a: { label: "A", features: featuresA, names: ctx.action.stops.map((s) => s.name), payload: ctx.action },
     makeB,
     makeC,
     requiredIds: required,
-    judge,
+    judge: chosen?.judge ?? null,
+    summaryVersion: chosen?.summaryVersion,
     judgeFits: () => ctx.billedMicros + extra + Math.round(flags.judgeCeilingUsd * 1_000_000) <= ctx.ceilingMicros,
     deadlineMs: flags.deadlineMs,
     judgeTimeoutMs: flags.judgeTimeoutMs,

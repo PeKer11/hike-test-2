@@ -64,17 +64,16 @@ export async function judgeWithSwap(
 ): Promise<SwapResult> {
   const order = opts.order ?? shuffled(candidates.length);
   const orders = [order, [...order].reverse()];
-  const winners: Array<number | null> = [];
-  const probabilities: Array<Record<string, number>> = [];
-  let cost = 0;
-  for (const o of orders) {
-    const labelled = o.map((idx, pos) => ({ ...candidates[idx], label: LABELS[pos] }));
-    const ans = await judge.pick({ rules: ownerRulesBlock(), request, candidates: labelled }, opts.signal);
-    cost += ans.costMicros;
-    probabilities.push(ans.probabilities);
+  // Both orders at once: the two answers do not depend on each other.
+  const answers = await Promise.all(
+    orders.map((o) => judge.pick({ rules: ownerRulesBlock(), request, candidates: o.map((idx, pos) => ({ ...candidates[idx], label: LABELS[pos] })) }, opts.signal)),
+  );
+  const probabilities = answers.map((ans) => ans.probabilities);
+  const cost = answers.reduce((sum, ans) => sum + ans.costMicros, 0);
+  const winners = answers.map((ans, k) => {
     const pos = LABELS.indexOf(ans.label);
-    winners.push(ans.label === "tie" || pos < 0 || pos >= o.length ? null : o[pos]);
-  }
+    return ans.label === "tie" || pos < 0 || pos >= orders[k].length ? null : orders[k][pos];
+  });
   return { winner: winners[0] !== null && winners[0] === winners[1] ? winners[0] : null, permutation: order, costMicros: cost, probabilities };
 }
 

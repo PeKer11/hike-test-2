@@ -9,8 +9,8 @@ export interface RouteChoiceFlags {
   /** Empty = nobody. */
   users: string[];
   dailyUsd: number;
-  /** "jev" or "none" (hand scorer only). */
-  judge: "jev" | "none";
+  /** "none" = hand scorer only. The Haiku id is honoured only in shadow (best-of-n judgeFor). */
+  judge: "jev" | "claude-haiku-5-5" | "none";
   judgeCeilingUsd: number;
   judgeTimeoutMs: number;
   deadlineMs: number;
@@ -18,6 +18,13 @@ export interface RouteChoiceFlags {
 
 const on = (v?: string) => ["1", "on", "true"].includes((v ?? "").toLowerCase());
 const num = (v: string | undefined, d: number) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
+
+function judgeModel(raw: string | undefined): RouteChoiceFlags["judge"] {
+  const v = (raw ?? "").trim().toLowerCase();
+  if (v === "jev" || v === "claude-haiku-5-5") return v;
+  if (v && v !== "none") console.warn("[route-choice] unknown ROUTE_JUDGE_MODEL: using the hand scorer");
+  return "none";
+}
 
 /** Everything is off unless ROUTE_BEST_OF_N is on. */
 export function routeChoiceFlags(env: Env = process.env): RouteChoiceFlags {
@@ -27,7 +34,7 @@ export function routeChoiceFlags(env: Env = process.env): RouteChoiceFlags {
     n: Math.min(3, Math.max(1, Math.round(num(env.ROUTE_BEST_OF_N_N, 3)))),
     users: (env.ROUTE_BEST_OF_N_USERS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
     dailyUsd: num(env.ROUTE_BEST_OF_N_DAILY_USD, 1),
-    judge: (env.ROUTE_JUDGE_MODEL ?? "jev").toLowerCase() === "none" ? "none" : "jev",
+    judge: judgeModel(env.ROUTE_JUDGE_MODEL),
     judgeCeilingUsd: num(env.ROUTE_JUDGE_CEILING_USD, 0.03),
     judgeTimeoutMs: num(env.ROUTE_JUDGE_TIMEOUT_MS, 10_000),
     deadlineMs: num(env.ROUTE_BEST_OF_N_DEADLINE_MS, 25_000),

@@ -29,6 +29,8 @@ export interface ChoiceLog {
   permutation?: number[];
   judge?: string;
   winner: Label;
+  /** What the hand scorer picks, to compare the judge with. */
+  handPick: Label;
   fallbackUsed: "none" | "single" | "tie" | "judge_error" | "no_judge";
   probabilities?: Array<Record<string, number>>;
   costMicros: { judge: number };
@@ -47,6 +49,8 @@ export interface ChooseInput<T> {
   judgeFits?: () => boolean;
   deadlineMs?: number;
   judgeTimeoutMs?: number;
+  /** Summary format the judge sees (default 1). */
+  summaryVersion?: 1 | 2;
 }
 
 const withDeadline = <V>(p: Promise<V>, ms: number | undefined): Promise<V | null> =>
@@ -112,8 +116,8 @@ export async function chooseRoute<T>(input: ChooseInput<T>): Promise<{ winner: R
     return !why;
   });
   const base = { n: all.length, generated, dropped, costMicros: { judge: 0 }, ms: { generate: generateMs, judge: 0 } };
-  if (survivors.length === 0) return { winner: a, all, log: { ...base, survivors: [], winner: "A", fallbackUsed: "single" } };
-  if (survivors.length === 1) return { winner: survivors[0], all, log: { ...base, survivors: survivors.map((s) => s.label), winner: survivors[0].label, fallbackUsed: "single" } };
+  if (survivors.length === 0) return { winner: a, all, log: { ...base, survivors: [], winner: "A", handPick: "A", fallbackUsed: "single" } };
+  if (survivors.length === 1) return { winner: survivors[0], all, log: { ...base, survivors: survivors.map((s) => s.label), winner: survivors[0].label, handPick: survivors[0].label, fallbackUsed: "single" } };
 
   const flagsOf = (x: RouteCandidate<T>): DefectCode[] => detectDefects(x.features).map((d) => d.code);
   const byScore = (): RouteCandidate<T> => {
@@ -123,21 +127,23 @@ export async function chooseRoute<T>(input: ChooseInput<T>): Promise<{ winner: R
       return a;
     }
   };
+  const handPick = byScore().label;
   const log = (winner: RouteCandidate<T>, extra: Partial<ChoiceLog>): { winner: RouteCandidate<T>; log: ChoiceLog; all: RouteCandidate<T>[] } => ({
     winner,
     all,
-    log: { ...base, survivors: survivors.map((s) => s.label), winner: winner.label, fallbackUsed: "none", ...extra },
+    log: { ...base, survivors: survivors.map((s) => s.label), winner: winner.label, handPick, fallbackUsed: "none", ...extra },
   });
 
   if (!input.judge || billingStop || (input.judgeFits && !input.judgeFits())) return log(byScore(), { fallbackUsed: "no_judge" });
   const tJ = Date.now();
   try {
-    const summaries = survivors.map((s) => summarize(s.label, s.features, s.names, flagsOf(s)));
+    const format = { version: input.summaryVersion ?? 1 };
+    const summaries = survivors.map((s) => summarize(s.label, s.features, s.names, flagsOf(s), format));
     const ac = new AbortController();
     const timer = input.judgeTimeoutMs ? setTimeout(() => ac.abort(), input.judgeTimeoutMs) : undefined;
     let res;
     try {
-      res = await judgeWithSwap(input.judge, summaries, requestSummary(a.features), { signal: ac.signal });
+      res = await judgeWithSwap(input.judge, summaries, requestSummary(a.features, format), { signal: ac.signal });
     } finally {
       if (timer) clearTimeout(timer);
     }
