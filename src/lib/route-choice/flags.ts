@@ -16,6 +16,8 @@ export interface RouteChoiceFlags {
   deadlineMs: number;
   /** The personal scorer (§16): off, logged next to the hand scorer, or replacing it. */
   ranker: "off" | "shadow" | "on";
+  /** The free D generators (§16.4): their router calls run only with this on. */
+  generators: boolean;
 }
 
 const on = (v?: string) => ["1", "on", "true"].includes((v ?? "").toLowerCase());
@@ -40,6 +42,7 @@ export function routeChoiceFlags(env: Env = process.env): RouteChoiceFlags {
     judgeCeilingUsd: num(env.ROUTE_JUDGE_CEILING_USD, 0.03),
     judgeTimeoutMs: num(env.ROUTE_JUDGE_TIMEOUT_MS, 10_000),
     deadlineMs: num(env.ROUTE_BEST_OF_N_DEADLINE_MS, 25_000),
+    generators: on(env.ROUTE_GENERATORS),
     ranker: env.ROUTE_RANKER === "shadow" || env.ROUTE_RANKER === "on" ? env.ROUTE_RANKER : "off",
   };
 }

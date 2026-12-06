@@ -8,7 +8,9 @@ import { judgeWithSwap, type RouteJudge } from "./judge";
 import type { RankerInput, RankerResult } from "./ranker";
 import { requestSummary, summarize } from "./summary";
 
-export type Label = "A" | "B" | "C";
+export type Label = "A" | "B" | "C" | "D+" | "D-" | "Dmix" | "Dcomfort";
+/** Most walks compared at once (§16.4): A plus the best others by the hand scorer. */
+const MAX_WALKS = 4;
 
 /** One walk that already passed the same server check as build_walk. `payload` is whatever the caller needs to return it. */
 export interface RouteCandidate<T> {
@@ -24,7 +26,7 @@ export type Generated<T> = { candidate: RouteCandidate<T> } | { skip: string };
 export interface ChoiceLog {
   n: number;
   /** "ok" or the skip reason, per alternative that was tried. */
-  generated: Partial<Record<"B" | "C", string>>;
+  generated: Partial<Record<Exclude<Label, "A">, string>>;
   survivors: Label[];
   dropped: Array<{ label: Label; reason: string }>;
   permutation?: number[];
@@ -51,6 +53,8 @@ export interface ChooseInput<T> {
   /** Generators for the alternatives. They run in parallel. */
   makeB?: () => Promise<Generated<T>>;
   makeC?: () => Promise<Generated<T>>;
+  /** More alternatives (the free D generators), tried in parallel with B and C. */
+  makeMore?: Array<{ label: Exclude<Label, "A" | "B" | "C">; make: () => Promise<Generated<T>> }>;
   /** Pinned and asked stop ids that every surviving walk must keep. */
   requiredIds: string[];
   /** Adds measured facts to the walks' features before any of them is judged. */
@@ -80,7 +84,8 @@ export function disqualifier(c: RouteCandidate<unknown>, requiredIds: string[]):
   return null;
 }
 
-const same = (a: RouteCandidate<unknown>, b: RouteCandidate<unknown>) => a.features.stops.map((s) => s.id).join() === b.features.stops.map((s) => s.id).join();
+// Same stops in the same order on (about) the same line; Dcomfort keeps the stops but walks other streets.
+const same = (a: RouteCandidate<unknown>, b: RouteCandidate<unknown>) => a.features.stops.map((s) => s.id).join() === b.features.stops.map((s) => s.id).join() && Math.abs(a.features.km - b.features.km) < 0.05;
 
 /**
  * A + B + C: drops walks that may not win, takes the only survivor without asking the judge, otherwise asks the judge
@@ -100,7 +105,7 @@ export async function chooseRoute<T>(input: ChooseInput<T>): Promise<{ winner: R
     disableBestOfNToday();
     console.error("[route-choice] billing/credit error: judge and best-of-N off for the rest of the UTC day");
   };
-  const settle = async (label: "B" | "C", g?: () => Promise<Generated<T>>) => {
+  const settle = async (label: Exclude<Label, "A">, g?: () => Promise<Generated<T>>) => {
     if (!g) return null;
     let out: Generated<T>;
     try {
@@ -114,22 +119,28 @@ export async function chooseRoute<T>(input: ChooseInput<T>): Promise<{ winner: R
     generated[label] = "skip" in out ? out.skip : "ok";
     return "skip" in out ? null : out.candidate;
   };
-  const [b, c] = await Promise.all([settle("B", input.makeB), settle("C", input.makeC)]);
+  const others = await Promise.all([settle("B", input.makeB), settle("C", input.makeC), ...(input.makeMore ?? []).map((m) => settle(m.label, m.make))]);
   const generateMs = Date.now() - t0;
 
   const all: RouteCandidate<T>[] = [a];
-  for (const x of [b, c]) {
+  for (const x of others) {
     if (!x) continue;
     // A near-copy of an earlier walk adds nothing (same stops in the same order).
     if (all.some((y) => same(x, y))) dropped.push({ label: x.label, reason: "duplicate" });
     else all.push(x);
   }
   await input.enrich?.(all).catch(() => undefined);
-  const survivors = all.filter((x) => {
+  let survivors = all.filter((x) => {
     const why = disqualifier(x, input.requiredIds);
     if (why && x.label !== "A") dropped.push({ label: x.label, reason: why });
     return !why;
   });
+  if (survivors.length > MAX_WALKS) {
+    const hand = (x: RouteCandidate<T>) => handScore(x.features, detectDefects(x.features));
+    const keep = new Set([...survivors].sort((p, q) => (q.label === "A" ? 1 : 0) - (p.label === "A" ? 1 : 0) || hand(q) - hand(p)).slice(0, MAX_WALKS));
+    for (const x of survivors) if (!keep.has(x)) dropped.push({ label: x.label, reason: "not_top" });
+    survivors = survivors.filter((x) => keep.has(x));
+  }
   const base = { n: all.length, generated, dropped, costMicros: { judge: 0 }, ms: { generate: generateMs, judge: 0 } };
   if (survivors.length === 0) return { winner: a, all, log: { ...base, survivors: [], winner: "A", handPick: "A", fallbackUsed: "single" } };
   if (survivors.length === 1) return { winner: survivors[0], all, log: { ...base, survivors: survivors.map((s) => s.label), winner: survivors[0].label, handPick: survivors[0].label, fallbackUsed: "single" } };

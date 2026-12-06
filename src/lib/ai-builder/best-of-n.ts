@@ -11,20 +11,23 @@ import type { ProviderChoice } from "@/lib/llm/config";
 import type { PlacesGate } from "@/lib/api/places-quota";
 import { placeScore, stopMinutes, visitMinutesAt, type AssistantState, type BuildAction, type Candidate } from "@/lib/assistant/state";
 import { runTool } from "@/lib/assistant/tools";
-import { chooseRoute, logChoice, type ChoiceLog, type Generated } from "@/lib/route-choice";
+import { chooseRoute, logChoice, type ChoiceLog, type Generated, type Label } from "@/lib/route-choice";
 import { addDailySpend, bestOfNDisabledToday, dailyCapReached, judgeDisabledToday, routeChoiceFlags, type RouteChoiceFlags } from "@/lib/route-choice/flags";
 import { jevJudge } from "@/lib/route-choice/judge-jev";
 import type { RouteJudge } from "@/lib/route-choice/judge";
 import { llmJudge } from "@/lib/route-choice/judge-llm";
 import { GLOBAL_WEIGHTS, RANKER_VERSION, rankerPick } from "@/lib/route-choice/ranker";
 import { choiceRow, storeChoice } from "@/lib/route-choice/store";
+import { mixSwap, onePlus, oneLess, type GenStop } from "@/lib/route-choice/generators";
 import { detourMinutes, measureStreets } from "@/lib/route-choice/street-facts";
 import { loadWalkerFacts } from "@/lib/route-choice/walker";
 import { runOverpassQuery } from "@/lib/attractions/overpass-client";
+import { getDirections } from "@/lib/api/ors-client";
 import type { Coordinates } from "@/lib/types";
 import { corridorQuery, parseBackWays, type BackWay } from "@/lib/walk/back-ways";
 import type { RoutingBudget } from "@/lib/walk/routing-budget";
 import { DEFAULT_PACE_MIN_PER_KM } from "@/lib/walk/pace";
+import { runComfort } from "@/lib/walk/route-comfort-run";
 
 import { OWNER_RULES_VERSION } from "./owner-rules";
 
@@ -66,6 +69,8 @@ export interface BestOfNContext {
   judge?: RouteJudge | null;
   /** Test seam; default asks Overpass for the back-ways around the walks. */
   fetchWays?: (line: Coordinates[]) => Promise<BackWay[]>;
+  /** Test seam; default is the router (Dcomfort only, under ROUTE_GENERATORS). */
+  directions?: typeof getDirections;
 }
 
 const overpassWays = async (line: Coordinates[]) => parseBackWays((await runOverpassQuery(corridorQuery(line))) as unknown as Parameters<typeof parseBackWays>[0]);
@@ -153,7 +158,7 @@ export async function bestOfN(ctx: BestOfNContext): Promise<BestOfNResult> {
   let extra = 0;
   let pendingB: Promise<unknown> | undefined;
 
-  const check = async (ids: string[], ordered: boolean, label: "B" | "C"): Promise<Generated<BuildAction>> => {
+  const check = async (ids: string[], ordered: boolean, label: Exclude<Label, "A">): Promise<Generated<BuildAction>> => {
     const clone = structuredClone(ctx.state);
     const run = await runTool("build_walk", JSON.stringify({ stop_ids: ids, ordered }), clone, ctx.budget, undefined, ctx.places);
     const v = run.action ? verdictOf(run.output) : null;
@@ -196,12 +201,51 @@ export async function bestOfN(ctx: BestOfNContext): Promise<BestOfNResult> {
     return check(c.applied.stopIds, true, "C");
   };
 
+  // The free D generators (§16.4): every walk they make goes through the same build_walk check, under the turn's routing budget.
+  const pace = ctx.action.params.paceMinPerKm ?? DEFAULT_PACE_MIN_PER_KM;
+  const genStop = (c: Candidate): GenStop => ({
+    id: c.id,
+    category: c.category,
+    coordinates: c.coordinates,
+    visitMin: stopMinutes(c, ctx.state.params),
+    // Google's rating only live, to choose what to try: never stored.
+    interest: placeScore(c) / 5,
+    required: ctx.pinnedIds.includes(c.id) || c.asked === true,
+    excluded: Boolean(ctx.state.exclude?.categories.includes(c.category as never) || ctx.state.exclude?.placeIds.includes(c.placeId)),
+  });
+  const genWalk = { origin: ctx.action.origin, stops: ctx.action.stops.map(genStop), loop: ctx.action.params.endDistanceKm === 0 };
+  const genPool = ctx.state.candidates.map(genStop);
+  const fromIds = (label: Exclude<Label, "A" | "B" | "C">, ids: string[] | null) => async (): Promise<Generated<BuildAction>> => (ids ? check(ids, true, label) : { skip: "none" });
+  const makeComfort = async (): Promise<Generated<BuildAction>> => {
+    if (!ctx.action.geometry) return { skip: "no_geometry" };
+    ctx.budget.take();
+    const res = await runComfort(
+      { waypoints: waypointsOf(ctx.action), geometry: ctx.action.geometry, level: ctx.request.streetLevel ?? "balanced", night: ctx.request.night === true },
+      { fetchWays: ctx.fetchWays ?? overpassWays, directions: ctx.directions ?? getDirections },
+    );
+    if (!res.candidate) return { skip: "no_better_line" };
+    const kmC = res.candidate.distanceM / 1000;
+    // A's facts on the new line; its back-ways are measured again with the others.
+    const featuresC = { ...featuresA, backWayM: undefined, backWayShare: undefined, privateM: undefined, stops: featuresA.stops.map((x) => ({ ...x, legBackWayM: undefined })), km: kmC, totalMin: featuresA.totalMin + (kmC - featuresA.km) * pace };
+    return { candidate: { label: "Dcomfort", features: featuresC, names: ctx.action.stops.map((x) => x.name), payload: { ...ctx.action, geometry: res.candidate.geometry } } };
+  };
+  const spareMin = ctx.request.askedMin ? ctx.request.askedMin * 1.05 - verdictA.totalMin : 0;
+  const makeMore = flags.generators
+    ? [
+        { label: "D+" as const, make: fromIds("D+", onePlus(genWalk, genPool, spareMin, pace)) },
+        { label: "D-" as const, make: fromIds("D-", oneLess(genWalk)) },
+        { label: "Dmix" as const, make: fromIds("Dmix", mixSwap(genWalk, genPool)) },
+        { label: "Dcomfort" as const, make: makeComfort },
+      ]
+    : undefined;
+
   const chosen = ctx.judge === undefined ? judgeFor(flags) : ctx.judge && { judge: ctx.judge, summaryVersion: undefined };
   const required = featuresA.stops.filter((s) => s.pinned || s.asked).map((s) => s.id);
   const { winner, log, all } = await chooseRoute<BuildAction>({
     a: { label: "A", features: featuresA, names: ctx.action.stops.map((s) => s.name), payload: ctx.action },
     makeB,
     makeC,
+    makeMore,
     requiredIds: required,
     enrich: (walks) => measureStreets(walks.map((w) => ({ features: w.features, geometry: w.payload.geometry, waypoints: waypointsOf(w.payload) })), ctx.fetchWays ?? overpassWays),
     judge: chosen?.judge ?? null,

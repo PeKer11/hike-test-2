@@ -49,5 +49,36 @@ describe("bestOfN fills the measured facts", () => {
     expect(a.privateM).toBeGreaterThan(100);
     expect(a.stops[1].legBackWayM).toBeGreaterThan(100);
     expect(loadWalkerFacts).toHaveBeenCalledWith("u1");
+    expect(Object.keys(seen!.log.generated)).not.toContain("Dcomfort");
+  });
+
+  it("the D generators are tried only with ROUTE_GENERATORS, and the router only within the turn's budget", async () => {
+    resetRouteChoiceState();
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    loadWalkerFacts.mockResolvedValue(null);
+    let seen: BestOfNEvent | null = null;
+    setBestOfNObserver((e) => (seen = e));
+    const directions = vi.fn();
+    await bestOfN({
+      flags: routeChoiceFlags({ ROUTE_BEST_OF_N: "1", ROUTE_BEST_OF_N_SHADOW: "1", ROUTE_GENERATORS: "1" }),
+      choice: { provider: "anthropic", model: "claude-sonnet-4-6" } as never,
+      call: (async () => ({ toolCalls: [], inTok: 0, outTok: 0 })) as never,
+      budget: makeBudget(0),
+      state: { candidates: [], params: {} } as never,
+      messages: [],
+      signal: new AbortController().signal,
+      billedMicros: 0,
+      ceilingMicros: 1_000_000,
+      action,
+      output,
+      request: { askedMin: 30 },
+      pinnedIds: [],
+      judge: null,
+      fetchWays: async () => [],
+      directions,
+    });
+    expect(Object.keys(seen!.log.generated)).toEqual(expect.arrayContaining(["D+", "D-", "Dmix", "Dcomfort"]));
+    expect(seen!.log.generated["D+"]).toBe("none");
+    expect(directions).not.toHaveBeenCalled();
   });
 });
