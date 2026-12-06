@@ -87,7 +87,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       { userId: user.id, ip: callerKey(request) },
       3,
       async (choice) => {
-        const built = await runAiBuild(aiRequest, choice, BUILD_EFFORT, undefined, places, buildCeiling);
+        const built = await runAiBuild(aiRequest, choice, BUILD_EFFORT, undefined, places, buildCeiling, { userId: user.id });
         return { value: built, billedMicros: built.billedMicros };
       },
       {},

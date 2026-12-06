@@ -10,8 +10,11 @@ import { cleanExclude } from "@/lib/assistant/stored-state";
 import { visitMinutes, type AssistantState, type Candidate, type WalkParams } from "@/lib/assistant/state";
 import { ASSISTANT_TOOLS, runTool } from "@/lib/assistant/tools";
 import type { Attraction, Coordinates } from "@/lib/types";
+import { redactForLog } from "@/lib/utils/redact";
 import { makeBudget } from "@/lib/walk/routing-budget";
 
+import { bestOfNAllowed, routeChoiceFlags } from "@/lib/route-choice/flags";
+import { bestOfN } from "./best-of-n";
 import { withOwnerRules } from "./owner-rules";
 import { AI_BUILDER_SYSTEM } from "./prompt";
 
@@ -71,6 +74,8 @@ export async function runAiBuild(
   places?: PlacesGate,
   /** Most this build may spend, in micro-dollars (default AI_BUILD_CEILING_USD, $0.40). */
   costCeilingMicros: number = ceilingMicros("AI_BUILD_CEILING_USD", 0.4),
+  /** Who is building; best-of-N (ROUTE_BEST_OF_N, off by default) runs only for listed users. */
+  options: { userId?: string } = {},
 ): Promise<AiBuildResult> {
   const kept = new Map<string, Attraction>();
   const candidates: Candidate[] = req.keep.map((a, i) => {
@@ -152,6 +157,30 @@ export async function runAiBuild(
         // Pinned stops are the walker's, whatever the model decided.
         const missing = pinned.filter((id) => !stops.some((s) => s.id === id));
         if (missing.length === 0) {
+          const flags = routeChoiceFlags();
+          // Best-of-N: only a fresh plan (no kept stops, nothing pinned or visited), never mid-walk or a small edit.
+          if (bestOfNAllowed(flags, options.userId) && req.keep.length === 0 && req.visitedIds.length === 0 && req.pinnedIds.length === 0) {
+            try {
+              const picked = await bestOfN({
+                flags, userId: options.userId, choice, effort, call, places, budget, state, messages, signal,
+                billedMicros: billed, ceilingMicros: costCeilingMicros, action: run.action, output: run.output,
+                request: {
+                  askedMin: req.params.timeMinutes,
+                  loop: req.params.endDistanceKm === 0,
+                  count: req.stopCount,
+                  focusKinds: req.preferredCategories,
+                  excludeCategories: req.excludeCategories,
+                  excludePlaceIds: req.excludePlaceIds,
+                },
+                pinnedIds: pinned.flatMap((id) => idOf(id) ?? []),
+              });
+              billed += picked.extraMicros;
+              const won = picked.action;
+              return { stops: won.stops.map((c) => toAttraction(c, kept)), ordered: won.ordered === true, geometry: won.geometry, params: won.params, summary: won === run.action ? (response.content ?? "").trim() : "", billedMicros: billed };
+            } catch (err) {
+              console.error("[route-choice] best-of-N failed, keeping the first walk:", redactForLog(err));
+            }
+          }
           return { stops, ordered: run.action.ordered === true, geometry: run.action.geometry, params: run.action.params, summary: (response.content ?? "").trim(), billedMicros: billed };
         }
         nag = true;
