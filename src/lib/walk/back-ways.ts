@@ -21,6 +21,8 @@ const MAX_QUERY_POINTS = 60;
 
 export interface BackWay {
   path: Coordinates[];
+  /** Closed to the public (access private or no, and walking is not allowed). */
+  private?: boolean;
 }
 
 interface WayElement {
@@ -51,7 +53,8 @@ export function parseBackWays(elements: WayElement[]): BackWay[] {
   const out: BackWay[] = [];
   for (const el of elements) {
     if (el.type !== "way" || !el.geometry || el.geometry.length < 2 || !isBackWay(el.tags)) continue;
-    out.push({ path: el.geometry.map((g) => ({ lat: g.lat, lng: g.lon })) });
+    const closed = ["private", "no"].includes(el.tags?.access ?? "") && !FOOT_OK.has(el.tags?.foot ?? "");
+    out.push({ path: el.geometry.map((g) => ({ lat: g.lat, lng: g.lon })), ...(closed ? { private: true } : {}) });
     if (out.length >= MAX_WAYS) break;
   }
   return out;

@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Attraction } from "@/lib/types";
 import { redactForLog } from "@/lib/utils/redact";
 import { isAccess } from "@/lib/walk/access";
+import { isStreetLevel } from "@/lib/walk/route-comfort";
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const positive = (v: unknown) => (finite(v) && v > 0 && v < 100_000 ? v : undefined);
@@ -79,6 +80,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     fillRemainingTime: body.fillRemainingTime === true,
     excludeCategories: strings(body.excludeCategories, 10).filter((c) => CATEGORIES.includes(c)),
     excludePlaceIds: strings(body.excludePlaceIds, 40),
+    streetLevel: isStreetLevel(body.streetLevel) ? body.streetLevel : undefined,
   };
 
   const buildCeiling = ceilingMicros("AI_BUILD_CEILING_USD", 0.4);

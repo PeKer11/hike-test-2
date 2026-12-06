@@ -10,6 +10,8 @@ export interface RouteRequest {
   /** "Route to X": a walk from A to B with nothing extra. */
   directTo?: boolean;
   night?: boolean;
+  /** The walker's "the way itself" setting; absent = balanced. */
+  streetLevel?: "shortest" | "balanced" | "main";
   /** Kinds the walker chose (or a theme such as food); strict = only these. */
   focusKinds?: string[];
   focusStrict?: boolean;
@@ -53,6 +55,10 @@ export interface RouteFeatures {
   endGapM: number;
   backWayM?: number;
   backWayShare?: number;
+  /** Metres along ways closed to the public. */
+  privateM?: number;
+  /** Back-ways were looked for and could not be checked. */
+  alleysUnchecked?: boolean;
   /** Rule statuses from the same verdict build_walk used. */
   rules: Array<{ rule: string; status: string }>;
 }

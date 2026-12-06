@@ -57,9 +57,11 @@ export function detectDefects(f: RouteFeatures): Defect[] {
 
   if (r.loop && f.repeatedKm > 0.15) out.push({ code: "retrace_on_loop", severity: Math.min(1, 0.5 + f.repeatedKm) });
 
-  if (f.backWayM !== undefined) {
-    const maxM = r.night ? 40 : 80;
-    const maxShare = r.night ? 0.05 : 0.1;
+  if (f.backWayM !== undefined && r.streetLevel !== "shortest") {
+    // "main streets" asks by day what the others ask only at night, and more at night.
+    const strictness = (r.night ? 1 : 0) + (r.streetLevel === "main" ? 1 : 0);
+    const maxM = [80, 40, 25][strictness];
+    const maxShare = [0.1, 0.05, 0.03][strictness];
     if (f.backWayM > maxM || (f.backWayShare ?? 0) > maxShare) {
       const legs = f.stops.map((s, i) => ({ i, m: s.legBackWayM ?? 0 }));
       const worst = legs.reduce((a, b) => (b.m > a.m ? b : a), { i: 0, m: -1 });

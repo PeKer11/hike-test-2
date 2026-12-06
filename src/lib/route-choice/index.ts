@@ -48,6 +48,8 @@ export interface ChooseInput<T> {
   makeC?: () => Promise<Generated<T>>;
   /** Pinned and asked stop ids that every surviving walk must keep. */
   requiredIds: string[];
+  /** Adds measured facts to the walks' features before any of them is judged. */
+  enrich?: (all: RouteCandidate<T>[]) => Promise<void>;
   judge: RouteJudge | null;
   /** Skips the judge when its worst-case cost would not fit. */
   judgeFits?: () => boolean;
@@ -63,6 +65,7 @@ const withDeadline = <V>(p: Promise<V>, ms: number | undefined): Promise<V | nul
 /** Why a walk may not win, or null when it may: it breaks a hard rule, loses a required stop or runs over the asked time. */
 export function disqualifier(c: RouteCandidate<unknown>, requiredIds: string[]): string | null {
   if (hasBrokenRule(c.features)) return "broken_rule";
+  if ((c.features.privateM ?? 0) >= 30) return "private_way";
   const ids = new Set(c.features.stops.map((s) => s.id));
   if (requiredIds.some((id) => !ids.has(id))) return "lost_required_stop";
   const asked = c.features.request.askedMin;
@@ -114,6 +117,7 @@ export async function chooseRoute<T>(input: ChooseInput<T>): Promise<{ winner: R
     if (all.some((y) => same(x, y))) dropped.push({ label: x.label, reason: "duplicate" });
     else all.push(x);
   }
+  await input.enrich?.(all).catch(() => undefined);
   const survivors = all.filter((x) => {
     const why = disqualifier(x, input.requiredIds);
     if (why && x.label !== "A") dropped.push({ label: x.label, reason: why });

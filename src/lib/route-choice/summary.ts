@@ -11,6 +11,7 @@ export interface JudgeSummary {
   endGapM: number;
   repeatedKm: number;
   backWayM?: number;
+  alleys?: "not checked";
   verdict: Array<{ rule: string; status: string }>;
   flags: DefectCode[];
   /** v2: facts, not verdicts. */
@@ -79,6 +80,7 @@ export function summarize(label: string, f: RouteFeatures, names: string[], flag
     endGapM: Math.round(f.endGapM),
     repeatedKm: Math.round(f.repeatedKm * 100) / 100,
     ...(f.backWayM !== undefined ? { backWayM: Math.round(f.backWayM) } : {}),
+    ...(f.alleysUnchecked ? { alleys: "not checked" as const } : {}),
     verdict: f.rules,
     flags: opts.withFlags === false ? [] : flags,
     ...(v2
@@ -106,7 +108,7 @@ export function summaryLine(s: JudgeSummary, req: JudgeRequestSummary = {}): str
     `${s.km} km`,
     ...(loop ? [loop.status === "met" ? "loop closed" : `loop open (ends ${s.endGapM} m from the start)`] : []),
     `${s.repeatedKm.toFixed(1)} km of street repeated`,
-    `${s.backWayM ?? 0} m back ways`,
+    s.alleys ? "alleys: not checked" : `${s.backWayM ?? 0} m back ways`,
     `flags: ${s.flags.length ? s.flags.join(", ") : "none"}`,
   ];
   return `Walk ${s.label}: ${parts.join("; ")}`;

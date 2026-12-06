@@ -2006,6 +2006,7 @@ export function WalkPlannerApp({
             notableOnly: promptNotableOnly,
             heading: options?.heading,
             fillRemainingTime: options?.fillRemainingTime ?? false,
+            streetLevel: readStreetPrefs().level,
             excludeCategories: planStateRef.current?.hard.excludedCategories,
             excludePlaceIds: planStateRef.current?.hard.excludedPlaces.flatMap((x) => (x.id ? [x.id, x.id.replace(/^google-/, "")] : [])),
           }),

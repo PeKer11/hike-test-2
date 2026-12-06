@@ -44,6 +44,8 @@ export interface AiBuildRequest {
   /** What the walker said no to: build_walk refuses these kinds and places (same filter as the chat). */
   excludeCategories?: string[];
   excludePlaceIds?: string[];
+  /** "The way itself" setting, from the walker's browser. Only the route comparison reads it. */
+  streetLevel?: "shortest" | "balanced" | "main";
 }
 
 export interface AiBuildResult {
@@ -83,6 +85,7 @@ export function routeRequest(req: AiBuildRequest): RouteRequest {
     night: isNight(req.params.startAt ?? Date.now(), req.origin.lat, req.origin.lng),
     excludeCategories: req.excludeCategories,
     excludePlaceIds: req.excludePlaceIds,
+    ...(req.streetLevel ? { streetLevel: req.streetLevel } : {}),
   };
 }
 

@@ -17,7 +17,13 @@ import { jevJudge } from "@/lib/route-choice/judge-jev";
 import type { RouteJudge } from "@/lib/route-choice/judge";
 import { llmJudge } from "@/lib/route-choice/judge-llm";
 import { choiceRow, storeChoice } from "@/lib/route-choice/store";
+import { detourMinutes, measureStreets } from "@/lib/route-choice/street-facts";
+import { loadWalkerFacts } from "@/lib/route-choice/walker";
+import { runOverpassQuery } from "@/lib/attractions/overpass-client";
+import type { Coordinates } from "@/lib/types";
+import { corridorQuery, parseBackWays, type BackWay } from "@/lib/walk/back-ways";
 import type { RoutingBudget } from "@/lib/walk/routing-budget";
+import { DEFAULT_PACE_MIN_PER_KM } from "@/lib/walk/pace";
 
 import { OWNER_RULES_VERSION } from "./owner-rules";
 
@@ -57,7 +63,14 @@ export interface BestOfNContext {
   pinnedIds: string[];
   /** Test seam; default builds the judge from env. */
   judge?: RouteJudge | null;
+  /** Test seam; default asks Overpass for the back-ways around the walks. */
+  fetchWays?: (line: Coordinates[]) => Promise<BackWay[]>;
 }
+
+const overpassWays = async (line: Coordinates[]) => parseBackWays((await runOverpassQuery(corridorQuery(line))) as unknown as Parameters<typeof parseBackWays>[0]);
+
+/** Start, the stops in order, and the start again on a loop. */
+const waypointsOf = (a: BuildAction): Coordinates[] => [a.origin, ...a.stops.map((s) => s.coordinates), ...(a.params.endDistanceKm === 0 ? [a.origin] : [])];
 
 /** Eval hook: sees every candidate of a build and the choice. Never set in production. */
 export interface BestOfNEvent {
@@ -124,8 +137,17 @@ export async function bestOfN(ctx: BestOfNContext): Promise<BestOfNResult> {
   if (dailyCapReached(flags) || bestOfNDisabledToday()) return keepA;
   const verdictA = verdictOf(ctx.output);
   if (!verdictA) return keepA;
+  const walker = ctx.userId ? await loadWalkerFacts(ctx.userId) : null;
   const features = (action: BuildAction, verdict: NonNullable<ReturnType<typeof verdictOf>>) =>
-    routeFeatures({ stops: action.stops, verdict, request: ctx.request, pinnedIds: ctx.pinnedIds, visitMin: Object.fromEntries(action.stops.map((c) => [c.id, visitMinutesAt(c, action.params)])) });
+    routeFeatures({
+      stops: action.stops,
+      verdict,
+      request: ctx.request,
+      pinnedIds: ctx.pinnedIds,
+      visitMin: Object.fromEntries(action.stops.map((c) => [c.id, visitMinutesAt(c, action.params)])),
+      votes: Object.fromEntries(action.stops.flatMap((c) => (walker?.vote(c) ? [[c.id, walker.vote(c)!]] : []))),
+      ...(action.geometry ? { detourMin: detourMinutes(action.stops.map((c) => c.id), action.geometry, waypointsOf(action), action.params.paceMinPerKm ?? DEFAULT_PACE_MIN_PER_KM) } : {}),
+    });
   const featuresA = features(ctx.action, verdictA);
   let extra = 0;
   let pendingB: Promise<unknown> | undefined;
@@ -180,6 +202,7 @@ export async function bestOfN(ctx: BestOfNContext): Promise<BestOfNResult> {
     makeB,
     makeC,
     requiredIds: required,
+    enrich: (walks) => measureStreets(walks.map((w) => ({ features: w.features, geometry: w.payload.geometry, waypoints: waypointsOf(w.payload) })), ctx.fetchWays ?? overpassWays),
     judge: chosen?.judge ?? null,
     summaryVersion: chosen?.summaryVersion,
     judgeFits: () => ctx.billedMicros + extra + Math.round(flags.judgeCeilingUsd * 1_000_000) <= ctx.ceilingMicros,
