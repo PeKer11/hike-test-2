@@ -543,3 +543,15 @@ Making the judge pick live (it is shadow only), Jev in the product, Gemini/Sol (
 6. Label 72 synthetic taste pairs in the local page (~30–40 min, free)? **Rec: yes.**
 7. **Paid:** preview deploy + owner-only shadow, ≥20 builds, about $1–1.6, cap $1/day? **Rec: yes, after steps 1–4 are green and the migration is applied.**
 8. **Paid, later:** Haiku on the taste labels, 144 calls, about $0.6, cap $1? **Rec: yes, after decision 6.** Say beforehand what counts as "adds value", e.g. agreement with you ≥ the hand scorer's + 10 points.
+
+### 15.8 Build status (2026-12-06)
+Steps 1–6 are built with all flags off. Nothing was deployed, no migration applied, no paid call made. **Stopped for the owner's yes** on decisions 6–8.
+
+Where the build differs from §15.2:
+- Taste pairs compare 1 or 2 stops with 3, not 2 with 4: four stops breaks R5, and both sides must be clean.
+- The shadow job copies the `messages` array instead of `structuredClone`: the Anthropic path finds its thinking blocks by object identity.
+- Theme kinds map to stop categories (market → shopping, the rest → food). `order` (§14.8) is not mapped.
+- `route_choice_events` is deleted by "Forget everything" with the service role (`SERVICE_ROLE_TABLES`), since walkers have no grants on it.
+- A background job that throws keeps its whole hold counted against the daily budget.
+
+Open the labelling page: `open scripts/judge/label.html`, pick `tests/llm-eval/judge-bench/taste-pairs.v1.jsonl`, and save the download as `tests/llm-eval/judge-bench/taste-labels.v1.jsonl`.
