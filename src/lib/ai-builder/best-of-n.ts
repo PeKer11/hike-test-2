@@ -16,6 +16,7 @@ import { addDailySpend, bestOfNDisabledToday, dailyCapReached, judgeDisabledToda
 import { jevJudge } from "@/lib/route-choice/judge-jev";
 import type { RouteJudge } from "@/lib/route-choice/judge";
 import { llmJudge } from "@/lib/route-choice/judge-llm";
+import { choiceRow, storeChoice } from "@/lib/route-choice/store";
 import type { RoutingBudget } from "@/lib/walk/routing-budget";
 
 import { OWNER_RULES_VERSION } from "./owner-rules";
@@ -190,6 +191,7 @@ export async function bestOfN(ctx: BestOfNContext): Promise<BestOfNResult> {
   extra += log.costMicros.judge;
   addDailySpend(extra);
   logChoice(OWNER_RULES_VERSION, log, { defectsA: detectDefects(featuresA).map((d) => d.code), costMicros: { B: extra - log.costMicros.judge, judge: log.costMicros.judge }, shadow: flags.shadow });
+  if (ctx.userId) await storeChoice(choiceRow({ userId: ctx.userId, rulesVersion: OWNER_RULES_VERSION, shadow: flags.shadow, costMicros: extra, log, candidates: all }));
   observer?.({ candidates: all.map((c) => ({ label: c.label, features: c.features, defects: detectDefects(c.features).map((d) => d.code) })), log, winner: winner.label, extraMicros: extra });
   return { action: flags.shadow ? ctx.action : winner.payload, extraMicros: extra };
 }

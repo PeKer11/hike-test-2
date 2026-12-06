@@ -38,6 +38,10 @@ export interface SwapResult {
   permutation: number[];
   costMicros: number;
   probabilities: Array<Record<string, number>>;
+  /** Mean of the two answers' confidence, when the judge gives one. */
+  confidence?: number;
+  /** Rule ids each candidate broke according to either answer, by input index. */
+  violations?: string[][];
 }
 
 /** Fisher-Yates with the crypto RNG. */
@@ -74,7 +78,11 @@ export async function judgeWithSwap(
     const pos = LABELS.indexOf(ans.label);
     return ans.label === "tie" || pos < 0 || pos >= orders[k].length ? null : orders[k][pos];
   });
-  return { winner: winners[0] !== null && winners[0] === winners[1] ? winners[0] : null, permutation: order, costMicros: cost, probabilities };
+  const confidences = answers.flatMap((ans) => (ans.confidence !== undefined ? [ans.confidence] : []));
+  const violations = answers.some((ans) => ans.violations)
+    ? candidates.map((_, idx) => [...new Set(answers.flatMap((ans, k) => ans.violations?.[LABELS[orders[k].indexOf(idx)]] ?? []))].filter((id) => /^R\d{1,2}$/.test(id)))
+    : undefined;
+  return { ...(confidences.length ? { confidence: confidences.reduce((a, b) => a + b, 0) / confidences.length } : {}), ...(violations ? { violations } : {}), winner: winners[0] !== null && winners[0] === winners[1] ? winners[0] : null, permutation: order, costMicros: cost, probabilities };
 }
 
 /** The fenced candidate block a judge receives (place names are untrusted text). */

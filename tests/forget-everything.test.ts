@@ -30,7 +30,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-import { DELETE, MEMORY_TABLES, PROFILE_LEARNED_RESET } from "@/app/api/forget-everything/route";
+import { DELETE, MEMORY_TABLES, PROFILE_LEARNED_RESET, SERVICE_ROLE_TABLES } from "@/app/api/forget-everything/route";
 import { HABIT_ASK_KEY } from "@/lib/walk/companion/habit-ask-log";
 import { START_LOCATION_KEY } from "@/lib/start-location";
 import { clearLocalLearning, FORGOTTEN_EVENT, LEARNING_STORAGE_KEYS } from "@/lib/preferences/forget-client";
@@ -66,7 +66,7 @@ describe("forget everything", () => {
     const tables = tablesWithUserId();
     expect(tables.length).toBeGreaterThan(5);
     const unaccounted = tables.filter(
-      (t) => !(MEMORY_TABLES as readonly string[]).includes(t) && !(t in ALLOWED_NOT_FORGOTTEN),
+      (t) => !([...MEMORY_TABLES, ...SERVICE_ROLE_TABLES] as readonly string[]).includes(t) && !(t in ALLOWED_NOT_FORGOTTEN),
     );
     expect(unaccounted).toEqual([]);
     for (const reason of Object.values(ALLOWED_NOT_FORGOTTEN)) expect(reason.length).toBeGreaterThan(10);

@@ -33,6 +33,10 @@ export interface ChoiceLog {
   handPick: Label;
   fallbackUsed: "none" | "single" | "tie" | "judge_error" | "no_judge";
   probabilities?: Array<Record<string, number>>;
+  /** What the judge itself said, before any fallback; rule ids only, never its prose. */
+  judgeWinner?: Label | "tie";
+  judgeConfidence?: number;
+  judgeViolations?: Partial<Record<Label, string[]>>;
   costMicros: { judge: number };
   ms: { generate: number; judge: number };
 }
@@ -147,7 +151,12 @@ export async function chooseRoute<T>(input: ChooseInput<T>): Promise<{ winner: R
     } finally {
       if (timer) clearTimeout(timer);
     }
-    const common = { judge: input.judge.name, permutation: res.permutation, probabilities: res.probabilities, costMicros: { judge: res.costMicros }, ms: { generate: generateMs, judge: Date.now() - tJ } };
+    const judged = {
+      judgeWinner: res.winner === null ? ("tie" as const) : survivors[res.winner].label,
+      ...(res.confidence !== undefined ? { judgeConfidence: res.confidence } : {}),
+      ...(res.violations ? { judgeViolations: Object.fromEntries(res.violations.map((v, i) => [survivors[i].label, v])) } : {}),
+    };
+    const common = { ...judged, judge: input.judge.name, permutation: res.permutation, probabilities: res.probabilities, costMicros: { judge: res.costMicros }, ms: { generate: generateMs, judge: Date.now() - tJ } };
     if (res.winner === null) return log(byScore(), { ...common, fallbackUsed: "tie" });
     return log(survivors[res.winner], common);
   } catch (err) {

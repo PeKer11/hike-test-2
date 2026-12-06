@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { forgetChoices } from "@/lib/route-choice/store";
 import { createClient } from "@/lib/supabase/server";
 
 /** Everything Traike has learned about a walker. Each table has an own-row delete policy. */
@@ -31,6 +32,9 @@ export const MEMORY_TABLES = [
   // Places the walker said they already walked (R6-4; the table may not exist yet).
   "walked_places",
 ] as const;
+
+/** Tables the walker's own session cannot touch: deleted with the service role. */
+export const SERVICE_ROLE_TABLES = ["route_choice_events"] as const;
 
 /** Tables that may not exist yet (their migration is not applied): a missing table is not a failure. */
 const OPTIONAL_TABLES: readonly string[] = ["social_profiles", "taste_summaries", "user_blocks", "walked_places"];
@@ -66,6 +70,7 @@ export async function DELETE(): Promise<NextResponse> {
     const { error } = await supabase.from(table).delete().eq("user_id", user.id);
     if (error && !(OPTIONAL_TABLES.includes(table) && isMissingTable(error))) failed.push(table);
   }
+  if (!(await forgetChoices(user.id))) failed.push(...SERVICE_ROLE_TABLES);
   // Blocks the walker made (blocks against them are kept: they protect the other person).
   const { error: blocksError } = await supabase.from("user_blocks").delete().eq("blocker", user.id);
   if (blocksError && !isMissingTable(blocksError)) failed.push("user_blocks");
