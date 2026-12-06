@@ -555,3 +555,179 @@ Where the build differs from §15.2:
 - A background job that throws keeps its whole hold counted against the daily budget.
 
 Open the labelling page: `open scripts/judge/label.html`, pick `tests/llm-eval/judge-bench/taste-pairs.v1.jsonl`, and save the download as `tests/llm-eval/judge-bench/taste-labels.v1.jsonl`.
+
+# §16. What picks the route: a layered, personal selector (2026-12-07)
+
+**The plain answer**
+1. **Sonnet suggests, code decides.** Sonnet (and our own free code) build 2–5 different walks from places that were already found.
+2. **Hard rules in code remove the bad walks first.** That covers the owner's rules plus an alley / back-way check that measures real metres on the real route, and is stricter at night.
+3. **A small personal scorer picks among the rest.** It is our own model, in TypeScript, free, and takes milliseconds. It starts from what most people like and moves toward each walker's own taste as they use the app.
+4. **"But not always"** is handled by letting it sometimes show a close second choice and offering the other option one tap away.
+5. **An LLM never does the final ranking.** It builds walks, explains the pick in one line, and in shadow judges details that code cannot see (for example "romantic"). This scorer is the "own model" from §7; it replaces the judge once it beats it on held-out labels.
+
+### 16.1 Layer 1: hard filters and detectors (code)
+
+**What exists today**
+- `chooseRoute` (`src/lib/route-choice/index.ts`) already drops walks that break a rule, lose a required stop or run more than 5% over the asked time. It also drops duplicates.
+- `detectDefects` (`src/lib/aligner/detectors.ts`) has a `back_way` detector. It fires above 80 m or 10% of the walk by day, and above 40 m or 5% at night.
+- `measureBackWays` (`src/lib/walk/back-ways.ts`) measures real back-way metres. It reads OSM: alley, driveway or parking-aisle service roads; private/no/customers/destination access without `foot=yes`; corridors; indoor or covered ways; footway tunnels. It counts only walking along such a way: within 8 m, within 30° of its direction, ignoring the first and last 12 m (where it meets a street) and ways under 30 m.
+
+**What is broken.** The alley detector never sees any data in the product.
+- `best-of-n.ts:128` builds features with only `stops, verdict, request, pinnedIds, visitMin`. It never passes `backWayM`, `legBackWayM`, `votes` or `detourMin`, so `back_way` and `disliked_place` cannot fire.
+- Back-ways are measured only on the client, after the build, through `/api/route-comfort`, and only for walk A.
+- The walker's `streetLevel` and `tastes` settings live in localStorage (`traike.assistantDefaults.v1`). The server never sees them.
+
+**How to wire it (free)**
+- Every candidate already has `action.geometry` (the route that was checked).
+- In `bestOfN`, after the candidates are generated, make one Overpass `corridorQuery`. Build it from the union of the thinned candidate lines, staying within the 60-point cap, and cache it by line hash.
+- Run `measureBackWays(geometry, ways, corridorLine(geometry))` on each survivor.
+- Split each route at the waypoint indices (reuse the `legKmsFromGeometry` approach) to fill `legBackWayM` per leg.
+- If Overpass fails, leave `backWayM` undefined, which means unknown. Never set it to 0. The judge summary then says "alleys: not checked".
+
+**Night and the walker's street setting**
+- `request.night` is already set in `routeRequest` (`run.ts:83`).
+- Add `request.streetLevel` (sent up from the client defaults):
+  - `shortest`: the detector is off.
+  - `balanced`: today's thresholds.
+  - `main`: the night thresholds, also by day.
+  - At night with `main`: 25 m or 3%.
+- New hard rule: private or no-access ways (not `foot=yes`) for 30 m or more mean the walk cannot win. This goes in `disqualifier()` and needs a new `privateM` field. Plain alleys stay soft (a penalty, not a removal), because a famous stop can sit at the end of one.
+- House stairs only show up in `detail.steps` when the router was asked with an access mode. Add them as a soft `stepsM` feature when present.
+
+**Other free detectors worth adding.** Each one is a number the scorer can use:
+- `walkedBeforeShare`, from `walked_places`
+- `kindsDistinct`
+- the maximum single-stop detour
+
+### 16.2 Layer 2: the personal scorer (pure TypeScript, no ML infrastructure)
+
+**Features.** Each walk becomes about 25 numbers in a new `src/lib/route-choice/ranker-features.ts`:
+- number of stops (log)
+- km
+- totalMin ÷ askedMin
+- loop (0/1) and the end gap in km
+- repeatedKm
+- back-way share and private metres
+- share of stops for each of the 9 kinds of place
+- number of distinct kinds
+- food stops and meal doubling
+- detour sum
+- mean vote
+- share of stops walked before
+- an **interest** score
+- each defect's severity
+
+**Interest data, and the Google limit**
+- `Candidate.rating` and `ratingCount` exist, but only from the assistant's nearby search. `placeScore()` already pulls ratings with few reviews toward an average place.
+- Google's terms (`state.ts:135`): only the place_id may be stored. So Google ratings are used **live, with a fixed global weight**, and never stored or learned per user.
+- The storable interest signal comes from OSM tags (ODbL, may be kept): `wikidata`/`wikipedia` present, `heritage`, `historic=*`, `tourism=attraction|artwork|viewpoint`. Make an `osmInterest` 0..1 per stop. Training rows store only this.
+
+**Model.** The score is a weighted sum of the features. The chance that walk A beats walk B is a logistic function of the difference in their scores.
+- **Global weights** are fit offline by a TypeScript script, `scripts/ranker/fit.ts`, using regularised logistic regression with gradient descent (about 40 lines). Training data:
+  - the 72 owner taste labels
+  - `pairs.v1` injected-defect pairs (clean beats broken)
+  - the §16.1 hard-rule pairs
+  
+  The fitted weights are stored as JSON.
+- **Each walker's weights** are the global weights plus a personal offset. The offset is kept as a mean and a spread for each weight (Bayesian online logistic, Laplace with a diagonal spread). Each labelled pair updates it in O(features) time.
+- With few events, the offset stays near 0 (pulled toward the global weights). It grows only where that walker's evidence is consistent.
+- Stored state is about 2×25 numbers per walker.
+
+**Where a walker's preferences come from**
+
+| Source | How it enters | Weight |
+|---|---|---|
+| Profile / onboarding (`tastes` more/less, `attraction_focus`, `streetLevel`, "usually a loop") | Shifts the walker's starting point directly (for example, park +0.5) | Starting point |
+| What they asked for this time (time, count, kinds, loop, avoid) | Layer 1 filters and detectors. The scorer never overrides it | Hard / defects |
+| Picked the other option, reverted a comfort swap, 👍/👎 on a walk | One pair | 1.0 |
+| Removed / added / swapped a stop before starting | Pair: the edited walk beats the shown walk | 0.7 |
+| Finished the walk vs dropped it early | Pair against the runner-up that was shown | 0.3 |
+| Owner labelling page | Pair | 1.0 (gate set kept apart) |
+
+**"Not always"**
+- When choosing, draw the walker's weights from their spread (Thompson sampling), but only among survivors whose average score is within a small margin of the top one. A clearly worse walk is never shown.
+- Always offer the runner-up as "another option" one tap away.
+- Log the chance each walk had of being shown (`propensity`), so later learning can correct for position bias. This is the Jev failure mode.
+
+**Cold start**
+- Guests, or walkers without `learning_consent = 'granted'`: global weights plus their profile settings plus what they asked for. Nothing is stored.
+- Walkers with consent use the same model; it becomes personal on its own as events arrive. A weight shows as "learned" in settings only after about 5 events.
+
+### 16.3 Layer 3: where an LLM still helps
+
+| Use | LLM? | Why |
+|---|---|---|
+| Finding places and building walk A | Yes (Sonnet, as today) | Understands open-ended requests |
+| Alternative B | Optional (about $0.05) | Diversity. Drop it if the free generators below reach parity (§7 later gate) |
+| Explaining the pick ("shorter loop, one more museum") | Template from feature differences, free. An LLM only for the chat reply that is already being written | |
+| Subjective details from names (romantic, kid-friendly, "too touristy") | Haiku in shadow, as **one feature** (`judgeLean` −1..1), never the decider | It added nothing on taste (18/18/36) |
+| Counting, km, alleys, time, final ranking | **No** | Code is exact, free and testable |
+
+### 16.4 Candidates worth choosing between (diversity)
+
+- Today's candidates: A, B (paid), and C (`variantC`, which fixes one defect).
+- Add free deterministic generators that work from `state.candidates`. Each is checked by the same `build_walk` (`check()` in `best-of-n.ts`):
+  - **D+, "one more":** insert the pool place with the best interest-to-detour ratio, if it still fits the time.
+  - **D−, "shorter":** drop the biggest-detour stop that is not required.
+  - **Dmix:** swap one stop for an unused kind.
+  - **Dcomfort:** same stops, main-streets route (`runComfort`, server side).
+- Keep the top 4 after removing duplicates.
+- Every candidate costs router calls, so cap them with the existing `RoutingBudget` and run them in `after()` while in shadow.
+
+### 16.5 Privacy, consent, forget everything
+
+- Rows are written only for walkers with `learning_consent = 'granted'`. They contain no names, coordinates, Google values or walker text.
+- New migration file `supabase/migrations/20261208100000_route_taste.sql`, which the owner pastes into the SQL editor (safe to paste twice):
+  - `route_taste_weights` (user_id primary key, cascade delete; `model_version`, `mean real[]`, `var real[]`, `n int`, `updated_at`). Row-level security: a walker can select and delete their own row; only the server (service role) can write.
+  - Add `ranker_pick text, ranker_scores jsonb, propensity real, outcome text` to `route_choice_events`.
+- Add both tables to `SERVICE_ROLE_TABLES` in `src/app/api/forget-everything/route.ts`. Revoking consent deletes the weights row.
+- A settings section, "What the app learned about your walks", shows the 3 strongest learned preferences in plain words and has a "Reset" button.
+
+### 16.6 How we show it beats what we have now
+
+1. **Offline, free.** 6-fold cross-validation on the 72 labels, split by axis (each fit sees only training folds). Report agree / disagree / no pick against:
+   - always A
+   - the hand scorer (7/6/59)
+   - the lexicographic rule (46/9/17, but in-sample)
+   - Haiku's cached answers (18/18/36)
+   
+   **Pass:** out-of-fold agreement at least that of the lexicographic rule run out-of-fold, and no more than 9 disagreements. Also 100% on `pairs.v1` H/S1 and no picks on Z (identical twins).
+2. **New labels.** The owner labels pairs from his own shadow builds on a page only he can open (names shown only to him), aiming for 100 or more. The newest 30% are held out and never trained on.
+3. **Shadow.** Log `ranker_pick` next to `handPick`, the judge, and A. Over 200 or more shadow builds, track the online signals: edit rate before starting and the other-option tap rate.
+4. **Promotion gate** (the §7 gate, ranker version):
+   - on held-out owner pairs, at least the best other method +5 points, with a paired-bootstrap 95% CI lower bound above 0
+   - 0 picks that break a hard rule
+   - then the owner's yes
+   
+   Go live for the owner only first, then for consented walkers by user-hash percentage, each on a separate yes.
+
+### 16.7 Build steps (Sonnet; red→green each; `vitest`, `tsc --noEmit`, lint, `deps:check`; flags off; nothing deployed without a yes)
+
+1. **Back-ways into features** (free): corridor fetch, per-leg split, unknown ≠ 0, `streetLevel` and night thresholds, private-access disqualifier, `votes`/`detourMin` wiring. Files: `best-of-n.ts`, `features.ts`, `detectors.ts`, `index.ts`.
+2. **`ranker-features.ts` plus `osmInterest`** (free, pure).
+3. **`scripts/ranker/fit.ts` plus the cross-validation report** (free). It produces `src/lib/route-choice/ranker-weights.v1.json`.
+4. **`ranker.ts`** (score, Thompson pick, ≤80 lines). It goes behind `ROUTE_RANKER=off|shadow|on`, replaces `byScore` only when `on`, and is logged in shadow.
+5. **Generators D+, D−, Dmix, Dcomfort** (free code; router calls run only under the flags).
+6. **Personal layer:** the posterior update, the event mappers (edits, thumbs, other-option tap), and the migration file. Consent-gated, plus forget everything (free code; the owner pastes the SQL).
+7. **Owner labelling page** (free, owner-only).
+8. **Paid shadow run, needs an explicit yes:** owner only, B on, Haiku as a feature. Cap $1/day, and each build within the existing ceiling.
+9. **Promotion:** only through the §16.6 gate and the owner's yes.
+
+### 16.8 Out of scope
+
+- Neural models, embeddings, cloud ML, or fine-tuning any LLM.
+- Storing Google ratings, names or reviews.
+- Learning across walkers ("people like you"). Revisit after 50 or more consenting walkers.
+- Changing what walkers see live before the gate.
+- Mid-walk re-plans.
+
+### 16.9 Owner decisions
+
+1. Code filters plus our own personal scorer pick the route, and the LLM only builds and explains? **Rec: yes.**
+2. Private or no-access paths of 30 m or more are a hard "cannot win", and plain alleys are a penalty (stricter at night and with "main streets")? **Rec: yes.**
+3. Learn from implicit signals (edits, other-option taps, finished walks), only with learning consent? **Rec: yes.**
+4. Interest from OSM tags (storable), with Google rating used live only at a fixed weight? **Rec: yes.** This follows Google's terms.
+5. Sometimes show the close second choice ("not always"), only within the score margin? **Rec: yes.**
+6. Add the free D generators, and drop paid B later if they reach parity? **Rec: yes.**
+7. A "What the app learned" settings section with Reset? **Rec: yes.**
+8. Build steps 1–7 now (free, flags off)? **Rec: yes.** Step 8 needs a separate yes with the $1/day cap.
