@@ -5,6 +5,7 @@ import { handScore } from "@/lib/aligner/scorer";
 import { isBillingError } from "./billing";
 import { disableBestOfNToday, disableJudgeToday } from "./flags";
 import { judgeWithSwap, type RouteJudge } from "./judge";
+import type { RankerInput, RankerResult } from "./ranker";
 import { requestSummary, summarize } from "./summary";
 
 export type Label = "A" | "B" | "C";
@@ -31,6 +32,10 @@ export interface ChoiceLog {
   winner: Label;
   /** What the hand scorer picks, to compare the judge with. */
   handPick: Label;
+  /** The personal scorer's pick, its mean scores and each survivor's chance of being picked (survivor order). */
+  rankerPick?: Label;
+  rankerScores?: number[];
+  propensity?: number[];
   fallbackUsed: "none" | "single" | "tie" | "judge_error" | "no_judge";
   probabilities?: Array<Record<string, number>>;
   /** What the judge itself said, before any fallback; rule ids only, never its prose. */
@@ -57,6 +62,8 @@ export interface ChooseInput<T> {
   judgeTimeoutMs?: number;
   /** Summary format the judge sees (default 1). */
   summaryVersion?: 1 | 2;
+  /** The personal scorer: logged in shadow, replaces the hand scorer when on. */
+  ranker?: { mode: "shadow" | "on"; pick: (walks: RankerInput[]) => RankerResult; bonus?: (c: RouteCandidate<T>) => number };
 }
 
 const withDeadline = <V>(p: Promise<V>, ms: number | undefined): Promise<V | null> =>
@@ -128,18 +135,26 @@ export async function chooseRoute<T>(input: ChooseInput<T>): Promise<{ winner: R
   if (survivors.length === 1) return { winner: survivors[0], all, log: { ...base, survivors: survivors.map((s) => s.label), winner: survivors[0].label, handPick: survivors[0].label, fallbackUsed: "single" } };
 
   const flagsOf = (x: RouteCandidate<T>): DefectCode[] => detectDefects(x.features).map((d) => d.code);
-  const byScore = (): RouteCandidate<T> => {
+  let ranked: RankerResult | null = null;
+  try {
+    ranked = input.ranker?.pick(survivors.map((s) => ({ features: s.features, bonus: input.ranker?.bonus?.(s) }))) ?? null;
+  } catch {
+    ranked = null;
+  }
+  const rankerLog = ranked ? { rankerPick: survivors[ranked.index].label, rankerScores: ranked.scores.map((s) => Math.round(s * 1000) / 1000), propensity: ranked.propensity } : {};
+  const byHand = (): RouteCandidate<T> => {
     try {
       return [...survivors].sort((p, q) => handScore(q.features, detectDefects(q.features)) - handScore(p.features, detectDefects(p.features)) || (p.label === "A" ? -1 : 1))[0];
     } catch {
       return a;
     }
   };
-  const handPick = byScore().label;
+  const byScore = (): RouteCandidate<T> => (ranked && input.ranker?.mode === "on" ? survivors[ranked.index] : byHand());
+  const handPick = byHand().label;
   const log = (winner: RouteCandidate<T>, extra: Partial<ChoiceLog>): { winner: RouteCandidate<T>; log: ChoiceLog; all: RouteCandidate<T>[] } => ({
     winner,
     all,
-    log: { ...base, survivors: survivors.map((s) => s.label), winner: winner.label, handPick, fallbackUsed: "none", ...extra },
+    log: { ...base, survivors: survivors.map((s) => s.label), winner: winner.label, handPick, ...rankerLog, fallbackUsed: "none", ...extra },
   });
 
   if (!input.judge || billingStop || (input.judgeFits && !input.judgeFits())) return log(byScore(), { fallbackUsed: "no_judge" });

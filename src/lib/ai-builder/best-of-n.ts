@@ -9,13 +9,14 @@ import { estimateCallMicros, estimateCostMicros } from "@/lib/llm/pricing";
 import type { ChatMessage, ToolDef, callOpenAiTools } from "@/lib/llm/providers/openai-tools";
 import type { ProviderChoice } from "@/lib/llm/config";
 import type { PlacesGate } from "@/lib/api/places-quota";
-import { stopMinutes, visitMinutesAt, type AssistantState, type BuildAction, type Candidate } from "@/lib/assistant/state";
+import { placeScore, stopMinutes, visitMinutesAt, type AssistantState, type BuildAction, type Candidate } from "@/lib/assistant/state";
 import { runTool } from "@/lib/assistant/tools";
 import { chooseRoute, logChoice, type ChoiceLog, type Generated } from "@/lib/route-choice";
 import { addDailySpend, bestOfNDisabledToday, dailyCapReached, judgeDisabledToday, routeChoiceFlags, type RouteChoiceFlags } from "@/lib/route-choice/flags";
 import { jevJudge } from "@/lib/route-choice/judge-jev";
 import type { RouteJudge } from "@/lib/route-choice/judge";
 import { llmJudge } from "@/lib/route-choice/judge-llm";
+import { GLOBAL_WEIGHTS, RANKER_VERSION, rankerPick } from "@/lib/route-choice/ranker";
 import { choiceRow, storeChoice } from "@/lib/route-choice/store";
 import { detourMinutes, measureStreets } from "@/lib/route-choice/street-facts";
 import { loadWalkerFacts } from "@/lib/route-choice/walker";
@@ -208,12 +209,22 @@ export async function bestOfN(ctx: BestOfNContext): Promise<BestOfNResult> {
     judgeFits: () => ctx.billedMicros + extra + Math.round(flags.judgeCeilingUsd * 1_000_000) <= ctx.ceilingMicros,
     deadlineMs: flags.deadlineMs,
     judgeTimeoutMs: flags.judgeTimeoutMs,
+    ...(flags.ranker !== "off"
+      ? {
+          ranker: {
+            mode: flags.ranker,
+            pick: (walks) => rankerPick(walks, { weights: GLOBAL_WEIGHTS }),
+            // Google ratings only live, at a fixed weight: how much better than an average place the stops look.
+            bonus: (c) => (c.payload.stops.length ? c.payload.stops.reduce((s, x) => s + placeScore(x), 0) / c.payload.stops.length - 4 : 0),
+          },
+        }
+      : {}),
   });
   // Nobody is waiting in shadow, so a B that missed the deadline is awaited to count what it cost.
   if (flags.shadow) await pendingB?.catch(() => undefined);
   extra += log.costMicros.judge;
   addDailySpend(extra);
-  logChoice(OWNER_RULES_VERSION, log, { defectsA: detectDefects(featuresA).map((d) => d.code), costMicros: { B: extra - log.costMicros.judge, judge: log.costMicros.judge }, shadow: flags.shadow });
+  logChoice(OWNER_RULES_VERSION, log, { defectsA: detectDefects(featuresA).map((d) => d.code), costMicros: { B: extra - log.costMicros.judge, judge: log.costMicros.judge }, shadow: flags.shadow, ...(flags.ranker !== "off" ? { ranker: `${flags.ranker}:${RANKER_VERSION}` } : {}) });
   if (ctx.userId) await storeChoice(choiceRow({ userId: ctx.userId, rulesVersion: OWNER_RULES_VERSION, shadow: flags.shadow, costMicros: extra, log, candidates: all }));
   observer?.({ candidates: all.map((c) => ({ label: c.label, features: c.features, defects: detectDefects(c.features).map((d) => d.code) })), log, winner: winner.label, extraMicros: extra });
   return { action: flags.shadow ? ctx.action : winner.payload, extraMicros: extra };
