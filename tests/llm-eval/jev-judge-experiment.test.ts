@@ -33,6 +33,7 @@ import { setBestOfNObserver, type BestOfNEvent } from "@/lib/ai-builder/best-of-
 import { runAiBuild } from "@/lib/ai-builder/run";
 import { estimateCostMicros } from "@/lib/llm/pricing";
 import { toolCallFor } from "@/lib/llm/providers/anthropic-tools";
+import { isBillingError } from "@/lib/route-choice/billing";
 import { resetRouteChoiceState } from "@/lib/route-choice/flags";
 
 // Opt-in and PAID (Sonnet + Jev). Run only with the owner's explicit yes:
@@ -106,7 +107,7 @@ describe.skipIf(!live)("live Jev judge experiment: A (Sonnet), B (Sonnet alterna
           const cause = (err as { cause?: unknown }).cause;
           appendRow(out, { ...base, error: (err as Error).name, cause: String((cause as Error)?.message ?? cause ?? (err as Error).message).slice(0, 300), spentUsd: spend.spentMicros / 1e6 });
           // Owner's no-debt rule: a billing/credit error stops the whole run.
-          if (/credit|billing|balance|quota|payment|402/i.test(`${(err as Error).message} ${(cause as Error)?.message ?? cause ?? ""}`)) {
+          if (isBillingError(err)) {
             aborted = true;
             break;
           }
