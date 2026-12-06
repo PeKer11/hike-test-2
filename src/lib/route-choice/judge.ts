@@ -17,6 +17,12 @@ export interface JudgeAnswer {
   label: string | "tie";
   probabilities: Record<string, number>;
   costMicros: number;
+  /** Raw extras for the benchmark: Jev's own choice/confidence, an LLM judge's violations and reason, or why the answer was unusable. */
+  choice?: string;
+  confidence?: number;
+  violations?: Record<string, string[]>;
+  reason?: string;
+  error?: string;
 }
 
 /** The seam for any judge (Jev now; Gemini / Sol / Haiku later for the tournament). It sees structured summaries only. */

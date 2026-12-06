@@ -18,6 +18,9 @@ export interface JevRequest {
 }
 export interface JevAnswer {
   probabilities: Record<string, number>;
+  /** Jev's own pick and confidence, when the response carries them. */
+  choice?: string;
+  confidence?: number;
 }
 export interface JevResponse {
   answers: Record<string, JevAnswer | undefined>;
