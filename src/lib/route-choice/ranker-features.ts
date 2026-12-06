@@ -32,14 +32,16 @@ export function osmInterest(tags: Record<string, string> | undefined): number {
 }
 
 export function rankerFeatures(f: RouteFeatures): number[] {
-  const n = f.stops.length;
-  const share = (pred: (s: RouteFeatures["stops"][number]) => boolean) => (n ? f.stops.filter(pred).length / n : 0);
-  const mean = (get: (s: RouteFeatures["stops"][number]) => number) => (n ? f.stops.reduce((a, s) => a + get(s), 0) / n : 0);
+  // Somewhere to sleep or an address is where the walk ends, not a visit: it adds no stop and no kind.
+  const visits = f.stops.filter((s) => !s.lodging);
+  const n = visits.length;
+  const share = (pred: (s: RouteFeatures["stops"][number]) => boolean) => (n ? visits.filter(pred).length / n : 0);
+  const mean = (get: (s: RouteFeatures["stops"][number]) => number) => (n ? visits.reduce((a, s) => a + get(s), 0) / n : 0);
   const detours = f.stops.map((s) => s.detourMin ?? 0);
   const severity: Partial<Record<DefectCode, number>> = {};
   for (const d of detectDefects(f)) severity[d.code] = (severity[d.code] ?? 0) + d.severity;
   let doubling = 0;
-  for (let i = 1; i < n; i += 1) if (f.stops[i].category === "food" && f.stops[i - 1].category === "food") doubling += 1;
+  for (let i = 1; i < n; i += 1) if (visits[i].category === "food" && visits[i - 1].category === "food") doubling += 1;
   return [
     Math.log(1 + n),
     f.km,
@@ -50,8 +52,8 @@ export function rankerFeatures(f: RouteFeatures): number[] {
     f.backWayShare ?? 0,
     (f.privateM ?? 0) / 1000,
     ...KINDS.map((k) => share((s) => s.category === k)),
-    new Set(f.stops.map((s) => s.category)).size,
-    f.stops.filter((s) => s.category === "food").length,
+    new Set(visits.map((s) => s.category)).size,
+    visits.filter((s) => s.category === "food").length,
     doubling,
     detours.reduce((a, b) => a + b, 0) / 60,
     Math.max(0, ...detours) / 60,

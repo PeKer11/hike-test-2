@@ -68,3 +68,12 @@ describe("rankerFeatures", () => {
     expect(FEATURE_NAMES.join(" ")).not.toMatch(/rating|name|lat|lng|google/i);
   });
 });
+
+describe("rankerFeatures and lodging", () => {
+  it("somewhere to sleep is not a visit: no stop, no kind", () => {
+    const v = vec(feat([stop("a", "park"), stop("h", "other", { lodging: true })]));
+    expect(v.logStops).toBeCloseTo(Math.log(2));
+    expect(v.kindsDistinct).toBe(1);
+    expect(v.share_park).toBe(1);
+  });
+});
