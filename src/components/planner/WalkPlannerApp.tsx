@@ -674,6 +674,11 @@ export function WalkPlannerApp({
   const setRatedLayer = (on: boolean) => {
     setTopRatedState(on);
     saveLayer("rated", on);
+    // "Places" needs the layer, so turning the layer off turns it off too (a pressed pill must be able to switch the layer off).
+    if (!on && googleAll) {
+      setGoogleAllState(false);
+      saveLayer("all", false);
+    }
     if (on) setRatedTap((n) => n + 1);
   };
   // "Places" (was "All from Google"): the same search, every place it returned. It needs the Google layer, so it turns that on too.
@@ -1726,6 +1731,8 @@ export function WalkPlannerApp({
   };
   // Phone only: hide the side panel so the map fills the screen.
   const [mapFull, setMapFull] = useState(false);
+  // The phone's Back closes the Plan's full map, as it does the walk's.
+  useBackToClose(!walkMode && mapFull, () => setMapFull(false), "traikePlanMap");
   // The path the Plan map fits itself to after a build; a saved walk opened on the map takes the view over.
   const [planFit, setPlanFit] = useState<Coordinates[] | undefined>(undefined);
   useEffect(() => {

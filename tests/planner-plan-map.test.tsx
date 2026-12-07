@@ -121,4 +121,17 @@ describe("the Plan map", () => {
     expect(screen.getByRole("button", { name: "Back to plan" })).toBeTruthy();
   });
 
+  it("the phone's Back closes the full map", async () => {
+    answer = plan([A, B, C]);
+    render(<WalkPlannerApp />);
+    await act(async () => {});
+    fireEvent.click(fullMapButtons()[0]);
+    expect(screen.getByRole("button", { name: "Back to plan" })).toBeTruthy();
+    await act(async () => {
+      window.history.back();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(screen.queryByRole("button", { name: "Back to plan" })).toBeNull();
+    expect(classes(mapBlock())).not.toContain("h-full");
+  });
 });
