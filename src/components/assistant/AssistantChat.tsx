@@ -31,6 +31,7 @@ import { readFreshPosition } from "@/lib/geo/fresh-fix";
 import { haversineDistance } from "@/lib/utils/geo";
 import { useFocusMemory } from "./useFocusMemory";
 import { activeFocus, focusName, type FocusType, type WalkFocus } from "@/lib/assistant/focus";
+import { OFFER_TAP_SAME_START_M } from "@/lib/assistant/offers";
 import type { Attraction, AttractionCategory, Coordinates } from "@/lib/types";
 import { ACCESS_PROFILES } from "@/lib/walk/access";
 import { googleKindTags } from "@/lib/places/google-kind";
@@ -82,6 +83,8 @@ export interface AssistantBuild {
   endExplicit?: boolean;
   /** Kinds of place the walker said no to in the chat: the walk keeps them as its own constraint. */
   excludedCategories?: AttractionCategory[];
+  /** The loop is the app's own default for an open walk (not the walker's): the walk's plan state does not hold it as a rule. */
+  appLoop?: boolean;
 }
 
 interface AssistantChatProps {
@@ -809,12 +812,13 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
       const here = originIsHere && !walkingRef.current;
       if (here && origin) {
         const fresh = await readFreshPosition();
-        if (fresh && haversineDistance(fresh, origin) > 30) {
+        // A tap on a chip keeps the start the chip was checked from, unless the walker really moved.
+        if (fresh && haversineDistance(fresh, origin) > (override && !override.limits ? OFFER_TAP_SAME_START_M : 30)) {
           sendOrigin = fresh;
           onSetOrigin(fresh, "here");
         }
       }
-      const body = JSON.stringify({ chatId, message: typed, ...(primary ? { primary } : {}), ...(removedAccessRef.current ? { clearAccess: true } : {}), ...(currentWalk ? { current: currentWalk } : {}), origin: sendOrigin, ...(here && sendOrigin ? { originHere: true } : {}), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, defaults, ...(queuedRef.current.length ? { queued: queuedRef.current } : {}), ...(walkingRef.current ? { walking: true } : {}), ...(sentImages.length ? { images: sentImages } : {}), ...(override?.limits ? { limits: override.limits } : {}), ...(isExploreRequest(typed) ? { explore: true } : {}) });
+      const body = JSON.stringify({ chatId, message: typed, ...(primary ? { primary } : {}), ...(removedAccessRef.current ? { clearAccess: true } : {}), ...(currentWalk ? { current: currentWalk } : {}), origin: sendOrigin, ...(here && sendOrigin ? { originHere: true } : {}), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, defaults, ...(queuedRef.current.length ? { queued: queuedRef.current } : {}), ...(walkingRef.current ? { walking: true } : {}), ...(sentImages.length ? { images: sentImages } : {}), ...(override ? { chip: true } : {}), ...(override?.limits ? { limits: override.limits } : {}), ...(isExploreRequest(typed) ? { explore: true } : {}) });
       // 409 "busy": an earlier turn of this user is still finishing on the server (e.g. one that was stopped).
       // Wait for it instead of leaving an unanswered bubble; Stop still cancels the wait.
       let response: Response;
@@ -876,6 +880,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
           paceExplicit: data.action.paceStated === true,
           endExplicit: data.action.endStated === true,
           ...(data.action.excludedCategories?.length ? { excludedCategories: data.action.excludedCategories } : {}),
+          ...(params.appLoop && params.endDistanceKm === 0 ? { appLoop: true } : {}),
           walkingPaceMinPerKm: (params.paceMinPerKm ?? DEFAULT_PACE) * (params.access ? ACCESS_PROFILES[params.access].paceFactor : 1),
           radiusMeters: (params.radiusKm ?? NO_LIMIT_RADIUS_KM) * 1000,
           maxEndDistanceFromOriginMeters:

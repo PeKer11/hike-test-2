@@ -3,7 +3,7 @@
  * server enforces each hard one. To add a correction: append it to tests/llm-eval/corrections.jsonl, cite it in a rule here
  * (or add a rule), bump OWNER_RULES_VERSION; a hard rule also needs server enforcement and a named test.
  */
-export const OWNER_RULES_VERSION = "2026-12-06.1";
+export const OWNER_RULES_VERSION = "2026-12-07.1";
 
 export interface OwnerRule {
   id: string;
@@ -32,6 +32,7 @@ export const OWNER_RULES: OwnerRule[] = [
   { id: "R12", text: "Keep pinned and asked stops, and the good stops, when changing something else.", sources: ["C06", "C11", "C12"], enforced: "server", where: "run.ts pinned check", test: "tests/ai-builder-run.test.ts" },
   { id: "R13", text: "Smallest change. Decide by default; ask no question that has a sensible default.", sources: ["assistant/prompt.ts owner decisions"], enforced: "prompt" },
   { id: "R14", text: "A fix must not create a new problem: no new rule broken, no longer walk.", sources: ["12-04 round-2 conditions"], enforced: "detector", where: "best-of-N filter" },
+  { id: "R15", text: "An open walk is a loop of 2-3 stops with as little repeated street as possible. It is soft: never a refusal; \"not a loop\" turns it off.", sources: ["C24"], enforced: "server", where: "default-shape.ts; rule-verdict soft no_repeat", test: "tests/assistant-default-shape.test.ts" },
 ];
 
 /** The sheet as prompt text: one line per rule. */

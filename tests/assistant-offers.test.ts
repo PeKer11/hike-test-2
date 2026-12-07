@@ -190,3 +190,50 @@ describe("what the walker reads after a tap, and a cut-off closing note (Binyami
     expect(r.reply).not.toContain("בודק את מזג האוויר");
   });
 });
+
+describe("B2: the kind of chip tapped is a fixed name", () => {
+  it("names the kind from what the chip sets, never from its text", async () => {
+    const { chipKind } = await import("@/lib/assistant/offers");
+    const base = { label: "x", stopIds: ["c1"], walkKm: 1, totalMin: 10 };
+    expect(chipKind({ ...base, set: { startNow: true, weatherAnswered: true } })).toBe("start_now");
+    expect(chipKind({ ...base, set: { startAt: 5 } })).toBe("start_at");
+    expect(chipKind({ ...base, set: { drop: ["noRepeat"] } })).toBe("give_up_noRepeat");
+    expect(chipKind({ ...base, set: { acceptRoughKm: 1 } })).toBe("give_up_surface");
+    expect(chipKind({ ...base, set: { weatherAnswered: true } })).toBe("keep_start");
+    expect(chipKind({})).toBe("stops");
+  });
+});
+
+describe("B4: every remembered check keeps its line", () => {
+  it("building the oldest of three checked sets reuses its stored line and routes nothing", async () => {
+    let st = state();
+    for (const ids of [["c1"], ["c2"], ["c1", "c2"]]) st = (await runTool("estimate_walk", JSON.stringify({ stop_ids: ids }), st)).state;
+    expect(st.checks).toHaveLength(3);
+    for (const c of st.checks!) expect(c.geometry?.length).toBeGreaterThan(1);
+    routed.mockClear();
+    const built = await runTool("build_walk", JSON.stringify({ stop_ids: ["c1"] }), st);
+    expect(routed).not.toHaveBeenCalled();
+    expect(built.action?.geometry?.length).toBeGreaterThan(1);
+  });
+});
+
+describe("B6: with no route from the router, the time limit still applies to the estimate", () => {
+  const down = () => {
+    router = (() => {
+      throw new Error("router down");
+    }) as never;
+  };
+  it("a loop over its time limit is refused on the estimate, not built unchecked", async () => {
+    down();
+    const r = await runTool("build_walk", JSON.stringify({ stop_ids: ["c1", "c2"] }), state({ endDistanceKm: 0, timeMinutes: 20 }));
+    expect(r.action).toBeUndefined();
+    const out = JSON.parse(r.output);
+    expect(out.verdict.unavailable).toBe(true);
+    expect(out.verdict.rules.find((x: { rule: string }) => x.rule === "time")).toMatchObject({ status: "not_met" });
+  });
+  it("within the limit it is still built, the time rule only 'partial' (estimate)", async () => {
+    down();
+    const r = await runTool("build_walk", JSON.stringify({ stop_ids: ["c1", "c2"] }), state({ endDistanceKm: 0, timeMinutes: 300 }));
+    expect(r.action).toBeDefined();
+  });
+});

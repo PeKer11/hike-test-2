@@ -16,6 +16,10 @@ export interface WalkParams {
   paceMinPerKm?: number;
   /** Never walk the same street twice. */
   noRepeat?: boolean;
+  /** The loop (endDistanceKm 0) and its noRepeat are the app's default for an open walk, not the walker's rule: they never refuse a build (default-shape.ts). Stored. */
+  appLoop?: boolean;
+  /** The walker said "not a loop" / one way: the default loop stays off for this chat. Stored. */
+  noLoop?: boolean;
   /** Street names the walker does not want to walk along. */
   avoidStreets?: string[];
   /** Avoid roads OSM marks as unsafe on foot. */
@@ -182,7 +186,7 @@ export interface AssistantState {
   avoid?: { placeIds: string[]; spots: Coordinates[] };
   /** Safety rules a tool call tried to drop: refused until the walker's next message is exactly the confirm button `label` ("armed"). */
   safetyClear?: { rules: string[]; armed: boolean; label?: string };
-  /** Recent route checks (verdict + visiting order), so build_walk reuses what estimate_walk found. In-memory only. Only the newest check keeps its route geometry. */
+  /** Recent route checks (verdict + visiting order), so build_walk reuses what estimate_walk found. In-memory only (dropped before the state is stored or sent). All kept checks keep their route geometry. */
   checks?: Array<{ key: string; verdict: Verdict; orderIds: string[]; geometry?: Coordinates[] }>;
   /** The ways forward the server offered in its last reply; good for the walker's next message only. Stored. */
   offer?: Offer;
@@ -212,6 +216,10 @@ export interface AssistantState {
   paceSetThisTurn?: boolean;
   /** Set when the walker stated an end limit this turn ("back where I started"); only then does a mid-walk build apply it. Never stored. */
   endSetThisTurn?: boolean;
+  /** This turn's build is the app's default loop: how much street it repeats, or that it had to be built without the loop. In-memory only. */
+  appShape?: { repeatKm?: number; open?: boolean };
+  /** The default loop was already tried and let go this call: do not apply it again. In-memory only. */
+  appLoopTried?: boolean;
   /** Set when the walker added a "no X" this turn: a stop already on the walk no longer counts as theirs to keep. Never stored. */
   excludeSetThisTurn?: boolean;
 }

@@ -453,6 +453,8 @@ export function WalkPlannerApp({
   const planStateRef = useRef<PlanState | null>(null);
   const statedBudgetRef = useRef<number | undefined>(undefined);
   const statedExcludedRef = useRef<AttractionCategory[]>([]);
+  /** The walk is a loop only because the planner chat chose it for an open walk: its plan state does not hold the loop as a rule. */
+  const appLoopRef = useRef(false);
   const applyPlanOps = (ops: PlanOp[]) => {
     if (!planStateRef.current || ops.length === 0) return;
     planStateRef.current = applyOps(planStateRef.current, ops, Date.now(), { visitedIds: visitTrackerRef.current?.visitedIds }).state;
@@ -1450,6 +1452,7 @@ export function WalkPlannerApp({
     planStateRef.current = null;
     statedBudgetRef.current = undefined;
     statedExcludedRef.current = [];
+    appLoopRef.current = false;
   };
 
   // Full reset — the same teardown behind "Clear All" (advanced) and
@@ -1839,6 +1842,8 @@ export function WalkPlannerApp({
       /** Route rules from the assistant; remembered so automatic rebuilds keep them. */
       routeRules?: AssistantBuild["routeRules"];
       pinnedIds?: string[];
+      /** The pins are the chat's checked stops (a fresh chat build): only a stop really dropped is worth the over-budget warning. */
+      chatPins?: boolean;
       fillRemainingTime?: boolean;
       heading?: number;
       /** Walk again: this build is another run of an existing saved walk, not a new history entry. */
@@ -2145,7 +2150,7 @@ export function WalkPlannerApp({
           const droppedPins = data.droppedAttractions.filter((a) =>
             activePinnedIds.includes(a.id),
           );
-          if (!data.feasible || droppedPins.length > 0) {
+          if ((!data.feasible && !options?.chatPins) || droppedPins.length > 0) {
             setPinnedTimeWarning(
               walkCopy.rebuild[uiLang === "he" ? "he" : "en"].pinnedWarning(Math.round(input.availableMinutes)),
             );
@@ -3584,7 +3589,8 @@ export function WalkPlannerApp({
       noteWalkStops(plan.orderedAttractions);
       // An unanswered question about the last walk would sit over the new one.
       setFeedbackAttractions(null);
-      const seeded = seedPlanState(plan, walkInputRef.current ?? { origin: walkGeometryRef.current[0] }, Date.now(), { budgetMin: statedBudgetRef.current });
+      const seedInput = walkInputRef.current ?? { origin: walkGeometryRef.current[0] };
+      const seeded = seedPlanState(plan, appLoopRef.current ? { ...seedInput, maxEndDistanceFromOriginMeters: undefined } : seedInput, Date.now(), { budgetMin: statedBudgetRef.current });
       // Kinds the planner chat heard "no" to before the walk stay excluded on it.
       planStateRef.current = applyOps(seeded, statedExcludedRef.current.map((category) => ({ op: "exclude_category" as const, category })), Date.now()).state;
     }
@@ -5396,6 +5402,7 @@ export function WalkPlannerApp({
                     // A time the walker stated before the walk is its budget once it starts.
                     if (build.timeExplicit) statedBudgetRef.current = build.availableMinutes;
                     statedExcludedRef.current = build.excludedCategories ?? [];
+                    appLoopRef.current = build.appLoop === true;
                     return handleBuildWalk(
                       {
                         origin: build.origin,
@@ -5406,7 +5413,7 @@ export function WalkPlannerApp({
                       },
                       // Only the stops Sol checked: the queued saved places were shown to it every turn, so one it left out
                       // did not fit (or was refused); adding it back here would build a walk nobody checked.
-                      { keepAttractions: stops, fixedOrder: build.fixedOrder, presetGeometry: build.geometry, presetAccess: build.routeRules?.access, aiDecided: true, fillRemainingTime: false, routeRules: build.routeRules, autoResume: walkPhaseRef.current === "walking" },
+                      { keepAttractions: stops, pinnedIds: stops.map((s) => s.id), chatPins: true, fixedOrder: build.fixedOrder, presetGeometry: build.geometry, presetAccess: build.routeRules?.access, aiDecided: true, fillRemainingTime: false, routeRules: build.routeRules, autoResume: walkPhaseRef.current === "walking" },
                     ).then((p) => p !== null);
                   }}
                   getCurrentWalk={() => {

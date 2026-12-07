@@ -92,7 +92,7 @@ describe("route check", () => {
     const g = [origin, north, origin];
     details.set(g, { named: [{ name: "הנביאים", path: [origin, north] }], stateRoads: null });
     route = async () => g;
-    const st = state({ avoidStreets: ["רחוב הנביאים"] });
+    const st = state({ avoidStreets: ["רחוב הנביאים"], noLoop: true });
     const est = await call("estimate_walk", { stop_ids: ["c1", "c2"] }, st);
     expect(est.out.verdict.rules.find((r: { rule: string }) => r.rule === "avoid_streets").status).toBe("not_met");
   });

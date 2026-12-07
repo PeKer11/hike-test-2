@@ -22,8 +22,11 @@ import { currentWalkNote, parseCurrentWalk, seedCurrentWalk, seedWalkingParams }
 import { getPreferredCategoryWeights, getProfileDefaults } from "@/lib/preferences/preference-store";
 import { runAssistantTurn, TurnCancelledError, type TurnMessage, type TurnResult } from "@/lib/assistant/turn";
 import { isHandoff, isOfferTap, runOfferTurn } from "@/lib/assistant/offer-turn";
+import { OFFER_TAP_SAME_START_M } from "@/lib/assistant/offers";
+import { dropAppLoop } from "@/lib/assistant/default-shape";
+import { haversineDistance } from "@/lib/utils/geo";
 import { isShapeMessage, runShapeTurn } from "@/lib/assistant/shape-turn";
-import { noRetraceFromText, routeShapeFromText } from "@/lib/walk/chat/constraints";
+import { noRetraceFromText, planningBudgetFromText, planningExclusionsFromText, routeShapeFromText } from "@/lib/walk/chat/constraints";
 import { buildMemoryNote } from "@/lib/preferences/memory-note";
 import { runMeteredTurn } from "@/lib/llm/llm-client";
 import { ceilingMicros } from "@/lib/llm/pricing";
@@ -73,6 +76,8 @@ interface AssistantRequest {
   explore?: unknown;
   /** The walker's IANA time zone, for every clock rule. */
   timeZone?: unknown;
+  /** The message is the words of a tapped chip (or the limits box), not typed by the walker: it sets no rules. */
+  chip?: unknown;
   /** The walk on the map right now (plan, saved preview or live walk), so "extend" knows what to extend. */
   current?: unknown;
 }
@@ -229,6 +234,9 @@ export async function POST(request: Request): Promise<NextResponse> {
   // Mid-walk the walker has moved: plan from here, not from where the chat first started.
   // The client always sends the start it shows (and mirrors any start the model sets), so the last explicit pick wins.
   if (origin) state = { ...state, origin };
+  // A tap on one of the app's own chips builds from the start the chip was checked from: a phone's GPS wandering a few
+  // metres must not turn it into a different route. Only a walker who really moved (far) plans from where they are.
+  if (origin && state.offer && images.length === 0 && isOfferTap(state, typed) && haversineDistance(state.offer.origin, origin) <= OFFER_TAP_SAME_START_M) state = { ...state, origin: state.offer.origin };
   // A saved walk opened on the map is extended from its own start (a live walk keeps the walker's position).
   if (currentWalk?.source === "saved" && body.walking !== true) state = { ...state, origin: currentWalk.start };
   // Mid-walk `origin` is where the walker stands: a loop closes where the walk began.
@@ -238,6 +246,12 @@ export async function POST(request: Request): Promise<NextResponse> {
     const l = body.limits as Record<string, unknown>;
     const pick = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v < 10000 ? v : undefined);
     // "Back to start" in the limits box is a loop, and a loop walks no street twice (as set_walk_params does).
+    // The box answers where the walk ends: a loop picked there is the walker's own; anything else ends the app's default.
+    if (state.params.appLoop) {
+      state = { ...state };
+      if (l.endDistanceKm === 0) state.params = { ...state.params, appLoop: undefined };
+      else dropAppLoop(state);
+    }
     const newLoop = l.endDistanceKm === 0 && state.params.endDistanceKm !== 0 && state.params.noRepeat === undefined;
     if (newLoop) state = { ...state, noRepeatFromLoop: true, params: { ...state.params, noRepeat: true } };
     state = {
@@ -310,13 +324,46 @@ export async function POST(request: Request): Promise<NextResponse> {
       ...state,
       endSetThisTurn: true,
       ...(said ? { noRepeatFromLoop: undefined } : implied ? { noRepeatFromLoop: true } : {}),
-      params: { ...state.params, endDistanceKm: 0, ...(implied || said ? { noRepeat: true } : {}) },
+      // The walker's own loop: strict, whatever the app's default was, and "not a loop" no longer holds.
+      params: { ...state.params, endDistanceKm: 0, appLoop: undefined, noLoop: undefined, ...(implied || said ? { noRepeat: true } : {}) },
     };
     shapeNote = `\nSet from the walker's words this turn: loop${state.params.noRepeat ? ", no street twice" : ""}. Do not clear them.`;
   } else if (!shapeTurn && images.length === 0 && shape.loop !== true && shape.noRepeat) {
     // "No street twice" alone says nothing about where the walk ends.
-    state = { ...state, noRepeatFromLoop: undefined, params: { ...state.params, noRepeat: true } };
+    state = { ...state, noRepeatFromLoop: undefined, params: { ...state.params, noRepeat: true, appLoop: undefined } };
     shapeNote = "\nSet from the walker's words this turn: no street twice. Do not clear it.";
+  }
+  // "Not a loop" / one way: the app's default loop (and a loop asked for earlier) goes, and stays off for this chat.
+  if (!shapeTurn && images.length === 0 && body.walking !== true && shape.loop === false) {
+    state = { ...state, params: { ...state.params, noLoop: true } };
+    if (state.params.endDistanceKm === 0) {
+      const { endDistanceKm: _end, appLoop: _app, ...params } = state.params;
+      if (state.noRepeatFromLoop) delete params.noRepeat;
+      state = { ...state, noRepeatFromLoop: undefined, params };
+    }
+    shapeNote += "\nSet from the walker's words this turn: not a loop. Do not set a loop again unless they ask for one.";
+  }
+
+  // The time limit and the kinds of place the walker does not want, read from the typed words (the model may forget to
+  // call set_walk_params, and an unset time plans with the 8-hour maximum). A later time replaces an earlier one; a
+  // tapped chip or the limits box sets nothing. Before the walk only: mid-walk the walk's own plan ops read them.
+  if (!shapeTurn && images.length === 0 && body.walking !== true && body.chip !== true) {
+    const minutes = planningBudgetFromText(walkerWords);
+    const kinds = planningExclusionsFromText(walkerWords);
+    const said: string[] = [];
+    if (minutes !== null) {
+      state = { ...state, limitsSettled: true, timeSetThisTurn: true, params: { ...state.params, timeMinutes: minutes } };
+      said.push(`time limit ${minutes} min`);
+    }
+    if (kinds.length) {
+      state = {
+        ...state,
+        excludeSetThisTurn: true,
+        exclude: { categories: [...new Set([...(state.exclude?.categories ?? []), ...kinds])].slice(0, 10), placeIds: state.exclude?.placeIds ?? [] },
+      };
+      said.push(`no ${kinds.join(", ")}`);
+    }
+    if (said.length) shapeNote += `\nSet from the walker's words this turn: ${said.join("; ")}. Keep these, unless the words clearly meant something else (how near a place is, how long a stop lasts, a clock time): then set the right value with set_walk_params.`;
   }
 
   // The attraction types that lead the walk are a rule the server enforces. In order: the buttons tapped now (they also
@@ -463,7 +510,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           ? state.accessFrom
           : accessSource(access, [...history.filter((m) => m.role === "user").map((m) => m.content), summary ?? ""], memory.facts),
     };
-    const { knownFacts: _facts, loopHome: _home, checks: _checks, lastOffer: _lastOffer, appSets: _appSets, otherAsked: _otherAsked, focusShort: _focusShort, accessAllowed: _accessAllowed, ...turnState } = result.turn.state;
+    const { knownFacts: _facts, loopHome: _home, appShape: _appShape, appLoopTried: _appTried, checks: _checks, lastOffer: _lastOffer, appSets: _appSets, otherAsked: _otherAsked, focusShort: _focusShort, accessAllowed: _accessAllowed, ...turnState } = result.turn.state;
     await supabase.from("assistant_messages").insert([
       { chat_id: chatId, user_id: user.id, role: "user", content: message },
       { chat_id: chatId, user_id: user.id, role: "assistant", content: reply },

@@ -76,6 +76,8 @@ const DRIFT_KM = 0.3;
 const DRIFT_SHARE = 0.1;
 /** Further than this from where the options were checked, their stored lines no longer start at the walker. */
 export const OFFER_ORIGIN_M = 50;
+/** A tap on a chip builds from the offer's own start while the walker is within this distance of it. */
+export const OFFER_TAP_SAME_START_M = 300;
 /** Rules whose answer depends on the clock: a new start time makes an older verdict stale. */
 export const CLOCK_RULES = new Set<RuleId>(["open_hours", "stop_time", "end_by", "meal", "transit"]);
 
@@ -137,6 +139,17 @@ export function reasonLine(draft: OfferDraft, hebrew: boolean): string {
 }
 
 export const needsFreshCheck = (o: OfferOption, setsClock: boolean): boolean => setsClock && Boolean(o.verdict?.rules.some((r) => CLOCK_RULES.has(r.rule)));
+
+/** A fixed name for the kind of chip tapped, for the server log (never its text). */
+export function chipKind(o: { set?: OfferOption["set"] }): string {
+  const set = o.set ?? {};
+  if (set.startAt !== undefined) return "start_at";
+  if (set.startNow) return "start_now";
+  if (set.drop?.length) return `give_up_${set.drop[0]}`;
+  if (set.acceptRoughKm !== undefined) return "give_up_surface";
+  if (set.weatherAnswered) return "keep_start";
+  return "stops";
+}
 
 export const matchOption = (offer: Offer | undefined, message: string): number => offer?.options.findIndex((o) => o.label === message.trim()) ?? -1;
 
