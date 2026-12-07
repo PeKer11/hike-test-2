@@ -13,6 +13,7 @@ import { placeScore, stopMinutes, visitMinutesAt, type AssistantState, type Buil
 import { runTool } from "@/lib/assistant/tools";
 import { chooseRoute, logChoice, type ChoiceLog, type Generated, type Label } from "@/lib/route-choice";
 import { addDailySpend, bestOfNDisabledToday, dailyCapReached, judgeDisabledToday, routeChoiceFlags, type RouteChoiceFlags } from "@/lib/route-choice/flags";
+import { bestOfNDailyCap, type BestOfNDailyCap } from "@/lib/route-choice/daily-cap";
 import { jevJudge } from "@/lib/route-choice/judge-jev";
 import type { RouteJudge } from "@/lib/route-choice/judge";
 import { llmJudge } from "@/lib/route-choice/judge-llm";
@@ -72,6 +73,8 @@ export interface BestOfNContext {
   fetchWays?: (line: Coordinates[]) => Promise<BackWay[]>;
   /** Test seam; default is the router (Dcomfort only, under ROUTE_GENERATORS). */
   directions?: typeof getDirections;
+  /** Test seam; default is the shared llm_usage store. */
+  dailyCap?: BestOfNDailyCap;
 }
 
 const overpassWays = async (line: Coordinates[]) => parseBackWays((await runOverpassQuery(corridorQuery(line))) as unknown as Parameters<typeof parseBackWays>[0]);
@@ -141,7 +144,24 @@ export function judgeFor(flags: RouteChoiceFlags): { judge: RouteJudge; summaryV
 export async function bestOfN(ctx: BestOfNContext): Promise<BestOfNResult> {
   const flags = ctx.flags ?? routeChoiceFlags();
   const keepA: BestOfNResult = { action: ctx.action, extraMicros: 0 };
-  if (dailyCapReached(flags) || bestOfNDisabledToday()) return keepA;
+  if (dailyCapReached(flags) || bestOfNDisabledToday() || !verdictOf(ctx.output)) return keepA;
+  // The day's cap lives in the shared usage store (fail closed). B and the judge must fit what is left of the build's ceiling, so that is the hold.
+  const cap = ctx.dailyCap ?? bestOfNDailyCap(undefined, flags.dailyUsd);
+  const hold = Math.max(0, ctx.ceilingMicros - ctx.billedMicros);
+  if (!(await cap.reserve(hold))) return keepA;
+  let spent: number | null = null;
+  try {
+    const out = await compareWalks(ctx, flags);
+    spent = out.extraMicros;
+    return out;
+  } finally {
+    // A throw keeps the whole hold: what B cost is then unknown.
+    await cap.settle(spent ?? hold, hold);
+  }
+}
+
+async function compareWalks(ctx: BestOfNContext, flags: RouteChoiceFlags): Promise<BestOfNResult> {
+  const keepA: BestOfNResult = { action: ctx.action, extraMicros: 0 };
   const verdictA = verdictOf(ctx.output);
   if (!verdictA) return keepA;
   const walker = ctx.userId ? await loadWalkerFacts(ctx.userId) : null;

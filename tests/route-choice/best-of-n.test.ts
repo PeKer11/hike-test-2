@@ -21,6 +21,8 @@ vi.mock("@/lib/assistant/tools", () => ({
 
 import { routeRequest, runAiBuild } from "@/lib/ai-builder/run";
 import { resetRouteChoiceState } from "@/lib/route-choice/flags";
+import { setBestOfNCapStore } from "@/lib/route-choice/daily-cap";
+import { memoryUsageStore } from "../helpers/usage-store";
 
 const choice = { provider: "openai", model: "gpt-6.1-sol" } as never;
 const req = (over = {}) => ({ origin: { lat: 0, lng: 0 }, reason: "a new walk", params: { timeMinutes: 60 }, keep: [], pinnedIds: [], visitedIds: [], preferredCategories: ["food", "museum"], ...over });
@@ -39,9 +41,13 @@ const script = () => {
 
 beforeEach(() => {
   resetRouteChoiceState();
+  setBestOfNCapStore(memoryUsageStore().store);
   vi.spyOn(console, "info").mockImplementation(() => undefined);
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  setBestOfNCapStore(undefined);
+});
 
 const on = () => {
   vi.stubEnv("ROUTE_BEST_OF_N", "1");
@@ -78,6 +84,35 @@ describe("best-of-N inside runAiBuild", () => {
     expect(out.billedMicros).toBeGreaterThan(0);
     const logged = vi.mocked(console.info).mock.calls.find((c) => c[0] === "[route-choice]");
     expect(String(logged?.[1])).not.toMatch(/F1|P1|M1/);
+  });
+  it("no usage store: no B call, A returned (fail closed, even with LLM_BUDGET_FAIL_OPEN)", async () => {
+    on();
+    vi.stubEnv("LLM_BUDGET_FAIL_OPEN", "1");
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    setBestOfNCapStore(null);
+    const s = script();
+    const out = await runAiBuild(req(), choice, undefined, s.call as never, undefined, undefined, { userId: "u1" });
+    expect(s.names).toEqual(["loop", "loop"]);
+    expect(out.stops.map((x) => x.name)).toEqual(["P1", "P2"]);
+  });
+  it("the day's cap is read from the shared store: spent elsewhere means no B here", async () => {
+    on();
+    const { store } = memoryUsageStore();
+    await store.bump("route:best-of-n", new Date().toISOString().slice(0, 10), 1, 1_000_000);
+    setBestOfNCapStore(store);
+    const s = script();
+    await runAiBuild(req(), choice, undefined, s.call as never, undefined, undefined, { userId: "u1" });
+    expect(s.names).not.toContain("propose_alternatives");
+  });
+  it("B's real cost is settled in the shared store", async () => {
+    on();
+    const { store, rows } = memoryUsageStore();
+    setBestOfNCapStore(store);
+    const s = script();
+    await runAiBuild(req(), choice, undefined, s.call as never, undefined, undefined, { userId: "u1" });
+    const row = [...rows.entries()].find(([k]) => k.startsWith("route:best-of-n|"))![1];
+    expect(row.cost).toBeGreaterThan(0);
+    expect(row.cost).toBeLessThan(100_000);
   });
   it("shadow: computes and logs but returns A", async () => {
     on();

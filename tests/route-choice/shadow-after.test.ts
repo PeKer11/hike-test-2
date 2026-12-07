@@ -35,6 +35,8 @@ import { runAiBuild } from "@/lib/ai-builder/run";
 import { POST } from "@/app/api/ai-walk-plan/route";
 import { aiBuildUserRateLimiter } from "@/lib/api/rate-limit";
 import { addDailySpend, resetRouteChoiceState } from "@/lib/route-choice/flags";
+import { setBestOfNCapStore } from "@/lib/route-choice/daily-cap";
+import { memoryUsageStore } from "../helpers/usage-store";
 
 const tc = (name: string, args: unknown) => ({ content: "done", inTok: 100, outTok: 10, toolCalls: [{ id: `t-${name}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] });
 let bCalls = 0;
@@ -59,6 +61,7 @@ const shadow = (extra: Record<string, string> = {}) => {
 
 beforeEach(() => {
   resetRouteChoiceState();
+  setBestOfNCapStore(memoryUsageStore().store);
   aiBuildUserRateLimiter.reset();
   bCalls = 0;
   scheduled.length = 0;
@@ -66,7 +69,10 @@ beforeEach(() => {
   vi.spyOn(console, "info").mockImplementation(() => undefined);
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  setBestOfNCapStore(undefined);
+});
 
 describe("shadow runs after the response", () => {
   it("returns A, identical to flag-off, without calling B; the job then spends and reports it", async () => {

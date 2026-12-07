@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { loadWalkerFacts } = vi.hoisted(() => ({ loadWalkerFacts: vi.fn() }));
 vi.mock("@/lib/route-choice/walker", () => ({ loadWalkerFacts }));
@@ -6,6 +6,8 @@ vi.mock("@/lib/route-choice/walker", () => ({ loadWalkerFacts }));
 import { bestOfN, setBestOfNObserver, type BestOfNEvent } from "@/lib/ai-builder/best-of-n";
 import type { BuildAction } from "@/lib/assistant/state";
 import { resetRouteChoiceState, routeChoiceFlags } from "@/lib/route-choice/flags";
+import { setBestOfNCapStore } from "@/lib/route-choice/daily-cap";
+import { memoryUsageStore } from "../helpers/usage-store";
 import { parseBackWays } from "@/lib/walk/back-ways";
 import { makeBudget } from "@/lib/walk/routing-budget";
 
@@ -15,7 +17,11 @@ const geometry = Array.from({ length: 41 }, (_, i) => at(i * 0.0001)); // 444 m 
 const action = { type: "build", origin: at(0), params: { paceMinPerKm: 12 }, stops: [place("a", 0.002), place("b", 0.004)], geometry } as unknown as BuildAction;
 const output = JSON.stringify({ verdict: { totalMin: 30, walkKm: 0.44, rules: [] } });
 
-afterEach(() => setBestOfNObserver(null));
+beforeEach(() => setBestOfNCapStore(memoryUsageStore().store));
+afterEach(() => {
+  setBestOfNObserver(null);
+  setBestOfNCapStore(undefined);
+});
 
 describe("bestOfN fills the measured facts", () => {
   it("votes, detours, back-ways and private metres reach the features", async () => {
