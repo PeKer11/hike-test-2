@@ -9,6 +9,7 @@ import {
   type ToolDef,
 } from "@/lib/llm/providers/openai-tools";
 
+import { HISTORY_DIGEST_MAX_CHARS } from "@/lib/history/digest";
 import { toolCallFor } from "@/lib/llm/providers/anthropic-tools";
 import { coarseCoords, UNTRUSTED_SYSTEM_RULE, wrapUntrusted } from "@/lib/llm/sanitize";
 import { BilledFailureError } from "@/lib/llm/types";
@@ -106,6 +107,8 @@ export async function runAssistantTurn(
     tasteNote?: string;
     /** What is already remembered about the walker (see route.ts). */
     memoryNote?: string;
+    /** A short digest of the walker's past walks, built by code (see lib/history/digest.ts): fenced as data like the memory note. */
+    historyNote?: string;
     /** The server's own instructions for this turn (fixed words only): part of the system message, unlike the data. */
     turnNote?: string;
     history: TurnMessage[];
@@ -213,6 +216,7 @@ export async function runAssistantTurn(
   const context = [
     wrapUntrusted({ source: "limits", text: `Limits so far: ${JSON.stringify(state.params)} (a missing field means no limit).`, maxChars: 4_000 }),
     input.memoryNote ? wrapUntrusted({ source: "memory", text: input.memoryNote, maxChars: 4_000 }) : "",
+    input.historyNote ? wrapUntrusted({ source: "history", text: input.historyNote, maxChars: HISTORY_DIGEST_MAX_CHARS }) : "",
     known ? wrapUntrusted({ source: "places", text: known, maxChars: 6_000 }) : "",
     state.lastOffer ? wrapUntrusted({ source: "offer", text: `Options the app offered in its last reply (accept_offer takes the number): ${state.lastOffer.options.map((o, n) => `${n + 1}. ${o.label}`).join("; ")}`, maxChars: 600 }) : "",
     input.summary ? wrapUntrusted({ source: "summary", text: `Summary of the earlier conversation:\n${input.summary}`, maxChars: 3_000 }) : "",

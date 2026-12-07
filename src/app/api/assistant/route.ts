@@ -27,6 +27,7 @@ import { dropAppLoop } from "@/lib/assistant/default-shape";
 import { haversineDistance } from "@/lib/utils/geo";
 import { isShapeMessage, runShapeTurn } from "@/lib/assistant/shape-turn";
 import { noRetraceFromText, planningBudgetFromText, planningExclusionsFromText, routeShapeFromText } from "@/lib/walk/chat/constraints";
+import { loadHistoryDigest } from "@/lib/history/digest-load";
 import { buildMemoryNote } from "@/lib/preferences/memory-note";
 import { runMeteredTurn } from "@/lib/llm/llm-client";
 import { ceilingMicros } from "@/lib/llm/pricing";
@@ -207,7 +208,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
   const taste = tasteNote(defaults, learned);
   // Facts and places already walked, from earlier chats: a default this chat overrides (R6-4).
-  const memory = await buildMemoryNote(supabase, user.id, new Date());
+  const [memory, historyNote] = await Promise.all([buildMemoryNote(supabase, user.id, new Date()), loadHistoryDigest(supabase, user.id)]);
   const savedPlaces = await listPlaces(supabase, user.id).catch(() => []);
   const currentWalk = parseCurrentWalk(body.current);
   if (currentWalk) state = seedWalkingParams(seedCurrentWalk(state, currentWalk), currentWalk);
@@ -436,7 +437,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           void defaultTurnLock().isCancelled(`assistant:${user.id}`).then((c) => c && stop.abort()).catch(() => undefined);
         }, 1500);
         try {
-        const turn = await runAssistantTurn({ summary, history, state, choice, effort: choice.provider === "anthropic" && !process.env.LLM_REASONING_EFFORT_T3 && needsDeepThinking(message, state) ? "high" : effort, tasteNote: taste, memoryNote, turnNote: shapeNote + focusNote + handoffNote + accessNote, cancel: AbortSignal.any([request.signal, stop.signal]), loadWalks: () => listMyWalks(supabase, user.id, 50), makeVariantFn: variantMaker(supabase, user.id), costCeilingMicros: turnCeiling, places });
+        const turn = await runAssistantTurn({ summary, history, state, choice, effort: choice.provider === "anthropic" && !process.env.LLM_REASONING_EFFORT_T3 && needsDeepThinking(message, state) ? "high" : effort, tasteNote: taste, memoryNote, historyNote, turnNote: shapeNote + focusNote + handoffNote + accessNote, cancel: AbortSignal.any([request.signal, stop.signal]), loadWalks: () => listMyWalks(supabase, user.id, 50), makeVariantFn: variantMaker(supabase, user.id), costCeilingMicros: turnCeiling, places });
         let billed = turn.billedMicros;
         let newSummary = summary;
         let newSummarized = summarizedCount;
