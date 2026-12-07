@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "re
 
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ThinkingDots } from "@/components/ui/ThinkingDots";
 import { ChatIcon, ChevronDownIcon } from "@/components/ui/icons";
 import type { WalkChat } from "@/lib/hooks/useWalkChat";
 import { CHAT_COPY } from "@/lib/walk/chat/chat-copy";
@@ -249,7 +250,7 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = f
                   m.role === "user" ? "bg-forest/10 text-forest" : "bg-paper text-charcoal/80"
                 }`}
               >
-                {m.text}
+                {m.role === "app" && m.text === copy.thinking ? <ThinkingDots label={m.text} /> : m.text}
               </p>
               {!m.used && !m.superseded && m.actions.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-2">

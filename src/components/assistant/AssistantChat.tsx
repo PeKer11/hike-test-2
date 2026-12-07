@@ -8,6 +8,7 @@ import { onAccessTurnedOff } from "@/lib/walk/active-access";
 import { recognitionLang, textLang, useSpeechInput } from "@/lib/speech/recognition";
 import { speak, stopSpeaking, ttsSupported } from "@/lib/walk/tts";
 
+import { ThinkingDots } from "@/components/ui/ThinkingDots";
 import { Button } from "@/components/ui";
 import { ChevronDownIcon, CloseIcon, ImageIcon, MicIcon, PlanIcon, SlidersIcon, SpeakerIcon, StopIcon, WarnIcon, CollapseIcon, ExpandIcon } from "@/components/ui/icons";
 import {
@@ -1156,7 +1157,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
               ))}
             </div>
           )}
-          {pending && <p className="text-[13px] text-charcoal/60">{t.thinking}</p>}
+          {pending && <p className="text-[13px] text-charcoal/60"><ThinkingDots label={t.thinking} /></p>}
           {messages.length === 0 && !pending && !isBuilding && (
             // Theme shortcuts, only in an empty chat, just above the composer; typing still works.
             <div className="mt-auto grid grid-cols-2 gap-[7px]" data-testid="assistant-themes">

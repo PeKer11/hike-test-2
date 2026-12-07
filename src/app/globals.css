@@ -525,6 +525,11 @@ body {
   to { transform: translateY(0); opacity: 1; }
 }
 
+@keyframes tk-dot-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
 
 /* Round 13 location control, option B: champagne pill, quiet inset rim, no flares, no shine. */
 .tk-champagne {
