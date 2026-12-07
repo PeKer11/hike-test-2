@@ -134,6 +134,19 @@ describe("scanWithTileCache (C2)", () => {
     expect(rows.size).toBe(0);
   });
 
+  it("starts no second round after a slow failure: it would not fit in the request's time", async () => {
+    const { store } = memStore();
+    const fallback = vi.fn(async () => [place("plain")]);
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
+    const fetchInBboxes = vi.fn(async () => {
+      now.mockReturnValue(1_000 + 45_000);
+      throw new Error("Overpass API unavailable.");
+    });
+    await expect(scanWithTileCache({ ...base, store, fetchInBboxes, fallback })).rejects.toThrow("unavailable");
+    expect(fallback).not.toHaveBeenCalled();
+    now.mockRestore();
+  });
+
   it("serves older tiles that cover the path when the fetch fails, with no second round of requests", async () => {
     const { tiles } = tilesForPath(base.points, base.ringRadiusMeters);
     const init: Record<string, { at: number; places: NearbyPlace[] }> = {};

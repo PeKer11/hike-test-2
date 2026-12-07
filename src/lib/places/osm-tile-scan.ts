@@ -28,6 +28,9 @@ export interface TileStore {
   write(rows: Array<{ key: string; places: NearbyPlace[] }>): Promise<void>;
 }
 
+/** A second round (up to 45 s) fits in the request's 60 s only when the first one failed quickly. */
+const SECOND_ROUND_WITHIN_MS = 14_000;
+
 export async function scanWithTileCache(args: {
   points: Coordinates[];
   radiusMeters: number;
@@ -61,13 +64,16 @@ export async function scanWithTileCache(args: {
   const bboxes = tilesToBboxes(missing);
   if (bboxes.length > MAX_TILE_BBOXES) return args.fallback();
   let fetched: NearbyPlace[] & { truncated?: boolean };
+  const askedAt = Date.now();
   try {
     fetched = await fetchInBboxes(bboxes);
-  } catch {
+  } catch (error) {
     // Older tiles that still cover the whole path beat a second full round of requests to the same mirrors.
     if (tiles.every((k) => cached.has(k))) {
       return [...new Map(tiles.flatMap((k) => cached.get(k)!.places).map((p) => [p.id, p])).values()];
     }
+    // Mirrors that were slow once are slow again: fail now, with a reason, rather than be cut off with none.
+    if (Date.now() - askedAt > SECOND_ROUND_WITHIN_MS) throw error;
     return args.fallback();
   }
 
