@@ -23,6 +23,8 @@ export interface BackWay {
   path: Coordinates[];
   /** Closed to the public (access private or no, and walking is not allowed). */
   private?: boolean;
+  /** `highway=steps`: short, so the length and mouth rules below do not apply to it. */
+  steps?: boolean;
 }
 
 interface WayElement {
@@ -42,6 +44,8 @@ export function isBackWay(tags: Record<string, string> | undefined): boolean {
   if (!tags?.highway) return false;
   if (tags.highway === "service" && ["alley", "driveway", "parking_aisle"].includes(tags.service ?? "")) return true;
   if (PRIVATE_ACCESS.has(tags.access ?? "") && !FOOT_OK.has(tags.foot ?? "")) return true;
+  // Steps up to somebody's house: unnamed and not marked for walkers. Named or foot-marked stairs are public.
+  if (tags.highway === "steps" && !tags.name && !FOOT_OK.has(tags.foot ?? "")) return true;
   if (tags.highway === "corridor") return true;
   if (tags.indoor === "yes") return true;
   if (tags.covered === "yes") return true;
@@ -54,7 +58,11 @@ export function parseBackWays(elements: WayElement[]): BackWay[] {
   for (const el of elements) {
     if (el.type !== "way" || !el.geometry || el.geometry.length < 2 || !isBackWay(el.tags)) continue;
     const closed = ["private", "no"].includes(el.tags?.access ?? "") && !FOOT_OK.has(el.tags?.foot ?? "");
-    out.push({ path: el.geometry.map((g) => ({ lat: g.lat, lng: g.lon })), ...(closed ? { private: true } : {}) });
+    out.push({
+      path: el.geometry.map((g) => ({ lat: g.lat, lng: g.lon })),
+      ...(closed ? { private: true } : {}),
+      ...(el.tags?.highway === "steps" ? { steps: true } : {}),
+    });
     if (out.length >= MAX_WAYS) break;
   }
   return out;
@@ -85,6 +93,7 @@ export function corridorQuery(route: Coordinates[]): string {
     `[out:json][timeout:8];(` +
     `way["highway"="service"]["service"~"^(alley|driveway|parking_aisle)$"]${around};` +
     `way["highway"]["access"~"^(private|no|customers|destination)$"]${around};` +
+    `way["highway"="steps"][!"name"]${around};` +
     `way["highway"="corridor"]${around};` +
     `way["highway"]["indoor"="yes"]${around};` +
     `way["highway"]["covered"="yes"]${around};` +
@@ -94,7 +103,10 @@ export function corridorQuery(route: Coordinates[]): string {
 }
 
 type Seg = { ax: number; ay: number; bx: number; by: number };
-type DirSeg = Seg & { ux: number; uy: number };
+/** `flag`: FLAG_CLOSED / FLAG_STEPS bits of the way the segment belongs to (0 for an ordinary back-way). */
+type DirSeg = Seg & { ux: number; uy: number; flag: number };
+const FLAG_CLOSED = 1;
+const FLAG_STEPS = 2;
 
 function toSegs(path: Coordinates[], toXY: (p: Coordinates) => { x: number; y: number }): Seg[] {
   const pts = path.map(toXY);
@@ -104,7 +116,7 @@ function toSegs(path: Coordinates[], toXY: (p: Coordinates) => { x: number; y: n
 }
 
 /** The part of a line between `from` and `to` metres along it, as segments with unit directions. */
-function trimmedSegs(path: Coordinates[], toXY: (p: Coordinates) => { x: number; y: number }, from: number, to: number): DirSeg[] {
+function trimmedSegs(path: Coordinates[], toXY: (p: Coordinates) => { x: number; y: number }, from: number, to: number, flag = 0): DirSeg[] {
   const out: DirSeg[] = [];
   let at = 0;
   const pts = path.map(toXY);
@@ -117,7 +129,7 @@ function trimmedSegs(path: Coordinates[], toXY: (p: Coordinates) => { x: number;
     if (len > 0 && e > s) {
       const ux = (b.x - a.x) / len;
       const uy = (b.y - a.y) / len;
-      out.push({ ax: a.x + ux * s, ay: a.y + uy * s, bx: a.x + ux * e, by: a.y + uy * e, ux, uy });
+      out.push({ ax: a.x + ux * s, ay: a.y + uy * s, bx: a.x + ux * e, by: a.y + uy * e, ux, uy, flag });
     }
     at += len;
   }
@@ -148,14 +160,18 @@ function withinOf(px: number, py: number, segs: Seg[], r: number): boolean {
   return false;
 }
 
-/** Within `r` of a back-way segment that the walker is walking along (route direction `ux,uy`), not past or across. */
-function alongOf(px: number, py: number, ux: number, uy: number, segs: DirSeg[], r: number): boolean {
+/**
+ * Within `r` of a back-way segment that the walker is walking along (route direction `ux,uy`), not past or across.
+ * Returns -1 for none, else the OR of the flags of every such segment.
+ */
+function alongOf(px: number, py: number, ux: number, uy: number, segs: DirSeg[], r: number): number {
+  let hit = -1;
   for (const s of segs) {
     if (px < Math.min(s.ax, s.bx) - r || px > Math.max(s.ax, s.bx) + r || py < Math.min(s.ay, s.by) - r || py > Math.max(s.ay, s.by) + r) continue;
     if (Math.abs(ux * s.ux + uy * s.uy) < ALONG_COS) continue;
-    if (distToSeg(px, py, s) <= r) return true;
+    if (distToSeg(px, py, s) <= r) hit = (hit < 0 ? 0 : hit) | s.flag;
   }
-  return false;
+  return hit;
 }
 
 export interface BackWayMeasure {
@@ -165,6 +181,12 @@ export interface BackWayMeasure {
   runs: number;
   /** Those stretches as lines along the route, for steering around them. */
   lines: Coordinates[][];
+  /** Per line: it runs on closed-to-the-public ways or on house steps, so it counts however short. */
+  strictRuns: boolean[];
+  /** Metres on closed-to-the-public ways or on house steps (not the "nobody looked here" stretches). */
+  strictM: number;
+  /** Metres on house steps. */
+  stepsM: number;
 }
 
 /**
@@ -173,10 +195,15 @@ export interface BackWayMeasure {
  * fetched around), stretches farther from it than the fetch reached count as back-way: nobody looked there, so assume the worst.
  */
 export function measureBackWays(route: Coordinates[], ways: BackWay[], corridor?: Coordinates[]): BackWayMeasure {
-  if (route.length < 2) return { routeM: 0, backWayM: 0, runs: 0, lines: [] };
+  if (route.length < 2) return { routeM: 0, backWayM: 0, runs: 0, lines: [], strictRuns: [], strictM: 0, stepsM: 0 };
   const { toXY } = localProjector(route[0]);
   const waySegs = ways.flatMap((w) => {
     const len = pathLength(w.path, toXY);
+    // Closed ways and steps are short and the point of the check: no minimum length, and only a quarter off each end.
+    if (w.private || w.steps) {
+      const mouth = Math.min(MOUTH_M, len / 4);
+      return len < 1 ? [] : trimmedSegs(w.path, toXY, mouth, len - mouth, (w.private ? FLAG_CLOSED : 0) | (w.steps ? FLAG_STEPS : 0));
+    }
     return len < MIN_WAY_M ? [] : trimmedSegs(w.path, toXY, MOUTH_M, len - MOUTH_M);
   });
   const corridorSegs = corridor && corridor.length >= 2 ? toSegs(corridor, toXY) : null;
@@ -185,16 +212,28 @@ export function measureBackWays(route: Coordinates[], ways: BackWay[], corridor?
   let routeM = 0;
   let backWayM = 0;
   let runs = 0;
+  let strictM = 0;
+  let stepsM = 0;
   const lines: Coordinates[][] = [];
+  const strictRuns: boolean[] = [];
   let run: Array<{ x: number; y: number }> = [];
   let runM = 0;
+  let runStrict = false;
+  let lastDir = { ux: 1, uy: 0 };
   const closeRun = () => {
-    if (runM >= MIN_RUN_M) {
+    if (runM >= MIN_RUN_M || runStrict) {
       runs += 1;
+      // One sample is a point: give a short strict run the length it covered so it can still be steered around.
+      if (run.length === 1) {
+        const h = runM / 2;
+        run = [{ x: run[0].x - lastDir.ux * h, y: run[0].y - lastDir.uy * h }, { x: run[0].x + lastDir.ux * h, y: run[0].y + lastDir.uy * h }];
+      }
       lines.push(run.map((p) => localProjector(route[0]).toLatLng(p.x, p.y)));
+      strictRuns.push(runStrict);
     }
     run = [];
     runM = 0;
+    runStrict = false;
   };
   for (let i = 0; i < pts.length - 1; i += 1) {
     const a = pts[i];
@@ -210,22 +249,31 @@ export function measureBackWays(route: Coordinates[], ways: BackWay[], corridor?
       const x = a.x + (b.x - a.x) * t;
       const y = a.y + (b.y - a.y) * t;
       routeM += piece;
-      const back = alongOf(x, y, ux, uy, waySegs, BACK_WAY_NEAR_M) || (corridorSegs !== null && !withinOf(x, y, corridorSegs, OUTSIDE_CORRIDOR_M));
+      const hit = alongOf(x, y, ux, uy, waySegs, BACK_WAY_NEAR_M);
+      const back = hit >= 0 || (corridorSegs !== null && !withinOf(x, y, corridorSegs, OUTSIDE_CORRIDOR_M));
       if (back) {
         backWayM += piece;
         runM += piece;
         run.push({ x, y });
+        lastDir = { ux, uy };
+        if (hit > 0) {
+          strictM += piece;
+          runStrict = true;
+          if (hit & FLAG_STEPS) stepsM += piece;
+        }
       } else {
         closeRun();
       }
     }
   }
   closeRun();
-  return { routeM, backWayM, runs, lines };
+  return { routeM, backWayM, runs, lines, strictRuns, strictM, stepsM };
 }
 
 /** Whether the share of back-way on a route is worth one comparison: more than 80 m or 10% (night: 40 m or 5%). */
-export function worthComparing(backWayM: number, routeM: number, night: boolean): boolean {
+export function worthComparing(backWayM: number, routeM: number, night: boolean, strictM = 0): boolean {
+  // Any stretch closed to the public, or any house steps, is worth one compare however short.
+  if (strictM > 0) return true;
   const metres = night ? 40 : 80;
   const share = night ? 0.05 : 0.1;
   return backWayM > metres || (routeM > 0 && backWayM / routeM > share);

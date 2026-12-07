@@ -1,6 +1,7 @@
 import type { Coordinates, WalkPlan } from "@/lib/types";
 import { ASSISTANT_DEFAULTS_STORAGE_KEY } from "@/lib/assistant/defaults";
 import { haversineDistance } from "@/lib/utils/geo";
+import { analyzeRoute } from "./route-quality";
 import { comfortPlan, DEFAULT_STREET_LEVEL, decideComfort, isStreetLevel, type StreetLevel } from "./route-comfort";
 import type { ComfortResult } from "./route-comfort-run";
 import { isNight } from "./sun";
@@ -36,14 +37,17 @@ export function comfortWaypoints(plan: WalkPlan, geometry: Coordinates[]): Coord
 
 /**
  * Whether a build may be looked at for back-alleys at all: only a walk the walker asked for, before it starts, whose line
- * the planner drew itself. Not a mid-walk rebuild, a replayed saved walk, a line the walker or the chat picked
- * (`presetGeometry`), or a walk with route rules a re-route could break.
+ * the planner drew itself or the chat just checked itself (`presetGeometry` with `aiDecided`, no saved walk: only the chat's
+ * fresh build sends both; a card's line is mid-walk). Not a mid-walk rebuild, a replayed saved walk, a line the walker
+ * picked, or a walk with route rules a re-route could break (a no-repeat or loop walk is checked: the new line may not repeat more).
  */
 export function comfortApplies(b: {
   midWalk: boolean;
   autoResume: boolean;
   existingWalkId?: string;
   presetGeometry?: unknown;
+  /** The chat decided the stops (see the call site: with a preset line and no saved walk it is the chat's own fresh walk). */
+  aiDecided?: boolean;
   rules?: { noRepeat?: boolean; avoidStreets?: string[]; avoidDangerous?: boolean; stayInArea?: string; access?: string } | null;
   plan: WalkPlan;
 }): boolean {
@@ -52,11 +56,17 @@ export function comfortApplies(b: {
     !b.midWalk &&
     !b.autoResume &&
     !b.existingWalkId &&
-    !b.presetGeometry &&
+    (!b.presetGeometry || b.aiDecided === true) &&
     b.plan.orderedAttractions.length > 0 &&
     (b.plan.geometry?.length ?? 0) >= 2 &&
-    !(r && (r.noRepeat || r.avoidStreets?.length || r.avoidDangerous || r.stayInArea || r.access))
+    !(r && (r.avoidStreets?.length || r.avoidDangerous || r.stayInArea || r.access))
   );
+}
+
+/** The repeat and loop measure of the no-repeat rule, on a line. */
+function shapeOf(line: Coordinates[]): { repeatedKm: number; closesLoop: boolean } {
+  const q = analyzeRoute(line);
+  return { repeatedKm: q.repeatedKm, closesLoop: q.closesLoop };
 }
 
 export interface ComfortOutcome {
@@ -101,8 +111,8 @@ export async function checkComfort(a: {
     if (cand && cand.geometry.length >= 2) {
       const decision = decideComfort({
         level: prefs.level,
-        original: { distanceM: data.routeM, backWayM: data.backWayM, runs: data.runs },
-        candidate: { distanceM: cand.distanceM, backWayM: cand.backWayM, runs: cand.runs },
+        original: { distanceM: data.routeM, backWayM: data.backWayM, runs: data.runs, strictM: data.strictM, ...shapeOf(geometry) },
+        candidate: { distanceM: cand.distanceM, backWayM: cand.backWayM, runs: cand.runs, strictM: cand.strictM, ...shapeOf(cand.geometry) },
         paceMinPerKm: a.paceMinPerKm,
         planTotalMinutes: plan.totalMinutes,
         availableMinutes: a.availableMinutes,

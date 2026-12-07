@@ -16,6 +16,9 @@ import {
   NEARBY_POINT_RADIUS_M,
 } from "@/lib/walk/walk-cadence";
 
+// Three mirrors at 15 s each is 45 s at worst: say so, instead of leaving the platform default.
+export const maxDuration = 60;
+
 const MAX_PATH_INPUT_POINTS = 5_000;
 const MIN_RADIUS_M = 50;
 const CACHE_TTL_MS = 5 * 60_000;
@@ -24,6 +27,8 @@ const CACHE_MAX_ENTRIES = 50;
 // In-process, like the rate limiter: it spares Overpass the repeat of a request
 // a walker's re-plan or a page reload just made, nothing more.
 // Plain requests cache `{ places }`; scans cache the whole grouped response.
+// Entries older than the TTL are kept (until pushed out by size): when Overpass fails they are the
+// "older results" answered instead of an error.
 const cache = new Map<string, { at: number; body: Record<string, unknown> }>();
 
 function isCoordinate(value: unknown): value is Coordinates {
@@ -44,6 +49,21 @@ function isCoordinate(value: unknown): value is Coordinates {
 function clampRadius(value: unknown, max: number): number {
   const n = typeof value === "number" && Number.isFinite(value) ? value : max;
   return Math.min(max, Math.max(MIN_RADIUS_M, Math.round(n)));
+}
+
+/** A short, fixed reason for the log: never the message itself (it can echo the query). */
+function nearbyFailureReason(error: unknown): string {
+  const message = error instanceof Error ? error.message : "";
+  const name = error instanceof Error ? error.name : "";
+  const http = /Overpass API error: (\d{3})/.exec(message);
+  if (http) return `http_${http[1]}`;
+  if (message.includes("no element list")) return "no_element_list";
+  if (message.includes("Overpass API error: remark")) return "remark";
+  if (message.includes("unavailable")) return "all_mirrors_down";
+  if (message.includes("rejected")) return "http_403";
+  if (name === "AbortError" || name === "TimeoutError" || /abort|timed? ?out/i.test(message)) return "timeout";
+  if (error instanceof SyntaxError) return "bad_json";
+  return "other";
 }
 
 function cacheKey(
@@ -177,8 +197,19 @@ export async function POST(request: Request): Promise<NextResponse> {
     cache.set(key, { at: Date.now(), body });
     return NextResponse.json(body);
   } catch (error) {
+    const reason = nearbyFailureReason(error);
+    if (hit) {
+      console.warn("[nearby] failed, older results served:", reason, kind, ring !== null ? "scan" : "plain");
+      return NextResponse.json({ ...hit.body, stale: true });
+    }
+    console.warn("[nearby] failed, nothing cached:", reason, kind, ring !== null ? "scan" : "plain");
+    // The clients treat any non-200 as "not now" and ask again with the next route.
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to fetch nearby places." },
+      {
+        error: error instanceof Error ? error.message : "Failed to fetch nearby places.",
+        unavailable: true,
+        reason,
+      },
       { status: 502 },
     );
   }

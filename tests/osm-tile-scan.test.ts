@@ -124,3 +124,37 @@ describe("scanWithTileCache", () => {
     expect(fetchInBboxes).not.toHaveBeenCalled();
   });
 });
+
+describe("scanWithTileCache (C2)", () => {
+  it("does not store a list cut by the element cap as complete", async () => {
+    const { store, rows } = memStore();
+    const cut = Object.assign([place("p1")], { truncated: true });
+    const out = await scanWithTileCache({ ...base, store, fetchInBboxes: async () => cut, fallback: async () => [] });
+    expect(out.map((p) => p.id)).toEqual(["p1"]);
+    expect(rows.size).toBe(0);
+  });
+
+  it("starts no second round after a slow failure: it would not fit in the request's time", async () => {
+    const { store } = memStore();
+    const fallback = vi.fn(async () => [place("plain")]);
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
+    const fetchInBboxes = vi.fn(async () => {
+      now.mockReturnValue(1_000 + 45_000);
+      throw new Error("Overpass API unavailable.");
+    });
+    await expect(scanWithTileCache({ ...base, store, fetchInBboxes, fallback })).rejects.toThrow("unavailable");
+    expect(fallback).not.toHaveBeenCalled();
+    now.mockRestore();
+  });
+
+  it("serves older tiles that cover the path when the fetch fails, with no second round of requests", async () => {
+    const { tiles } = tilesForPath(base.points, base.ringRadiusMeters);
+    const init: Record<string, { at: number; places: NearbyPlace[] }> = {};
+    for (const t of tiles) init[t] = { at: NOW - 30 * 3_600_000, places: [place("old")] };
+    const { store } = memStore(init);
+    const fallback = vi.fn(async () => []);
+    const out = await scanWithTileCache({ ...base, store, fetchInBboxes: async () => { throw new Error("down"); }, fallback });
+    expect(out.map((p) => p.id)).toEqual(["old"]);
+    expect(fallback).not.toHaveBeenCalled();
+  });
+});

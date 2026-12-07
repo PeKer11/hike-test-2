@@ -49,7 +49,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   try {
     const result = await runComfort(
-      { waypoints, geometry, level, night },
+      { waypoints, geometry, level, night, anchored: true },
       {
         fetchWays: async (route) => parseBackWays((await runOverpassQuery(corridorQuery(route))) as unknown as Parameters<typeof parseBackWays>[0]),
         directions: getDirections,

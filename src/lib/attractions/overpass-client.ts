@@ -167,7 +167,9 @@ interface OverpassElement {
 }
 
 interface OverpassResponse {
-  elements: OverpassElement[];
+  elements?: OverpassElement[];
+  /** Overpass answers 200 with a remark (timed out, out of memory) and a partial or missing list. */
+  remark?: string;
 }
 
 interface EndpointAttempt {
@@ -280,6 +282,10 @@ async function overpassAttempt(
     }
 
     const data = (await response.json()) as OverpassResponse;
+    // A 200 without a list, or with a remark, is a failed answer: never returned, so never cached.
+    // The messages are fixed (no remark text) and start with "Overpass API error", so the breaker is not charged.
+    if (!data || !Array.isArray(data.elements)) throw new Error("Overpass API error: no element list");
+    if (typeof data.remark === "string" && data.remark.trim()) throw new Error("Overpass API error: remark");
     overpassBreaker.recordSuccess(attempt.endpoint);
     return data.elements;
   } catch (err) {
@@ -294,9 +300,10 @@ async function overpassAttempt(
 }
 
 /**
- * Run one Overpass query against the endpoint list (POST then GET on each) and
+ * Run one Overpass query against the endpoint list (one POST per mirror) and
  * return its elements. Attempts start in order: the next one starts as soon as
- * the previous fails or times out (never two at once), and the
+ * the previous fails or times out (never two at once), so the worst case is
+ * mirrors x ATTEMPT_TIMEOUT_MS (45 s), and the
  * first good answer wins. Shared by the attraction search and the
  * along-the-walk lookups so they fail over identically.
  */
@@ -582,7 +589,7 @@ const MAX_TILE_ELEMENTS = 1500;
  */
 export async function fetchPlacesInBboxes(
   bboxes: Array<{ south: number; west: number; north: number; east: number }>,
-): Promise<NearbyPlace[]> {
+): Promise<NearbyPlace[] & { truncated?: boolean }> {
   const body = bboxes
     .map((b) => {
       const box = `(${b.south.toFixed(5)},${b.west.toFixed(5)},${b.north.toFixed(5)},${b.east.toFixed(5)})`;
@@ -592,7 +599,9 @@ export async function fetchPlacesInBboxes(
   const elements = await runOverpassQuery(
     `[out:json][timeout:25];\n(\n${body}\n);\nout center ${MAX_TILE_ELEMENTS};`,
   );
-  const places: NearbyPlace[] = [];
+  const places: NearbyPlace[] & { truncated?: boolean } = [];
+  // The cap cut the list: the boxes are not fully covered, so the caller must not store them as complete.
+  if (elements.length >= MAX_TILE_ELEMENTS) places.truncated = true;
   const seen = new Set<string>();
   for (const el of elements) {
     const place = elementToNearbyPlace(el);
