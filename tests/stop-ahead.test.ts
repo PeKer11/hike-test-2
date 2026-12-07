@@ -41,6 +41,34 @@ describe("stopsAhead", () => {
     expect(second.meters.a).toBeGreaterThan(700);
   });
 
+  it("starts a loop on its first leg even when the first fix is nearer the last leg", () => {
+    const a = stop("a", pt(0.5, 1));
+    // 25 m up the last leg, right on it: the first leg is 25 m away.
+    const onLastLeg = { lat: pt(0, 0).lat + 0.000225, lng: pt(0, 0).lng };
+    const first = stopsAhead(loop, onLastLeg, [a], null);
+    expect(first.meters.a).toBeGreaterThan(700);
+    // And the next fixes along the first leg keep counting down.
+    const next = stopsAhead(loop, pt(0, 0.4), [a], first.segmentIndex);
+    expect(next.meters.a).toBeGreaterThan(500);
+    expect(next.meters.a).toBeLessThan(600);
+  });
+
+  it("finds the walker again after a first fix far from the line", () => {
+    const a = stop("a", pt(0.5, 1));
+    const far = { lat: pt(0.2, 0).lat, lng: pt(0, 0).lng - 0.003 }; // ~280 m west of the last leg
+    const lost = stopsAhead(loop, far, [a], null);
+    expect(lost.meters.a).toBeNull();
+    expect(lost.segmentIndex).toBeNull();
+    expect(stopsAhead(loop, pt(0, 0.01), [a], lost.segmentIndex).meters.a).toBeGreaterThan(700);
+  });
+
+  it("picks the walker up again on a later part of the line (a cut corner, a resumed walk)", () => {
+    const a = stop("a", pt(1, 0.5));
+    const r = stopsAhead(loop, pt(0.5, 1), [a], null);
+    expect(r.meters.a).toBeGreaterThan(450);
+    expect(r.meters.a).toBeLessThan(550);
+  });
+
   it("adds the distance from the walker to the line", () => {
     const a = stop("a", pt(0, 1));
     const on = stopsAhead(loop, pt(0, 0.25), [a], null).meters.a as number;

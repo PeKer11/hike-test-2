@@ -685,7 +685,8 @@ export function WalkPlannerApp({
   const setGoogleAllLayer = (on: boolean) => {
     setGoogleAllState(on);
     saveLayer("all", on);
-    if (on && !topRated) setRatedLayer(true);
+    // On a quiet idle Plan the saved "rated" is on but asleep: this tap is the walker's, so it wakes the layer.
+    if (on && (!topRated || ratedQuiet)) setRatedLayer(true);
   };
   // The walk's full map: the sheet at its mini bar, no tab bar, and the browser's own full screen where there is one.
   const [walkMapFull, setWalkMapFull] = useState(false);

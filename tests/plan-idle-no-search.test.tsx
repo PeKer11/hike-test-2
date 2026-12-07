@@ -72,6 +72,18 @@ describe("an idle Plan with its map up", () => {
     expect(store["traike.layer.rated.v1"]).toBe("off");
   });
 
+  it("a tap on Places searches too, although the saved rated layer is on", async () => {
+    render(<WalkPlannerApp />);
+    await act(async () => {});
+    await wait(2200);
+    const places = screen.getByRole("button", { name: "Places layer" });
+    expect(places.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(places);
+    await wait(50);
+    expect(places.getAttribute("aria-pressed")).toBe("true");
+    expect(searchNearby).toHaveBeenCalledTimes(1);
+  });
+
   it("has no 'Top-rated places on the map' row and no Full map row in the form", async () => {
     render(<WalkPlannerApp />);
     await act(async () => {});

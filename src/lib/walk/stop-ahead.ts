@@ -10,14 +10,16 @@ const BEHIND_SLACK_M = 40;
 export interface StopsAhead {
   /** Meters to walk to each stop (null = unknown: off route, or the stop is behind). */
   meters: Record<string, number | null>;
-  /** The segment the walker is matched to, to pass back in on the next fix. */
-  segmentIndex: number;
+  /** The segment the walker is matched to, to pass back in on the next fix. Off the line: the one passed in. */
+  segmentIndex: number | null;
 }
 
 /**
  * Meters to walk from `from` to each stop: along the line from the segment the walker is matched to (a
  * window around the last match, so a loop cannot jump to its last leg), plus the walker's distance to the
  * line. A stop is looked for only ahead of the walker. Off the line, or a stop that lies behind: null.
+ * Without a last match the start of the line is tried first: a loop ends where it began, and there the last leg can be
+ * the nearer one. The whole line is searched only when the walker is not near the expected stretch.
  */
 export function stopsAhead(
   geometry: Coordinates[],
@@ -26,14 +28,16 @@ export function stopsAhead(
   previousSegmentIndex?: number | null,
 ): StopsAhead {
   if (geometry.length < 2) return { meters: {}, segmentIndex: 0 };
-  const dev = detectDeviation(from, geometry, previousSegmentIndex);
+  let dev = detectDeviation(from, geometry, previousSegmentIndex ?? 0);
+  if (dev.deviationMeters > ON_LINE_MAX_M) dev = detectDeviation(from, geometry);
+  const offLine = dev.deviationMeters > ON_LINE_MAX_M;
   const seg = dev.closestSegmentIndex;
   const cum: number[] = [0];
   for (let i = 1; i < geometry.length; i += 1) cum.push(cum[i - 1] + haversineDistance(geometry[i - 1], geometry[i]));
   const walkerPos = cum[seg] + haversineDistance(geometry[seg], dev.closestPointOnRoute);
   const meters: Record<string, number | null> = {};
   for (const a of attractions) {
-    if (dev.deviationMeters > ON_LINE_MAX_M) {
+    if (offLine) {
       meters[a.id] = null;
       continue;
     }
@@ -51,5 +55,5 @@ export function stopsAhead(
     }
     meters[a.id] = aheadD > anyD + BEHIND_SLACK_M ? null : Math.max(0, aheadPos - walkerPos) + dev.deviationMeters;
   }
-  return { meters, segmentIndex: seg };
+  return { meters, segmentIndex: offLine ? (previousSegmentIndex ?? null) : seg };
 }
