@@ -2,6 +2,7 @@ import type { Attraction, Coordinates } from "@/lib/types";
 import { haversineDistance, routeDistanceBetween } from "@/lib/utils/geo";
 import { gpsDebug, type GpsFixKind } from "@/lib/geo/gps-debug";
 import { geolocationSupported, locate, type LocateFix, type LocateState } from "@/lib/geo/locate";
+import { stopsAhead } from "@/lib/walk/stop-ahead";
 import { DOT_MAX_ACCURACY_M, ENGINE_MAX_ACCURACY_M } from "@/lib/walk/walk-cadence";
 
 /**
@@ -30,6 +31,8 @@ export interface PaceUpdate {
   paceMinPerKm: number | null; // null until enough samples
   timestamp: number;
   attractionDistances: Record<string, number>; // attraction ID → meters
+  /** Meters to walk to each stop from the matched segment (null = unknown: off route, or behind). Absent without a route. */
+  stopMetersAhead?: Record<string, number | null>;
   bearing?: number; // compass bearing from previous accepted sample, degrees (0=north)
   /** The device's own speed (`coords.speed`), m/s. Absent when it has none. */
   speedMps?: number;
@@ -66,6 +69,7 @@ export class WalkTracker {
   private attractions: Attraction[];
   private geometry: Coordinates[];
   private lastAcceptedPosition: Coordinates | null = null;
+  private lastSegmentIndex: number | null = null;
 
   constructor(
     onUpdate: PaceUpdateHandler,
@@ -97,6 +101,7 @@ export class WalkTracker {
   /** Swap in new route geometry mid-walk (a local rejoin spliced the route). */
   updateGeometry(geometry: Coordinates[]): void {
     this.geometry = geometry;
+    this.lastSegmentIndex = null;
   }
 
   stop(): void {
@@ -145,11 +150,21 @@ export class WalkTracker {
       paceMinPerKm: engineGrade ? this.computePace() : null,
       timestamp: sample.timestamp,
       attractionDistances: this.computeAttractionDistances(sample.coordinates),
+      stopMetersAhead: this.computeStopMetersAhead(sample.coordinates, engineGrade),
       bearing,
       speedMps: fix.speedMps,
       headingDeg: fix.headingDeg,
       kind: fix.kind,
     });
+  }
+
+  private computeStopMetersAhead(position: Coordinates, engineGrade: boolean): Record<string, number | null> | undefined {
+    if (this.geometry.length < 2) return undefined;
+    // A fix too coarse to place the walker on the line gives no minutes, and does not move the match.
+    if (!engineGrade) return Object.fromEntries(this.attractions.map((a) => [a.id, null]));
+    const r = stopsAhead(this.geometry, position, this.attractions, this.lastSegmentIndex);
+    this.lastSegmentIndex = r.segmentIndex;
+    return r.meters;
   }
 
   private computeAttractionDistances(position: Coordinates): Record<string, number> {

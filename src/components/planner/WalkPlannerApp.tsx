@@ -803,6 +803,7 @@ export function WalkPlannerApp({
   // What the map draws: the kept points plus the dot, so the gold line always meets it. New array per published fix only.
   const walkedDrawn = useMemo(() => withLiveTail(walkedPath, currentPosition, currentAccuracyM, trailFilterRef.current.tailAllowed(currentPosition, currentAccuracyM)), [walkedPath, currentPosition, currentAccuracyM]);
   const [attractionDistances, setAttractionDistances] = useState<Record<string, number>>({});
+  const [stopMetersAhead, setStopMetersAhead] = useState<Record<string, number | null>>({});
   const routeAnchor =
     route?.orderedWaypoints[0]?.coordinates ?? route?.geometry[0];
   const {
@@ -1152,6 +1153,7 @@ export function WalkPlannerApp({
     setWalkPhase("idle");
     setWalkTrackingMessage(null);
     setAttractionDistances({});
+    setStopMetersAhead({});
     setCallouts([]);
     setSelectedCallout(null);
     clearPaceConfirmation();
@@ -3812,6 +3814,7 @@ export function WalkPlannerApp({
 
       if (!due) return;
       setAttractionDistances(update.attractionDistances);
+      setStopMetersAhead(update.stopMetersAhead ?? {});
       setWalkTrackingMessage(null);
       const trailPoint = trailFilterRef.current.accept(update.currentPosition, update.timestamp, update.accuracyMeters, update.speedMps, update.kind);
       if (trailPoint) {
@@ -4859,7 +4862,9 @@ export function WalkPlannerApp({
     ? stopsAhead(waypoints, visitedAttractionIds)
     : [];
   const stopMinutes = (id: string): number | null => {
-    const meters = attractionDistances[id];
+    // Measured from the matched segment plus the way back to the line; no number when the position is only
+    // approximate, the walker is off the route, or the stop is behind.
+    const meters = walkStats?.lowAccuracy ? null : stopMetersAhead[id];
     const pace = walkInputRef.current?.walkingPaceMinPerKm;
     return typeof meters === "number" && pace ? Math.max(1, Math.round((meters / 1000) * pace)) : null;
   };

@@ -1,6 +1,7 @@
 import type { Attraction, Coordinates, OrsDirectionsResponse } from "@/lib/types";
 import { bearingBetween, haversineDistance, routeDistanceBetween, toOrsCoord } from "@/lib/utils/geo";
 import { decodePolyline } from "@/lib/utils/polyline";
+import { stopsAhead } from "@/lib/walk/stop-ahead";
 import type { PaceUpdateHandler, PaceUpdate } from "./walk-tracker";
 
 /** Metres per degree of latitude. Close enough anywhere for a simulated stray. */
@@ -52,6 +53,7 @@ export type StrayMode = "detour" | "synthetic" | null;
 
 export class SimulatedWalkTracker {
   private geometry: Coordinates[];
+  private lastSegmentIndexAhead: number | null = null;
   private attractions: Attraction[];
   private paceMinPerKm: number;
   private readonly plannedPaceMinPerKm: number;
@@ -126,6 +128,7 @@ export class SimulatedWalkTracker {
         paceMinPerKm: this.paceMinPerKm,
         timestamp: this.simulatedTime,
         attractionDistances: this.computeAttractionDistances(position),
+        stopMetersAhead: this.computeStopMetersAhead(position),
         // What a phone's Doppler speed would read: real walking speed, since
         // the timestamps above already carry the playback multiplier.
         speedMps: 1000 / (this.paceMinPerKm * 60),
@@ -432,6 +435,13 @@ export class SimulatedWalkTracker {
 
   private interpolatePosition(dist: number): Coordinates {
     return interpolateAlong(this.geometry, this.cumulativeDist, dist);
+  }
+
+  private computeStopMetersAhead(position: Coordinates): Record<string, number | null> | undefined {
+    if (this.geometry.length < 2) return undefined;
+    const r = stopsAhead(this.geometry, position, this.attractions, this.lastSegmentIndexAhead);
+    this.lastSegmentIndexAhead = r.segmentIndex;
+    return r.meters;
   }
 
   private computeAttractionDistances(position: Coordinates): Record<string, number> {
