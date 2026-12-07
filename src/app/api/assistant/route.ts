@@ -23,7 +23,7 @@ import { getPreferredCategoryWeights, getProfileDefaults } from "@/lib/preferenc
 import { runAssistantTurn, TurnCancelledError, type TurnMessage, type TurnResult } from "@/lib/assistant/turn";
 import { isHandoff, isOfferTap, runOfferTurn } from "@/lib/assistant/offer-turn";
 import { isShapeMessage, runShapeTurn } from "@/lib/assistant/shape-turn";
-import { noRetraceFromText, routeShapeFromText } from "@/lib/walk/chat/constraints";
+import { budgetFromText, excludedCategoriesFromText, noRetraceFromText, routeShapeFromText } from "@/lib/walk/chat/constraints";
 import { buildMemoryNote } from "@/lib/preferences/memory-note";
 import { runMeteredTurn } from "@/lib/llm/llm-client";
 import { ceilingMicros } from "@/lib/llm/pricing";
@@ -73,6 +73,8 @@ interface AssistantRequest {
   explore?: unknown;
   /** The walker's IANA time zone, for every clock rule. */
   timeZone?: unknown;
+  /** The message is the words of a tapped chip (or the limits box), not typed by the walker: it sets no rules. */
+  chip?: unknown;
   /** The walk on the map right now (plan, saved preview or live walk), so "extend" knows what to extend. */
   current?: unknown;
 }
@@ -317,6 +319,28 @@ export async function POST(request: Request): Promise<NextResponse> {
     // "No street twice" alone says nothing about where the walk ends.
     state = { ...state, noRepeatFromLoop: undefined, params: { ...state.params, noRepeat: true } };
     shapeNote = "\nSet from the walker's words this turn: no street twice. Do not clear it.";
+  }
+
+  // The time limit and the kinds of place the walker does not want, read from the typed words (the model may forget to
+  // call set_walk_params, and an unset time plans with the 8-hour maximum). A later time replaces an earlier one; a
+  // tapped chip or the limits box sets nothing. Before the walk only: mid-walk the walk's own plan ops read them.
+  if (!shapeTurn && images.length === 0 && body.walking !== true && body.chip !== true) {
+    const minutes = budgetFromText(walkerWords);
+    const kinds = excludedCategoriesFromText(walkerWords);
+    const said: string[] = [];
+    if (minutes !== null) {
+      state = { ...state, limitsSettled: true, timeSetThisTurn: true, params: { ...state.params, timeMinutes: minutes } };
+      said.push(`time limit ${minutes} min`);
+    }
+    if (kinds.length) {
+      state = {
+        ...state,
+        excludeSetThisTurn: true,
+        exclude: { categories: [...new Set([...(state.exclude?.categories ?? []), ...kinds])].slice(0, 10), placeIds: state.exclude?.placeIds ?? [] },
+      };
+      said.push(`no ${kinds.join(", ")}`);
+    }
+    if (said.length) shapeNote += `\nSet from the walker's words this turn: ${said.join("; ")}. Do not clear them.`;
   }
 
   // The attraction types that lead the walk are a rule the server enforces. In order: the buttons tapped now (they also
