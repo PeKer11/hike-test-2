@@ -75,3 +75,42 @@ export function clearActiveWalk(): void {
     // Nothing to clear.
   }
 }
+
+/** A walk that was closed mid-way (tab killed, phone off) and never ended by the walker: what to record about it. */
+export interface AbandonedWalk {
+  walkId: string;
+  startedAt: string;
+  minutes: number;
+  /** The next stop not reached; absent when every stop was reached. */
+  lastStopIndex?: number;
+  finishedAt?: string;
+}
+
+/**
+ * Returns the abandoned walk (too old to resume) once, and clears it, so it is recorded exactly one time the next time the app opens.
+ * Null when there is none, when it was never saved as a walk, or when it ran under a minute. A snapshot young enough to resume is left alone.
+ */
+export function takeAbandonedWalk(now = Date.now()): AbandonedWalk | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_WALK_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw) as Partial<ActiveWalkSnapshot>;
+    if (!s || typeof s.savedAt !== "number" || now - s.savedAt <= ACTIVE_WALK_MAX_AGE_MS) return null;
+    clearActiveWalk();
+    const stops = Array.isArray(s.plan?.orderedAttractions) ? s.plan.orderedAttractions : [];
+    const seen = new Set(Array.isArray(s.visitedIds) ? s.visitedIds : []);
+    const began = s.walkBeganAt ?? s.startedAt;
+    if (typeof s.walkId !== "string" || !s.walkId || typeof began !== "number") return null;
+    const minutes = Math.round((s.legsBefore?.minutes ?? 0) + Math.max(0, s.savedAt - (s.startedAt ?? s.savedAt)) / 60_000);
+    if (minutes < 1) return null;
+    const next = stops.findIndex((a) => !seen.has(a.id));
+    return {
+      walkId: s.walkId,
+      startedAt: new Date(began).toISOString(),
+      minutes: Math.min(minutes, 1440),
+      ...(next >= 0 ? { lastStopIndex: next } : { finishedAt: new Date(s.savedAt).toISOString() }),
+    };
+  } catch {
+    return null;
+  }
+}

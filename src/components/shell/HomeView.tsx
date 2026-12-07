@@ -10,7 +10,7 @@ import { TraikeLockup } from "@/components/ui/TraikeMark";
 import { RouteSketch } from "@/components/walks/RouteSketch";
 import { routeOf } from "@/lib/walks/walk-again";
 import type { PlannerBridge, AppView } from "@/lib/shell/planner-bridge";
-import { loadActiveWalk, type ActiveWalkSnapshot } from "@/lib/walk/active-walk-store";
+import { loadActiveWalk, takeAbandonedWalk, type ActiveWalkSnapshot } from "@/lib/walk/active-walk-store";
 import { socialProfilesEnabled } from "@/lib/social/flag";
 import { socialCopy } from "@/lib/social/copy";
 import { presenceEnabled } from "@/lib/social/flag";
@@ -18,6 +18,7 @@ import { fetchWalkingNow } from "@/lib/social/presence";
 import { getMyProfile } from "@/lib/social/profiles";
 import { incomingPending, type WalkRequest } from "@/lib/social/walk-requests";
 import { displayWalkTitle, withWalkClient } from "@/lib/walks/walk-history";
+import { recordRun } from "@/lib/walks/walk-runs";
 import type { SavedWalk } from "@/lib/walks/saved-walks";
 
 const COPY = {
@@ -159,6 +160,9 @@ export function HomeView({
     setHour(new Date().getHours());
     const bg = new URLSearchParams(window.location.search).get("homebg");
     if (bg === "city" || bg === "forward") setHomeBg(bg);
+    // A walk closed mid-way is recorded now, the next time the app opens (signed out: nothing is written, the snapshot is dropped as before).
+    const abandoned = takeAbandonedWalk();
+    if (abandoned) void recordRun(abandoned.walkId, abandoned);
     setSnapshot(loadActiveWalk());
   }, []);
   useEffect(() => {

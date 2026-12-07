@@ -98,3 +98,26 @@ describe("active walk store: the plan state", () => {
     expect(back?.baseline.map((s) => s.id)).toEqual(["a"]);
   });
 });
+
+describe("a walk closed mid-way is recorded on the next open (D5)", () => {
+  it("returns an abandoned walk once, with the next stop not reached, and clears it", async () => {
+    const { takeAbandonedWalk } = await import("@/lib/walk/active-walk-store");
+    const plan = { ...snap().plan, orderedAttractions: [{ id: "a" }, { id: "b" }, { id: "c" }] } as never;
+    saveActiveWalk({ ...snap(), plan, walkId: "w1", visitedIds: ["a"], startedAt: 1_000, walkBeganAt: 1_000, legsBefore: { minutes: 5, meters: 300 } }, 1_000 + 20 * 60_000);
+    const later = 1_000 + 20 * 60_000 + ACTIVE_WALK_MAX_AGE_MS + 1;
+    expect(takeAbandonedWalk(later)).toEqual({ walkId: "w1", startedAt: new Date(1_000).toISOString(), minutes: 25, lastStopIndex: 1 });
+    expect(localStorage.getItem(ACTIVE_WALK_KEY)).toBeNull();
+    expect(takeAbandonedWalk(later)).toBeNull();
+  });
+
+  it("leaves a walk young enough to resume alone, and skips one never saved as a walk or under a minute", async () => {
+    const { takeAbandonedWalk } = await import("@/lib/walk/active-walk-store");
+    saveActiveWalk({ ...snap(), walkId: "w1", startedAt: 1_000 }, 100_000);
+    expect(takeAbandonedWalk(200_000)).toBeNull();
+    expect(localStorage.getItem(ACTIVE_WALK_KEY)).not.toBeNull();
+    saveActiveWalk({ ...snap(), walkId: null, startedAt: 0 }, 60 * 60_000);
+    expect(takeAbandonedWalk(60 * 60_000 + ACTIVE_WALK_MAX_AGE_MS + 1)).toBeNull();
+    saveActiveWalk({ ...snap(), walkId: "w1", startedAt: 1_000 }, 1_000 + 10_000);
+    expect(takeAbandonedWalk(1_000 + ACTIVE_WALK_MAX_AGE_MS + 20_000)).toBeNull();
+  });
+});
