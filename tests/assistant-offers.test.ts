@@ -216,3 +216,24 @@ describe("B4: every remembered check keeps its line", () => {
     expect(built.action?.geometry?.length).toBeGreaterThan(1);
   });
 });
+
+describe("B6: with no route from the router, the time limit still applies to the estimate", () => {
+  const down = () => {
+    router = (() => {
+      throw new Error("router down");
+    }) as never;
+  };
+  it("a loop over its time limit is refused on the estimate, not built unchecked", async () => {
+    down();
+    const r = await runTool("build_walk", JSON.stringify({ stop_ids: ["c1", "c2"] }), state({ endDistanceKm: 0, timeMinutes: 20 }));
+    expect(r.action).toBeUndefined();
+    const out = JSON.parse(r.output);
+    expect(out.verdict.unavailable).toBe(true);
+    expect(out.verdict.rules.find((x: { rule: string }) => x.rule === "time")).toMatchObject({ status: "not_met" });
+  });
+  it("within the limit it is still built, the time rule only 'partial' (estimate)", async () => {
+    down();
+    const r = await runTool("build_walk", JSON.stringify({ stop_ids: ["c1", "c2"] }), state({ endDistanceKm: 0, timeMinutes: 300 }));
+    expect(r.action).toBeDefined();
+  });
+});

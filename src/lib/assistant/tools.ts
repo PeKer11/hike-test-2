@@ -2044,7 +2044,8 @@ export async function runTool(
         // No route: the clock, order and access rules still need an answer; they never read "met" without a route.
         const sched = scheduleFor(state.params, est.order, est.t);
         const gap = state.params.access ? (["no_steps", "max_grade", "surface"] as const).map((rule) => ({ rule, status: "not_checked" as const, dataGap: true as const, detail: "no route to check" })) : [];
-        const rules = [...judged.verdict.rules, ...sched.rules, ...gap];
+        // The time and distance limits are still checked, on the estimate: no route is no reason to build past them.
+        const rules = [...judged.verdict.rules.filter((r) => r.rule !== "time" && r.rule !== "max_walk"), ...limitRules(state.params, est.walkKm, est.walkMin, est.visitMin, true), ...sched.rules, ...gap];
         judged = { ...judged, verdict: { ...judged.verdict, rules, broken: rules.some((r) => r.status === "not_met"), ...(sched.schedule ? { schedule: sched.schedule } : {}), ...(sched.startAssumedAt !== undefined ? { startAssumedAt: sched.startAssumedAt } : {}), ...(est.t.restMin ? { restMin: Math.round(est.t.restMin) } : {}) } };
       }
       if (state.params.transit?.back && state.origin && !judged.verdict.unavailable && !judged.verdict.rules.some((r) => r.rule === "transit")) {
