@@ -203,3 +203,16 @@ describe("B2: the kind of chip tapped is a fixed name", () => {
     expect(chipKind(base)).toBe("stops");
   });
 });
+
+describe("B4: every remembered check keeps its line", () => {
+  it("building the oldest of three checked sets reuses its stored line and routes nothing", async () => {
+    let st = state();
+    for (const ids of [["c1"], ["c2"], ["c1", "c2"]]) st = (await runTool("estimate_walk", JSON.stringify({ stop_ids: ids }), st)).state;
+    expect(st.checks).toHaveLength(3);
+    for (const c of st.checks!) expect(c.geometry?.length).toBeGreaterThan(1);
+    routed.mockClear();
+    const built = await runTool("build_walk", JSON.stringify({ stop_ids: ["c1"] }), st);
+    expect(routed).not.toHaveBeenCalled();
+    expect(built.action?.geometry?.length).toBeGreaterThan(1);
+  });
+});

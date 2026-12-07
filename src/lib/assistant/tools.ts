@@ -531,11 +531,11 @@ function checkKey(ids: string[], params: WalkParams, ordered: boolean): string {
   return `${ordered ? ids.join(",") : [...ids].sort().join(",")}|${ordered}|${JSON.stringify(params)}`;
 }
 
-/** Keeps the last few checks (verdict + order) so build_walk does not route again. */
+/** Keeps the last few checks (verdict + order + line) so build_walk does not route again, whichever of them is built. */
 function rememberCheck(state: AssistantState, ids: string[], ordered: boolean, judged: Judged): NonNullable<AssistantState["checks"]> {
   const key = checkKey(ids, state.params, ordered);
   const geometry = judged.geometry?.map((p) => ({ lat: Math.round(p.lat * 1e5) / 1e5, lng: Math.round(p.lng * 1e5) / 1e5 }));
-  const older = (state.checks ?? []).filter((c) => c.key !== key).map((c) => ({ key: c.key, verdict: c.verdict, orderIds: c.orderIds }));
+  const older = (state.checks ?? []).filter((c) => c.key !== key).map((c) => ({ key: c.key, verdict: c.verdict, orderIds: c.orderIds, ...(c.geometry ? { geometry: c.geometry } : {}) }));
   return [{ key, verdict: judged.verdict, orderIds: judged.orderIds, ...(geometry ? { geometry } : {}) }, ...older].slice(0, 3);
 }
 

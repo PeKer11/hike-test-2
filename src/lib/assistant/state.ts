@@ -182,7 +182,7 @@ export interface AssistantState {
   avoid?: { placeIds: string[]; spots: Coordinates[] };
   /** Safety rules a tool call tried to drop: refused until the walker's next message is exactly the confirm button `label` ("armed"). */
   safetyClear?: { rules: string[]; armed: boolean; label?: string };
-  /** Recent route checks (verdict + visiting order), so build_walk reuses what estimate_walk found. In-memory only. Only the newest check keeps its route geometry. */
+  /** Recent route checks (verdict + visiting order), so build_walk reuses what estimate_walk found. In-memory only (dropped before the state is stored or sent). All kept checks keep their route geometry. */
   checks?: Array<{ key: string; verdict: Verdict; orderIds: string[]; geometry?: Coordinates[] }>;
   /** The ways forward the server offered in its last reply; good for the walker's next message only. Stored. */
   offer?: Offer;
