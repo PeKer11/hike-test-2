@@ -785,3 +785,57 @@ Steps 1–7 are built, one commit each, all flags off (`ROUTE_RANKER=off`, `ROUT
    - add your id to `LLM_OWNER_USER_IDS`
    - open `/owner/labels`
 3. Decide whether to keep the ranker in shadow given the failed gate. **Rec:** shadow only; re-run the CV after 100+ new owner labels.
+
+### 16.11 Gaps closed (2026-12-07)
+Five of the §16.10 gaps are built, one commit each, every new behaviour behind a flag that is off by default. Nothing deployed, no migration applied, no paid call made. Full `vitest` passes (432 files, 5135 tests), `tsc --noEmit` is clean, `npm run build` passes, and lint and `deps:check` show only the errors from before (13 lint errors in walk-device tests, 1 `lib-not-to-ui` in `nearby-search.ts`).
+
+**What was built**
+1. **Persistent daily cap (no-debt guard).** `src/lib/route-choice/daily-cap.ts`. Best-of-N's B + judge spend now counts in `llm_usage` under the key `route:best-of-n`, through the existing `llm_usage_bump` RPC. No new table or migration.
+   - Before B runs, the build holds what is left of its ceiling. It is refused when that would pass `$ROUTE_BEST_OF_N_DAILY_USD` for the UTC day, counting every instance.
+   - Afterwards the hold is replaced by the real cost. A throw keeps the whole hold.
+   - No store, or the store down: best-of-N does not run, whatever `LLM_BUDGET_FAIL_OPEN` says.
+   - The in-process counter stays as a fast first check.
+   - Side effect: the same spend also lands in the global daily total twice (once here, once in the walker's turn). That makes it stricter, never looser, by at most the daily cap.
+2. **osmInterest gets data.** The Overpass corridor request that `measureStreets` already sends now also asks for OSM places tagged `wikidata`, `wikipedia`, `heritage`, `historic=*` or `tourism=attraction|artwork|viewpoint` within 30 m of each stop. It is still one request.
+   - Each stop gets the best `osmInterest` found, or 0 when it was looked up and nothing was there.
+   - A failed lookup, a plain back-way answer, or an answer that may have been cut (500 or more places) stays undefined.
+   - Only the number is kept: no tags, names or ids.
+3. **Profile starting point.** The app now sends the chat's standing `tastes` from `traike.assistantDefaults.v1` (`streetLevel` was already sent). The server reads `profiles.attraction_focus` only while `ROUTE_RANKER` is on. `profileStart` (`src/lib/route-choice/profile-start.ts`) maps them onto taste weights:
+   - each kind set to more or less: ±0.5 on that kind's share
+   - `must_see` +0.5 and `hidden_gems` −0.5 on interest
+   - `food_markets`, `viewpoints` and `nature_parks` on their kinds' shares
+   - `main` −1 and `shortest` +0.5 on back-way share
+
+   Defects and broken rules never move. The offset is computed for each build and never stored, for guests and walkers alike.
+4. **Learning events** (`ROUTE_TASTE_LEARN`, off).
+   - With the flag on, `/api/ai-walk-plan` gives each best-of-N-eligible build an id (`choiceRef`). The event row is stored under it, and each candidate in it now also carries its ranker numbers `x` (§16.2: storable; no names, coordinates or Google values).
+   - The app sends the id back, with no change to the screen, to `POST /api/route-taste`.
+   - That route needs learning consent. It pairs the shown walk with the best stored survivor, runs `updatePosterior`/`savePosterior`, and marks the row's `outcome` as `walker:<kinds>` so each signal counts only once. An owner label in `outcome` is never overwritten.
+
+   | Signal (current UI) | Wired? | Pair |
+   |---|---|---|
+   | Walk finished (real completion) | Yes | shown beats runner-up, 0.3 |
+   | Walk ended early | Yes | runner-up beats shown, 0.3 |
+   | "לדרך הקצרה" after a main-streets swap | Yes, only when Dcomfort was stored (`ROUTE_GENERATORS`) | original beats Dcomfort, 1.0 |
+   | 👍/👎 | No: the UI rates single stops, not the walk. Those votes already reach the `meanVote` feature | — |
+   | Edits before start | No: the edited walk is not among the stored walks, and edit builds skip best-of-N | — |
+   | "Another option" tap | No: there is no such UI yet (§16.8) | — |
+5. **Settings section.** "What the app learned about your walks" / "מה האפליקציה למדה על ההליכות שלך" in Walk settings, above "Your data".
+   - `GET /api/route-taste` reads the walker's own row with their own session. It returns the 3 strongest preferences in English and Hebrew, only when `ROUTE_RANKER` is on, the model version matches and there are 5 or more events. Otherwise the section is not rendered.
+   - Reset (`DELETE`) removes the row through the walker's own delete policy.
+
+**What still isn't built**
+- Learning only happens on builds that went through best-of-N with `ROUTE_CHOICE_LOG_DB=1`, which today means only the listed users. Any other build has no counterpart walk.
+- Event rows stored before this change have no `x`, so they teach nothing.
+- The finished or dropped signal belongs to the build the walk started from; a mid-walk re-plan keeps that link.
+- "Usually a loop" is not part of the starting point: no such setting is stored.
+- Variant C still cannot fix `back_way`, house stairs (`stepsM`) are not added, and defect weights get no personal offset (unchanged from §16.10).
+- The owner-run live test `tests/llm-eval/jev-judge-experiment.test.ts` now needs the Supabase usage store, because best-of-N fails closed without it.
+
+**Owner steps**
+1. Paste `supabase/migrations/20261208100000_route_taste.sql` if it is not in yet. No new migration was added.
+2. To try learning on a preview:
+   - set `ROUTE_BEST_OF_N=1`, `ROUTE_BEST_OF_N_SHADOW=1`, `ROUTE_BEST_OF_N_USERS=<your id>`, `ROUTE_CHOICE_LOG_DB=1`, `ROUTE_RANKER=shadow` and `ROUTE_TASTE_LEARN=1`
+   - make sure `SUPABASE_SERVICE_ROLE_KEY` is set there, or best-of-N stays off
+   - B is a paid call (about $0.05 a build), capped by `ROUTE_BEST_OF_N_DAILY_USD` (default $1). It needs your yes, as in §16.7 step 8.
+3. The settings section appears after 5 learned events, and only while `ROUTE_RANKER` is on.
