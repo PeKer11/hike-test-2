@@ -4,6 +4,7 @@ import { useConsentSync, useServerConsent } from "@/lib/hooks/useConsentSync";
 import dynamic from "next/dynamic";
 import { setActiveAccess, accessBody, turnOffActiveAccess } from "@/lib/walk/active-access";
 import { forgetAccessFacts } from "@/lib/walk/forget-access";
+import { loadMapType, saveMapType, shownMapType } from "@/lib/map/map-type-choice";
 import { PlacesLayerToggles } from "@/components/map/PlacesLayerToggles";
 import { useBrowserFullscreen } from "@/lib/hooks/useBrowserFullscreen";
 import { loadLayer, saveLayer } from "@/lib/map/layer-prefs";
@@ -652,7 +653,9 @@ export function WalkPlannerApp({
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   // Map controls that used to float over the map live in Details now.
   const asideRef = useRef<HTMLElement>(null);
-  const [mapType, setMapTypeState] = useState<"map" | "satellite">("map");
+  // The saved pick; without one the walk opens on satellite.
+  const [savedMapType, setSavedMapType] = useState<"map" | "satellite" | null>(null);
+  const mapType = shownMapType(savedMapType, walkMode);
   // The two place layers: on by default, one saved choice each, the same while planning and walking.
   const [placesOn, setPlacesOn] = useState(false);
   const [topRated, setTopRatedState] = useState(false);
@@ -695,19 +698,11 @@ export function WalkPlannerApp({
   const [exploreOpen, setExploreOpen] = useState<false | "plan" | "walk">(false);
   const [topRatedNote, setTopRatedNote] = useState("");
   useEffect(() => {
-    try {
-      if (localStorage.getItem("traike.mapType.v1") === "satellite") setMapTypeState("satellite");
-    } catch {
-      // Storage blocked: the choice just won't persist.
-    }
+    setSavedMapType(loadMapType());
   }, []);
   const setMapType = (type: "map" | "satellite") => {
-    setMapTypeState(type);
-    try {
-      localStorage.setItem("traike.mapType.v1", type);
-    } catch {
-      // Storage blocked: the choice just won't persist.
-    }
+    setSavedMapType(type);
+    saveMapType(type);
   };
   // Back closes the walk's Details sheet; it must never leave a live walk.
   useBackToClose(walkMode && isDetailsOpen, () => setIsDetailsOpen(false), "traikeWalkDetails");

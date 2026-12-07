@@ -2,7 +2,8 @@ import type { Access } from "./access";
 
 /** The words that name each access mode, in a walker's message or a remembered fact. */
 export const ACCESS_WORDS: Record<Access, RegExp> = {
-  stroller: /stroller|pram|buggy|pushchair|עגלה|עגלת/i,
+  // A coffee, ice-cream, food or shopping cart is also "עגלה" in Hebrew, and "מעגלה" style words contain it: neither is a stroller.
+  stroller: /stroller|pram|buggy|pushchair|(?<![א-ת])[ושמהלבכ]{0,3}עגל(?:ה|ת|ות)(?![א-ת])(?!\s+ה?(?:קפה|גלידה|אוכל|קניות|מזון|משקאות|שוק))/i,
   wheelchair: /wheelchair|כיסא גלגלים|כסא גלגלים/i,
 };
 
