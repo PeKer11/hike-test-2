@@ -151,3 +151,42 @@ describe("server-owned offers", () => {
     expect(other.state.params.access).toBe("stroller");
   });
 });
+
+describe("what the walker reads after a tap, and a cut-off closing note (Binyamina chat, 2026-12-07)", () => {
+  it("a tapped build names its stops in order, with arrival times and the finish when the start is known", async () => {
+    const startAt = Date.UTC(2026, 11, 8, 8, 0); // 10:00 in Israel
+    const first = await ask(state({ endDistanceKm: 0, timeMinutes: 60, startAt, timeZone: "Asia/Jerusalem" }), "תבנה לי סיבוב עם שני המקומות", script(tool("build_walk", BOTH), say("מה תרצה?")) as never);
+    const option = first.state.offer!.options[0];
+    const r = await tapped({ state: first.state, message: option.label });
+    const names = r!.action!.stops.map((s, i) => `${i + 1}. ${s.name}`);
+    for (const n of names) expect(r!.reply).toContain(n);
+    expect(r!.reply.indexOf(names[0])).toBeLessThan(r!.reply.indexOf(names[names.length - 1]));
+    expect(r!.reply).toMatch(/\d\. .+ · \d\d:\d\d/);
+    expect(r!.reply).toMatch(/סיום בערך ב־\d\d:\d\d/);
+  });
+
+  it("a distance that changed on re-check says the first estimate and the real one, so it reads alone", async () => {
+    const first = await refused();
+    const offer = first.state.offer!;
+    const option = { ...offer.options[0], walkKm: 2.9, geometry: undefined, verdict: undefined };
+    const r = await tapped({ state: { ...first.state, offer: { ...offer, options: [option] } }, message: option.label });
+    expect(r!.reply).toContain("ההערכה הראשונה שלי הייתה 2.9 ק״מ");
+    expect(r!.reply).toMatch(/יצא \d+(\.\d)? ק״מ · \d+ דק׳/);
+  });
+
+  it("a closing note of one letter is replaced by what the model wrote with its chips", async () => {
+    const question = "מצאתי סיבוב של 2.9 ק״מ, אבל כבר חושך: לצאת מחר בבוקר או עכשיו?";
+    const withText = { ...tool("offer_choices", { options: ["מחר בבוקר", "עכשיו"] }), content: question };
+    const r = await ask(state(), "תביא טיול יפה", script(withText, say("ס")) as never);
+    expect(r.reply).toContain(question);
+    expect(r.reply).not.toBe("ס");
+    expect(r.choices).toEqual(["מחר בבוקר", "עכשיו"]);
+  });
+
+  it("a real closing note is kept", async () => {
+    const withText = { ...tool("offer_choices", { options: ["מחר בבוקר", "עכשיו"] }), content: "רגע, בודק את מזג האוויר" };
+    const r = await ask(state(), "תביא טיול יפה", script(withText, say("מתי נוח לכם לצאת? אפשר לבחור למטה.")) as never);
+    expect(r.reply).toContain("מתי נוח לכם לצאת?");
+    expect(r.reply).not.toContain("בודק את מזג האוויר");
+  });
+});

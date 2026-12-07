@@ -3,6 +3,7 @@
  * verdict. No model call, nothing billed. A tap never ends in "I couldn't": a refused build says why and offers
  * other ways, and when there is none to offer, the model's turn takes over (a handoff).
  */
+import { formatClock, tzOffsetMin } from "@/lib/walk/clock";
 import { makeBudget, type RoutingBudget } from "@/lib/walk/routing-budget";
 import type { RuleResult, Verdict } from "@/lib/walk/rule-verdict";
 
@@ -10,7 +11,7 @@ import { matchOption, reasonLine, renderOffer, type Offer, type OfferSettings } 
 import { TURN_ROUTING_CALLS } from "./route-check";
 import { describeRule } from "./rule-labels";
 import { isHebrew } from "./safety-diff";
-import type { AssistantState } from "./state";
+import { zoneOf, type AssistantState } from "./state";
 import { acceptOffer } from "./tools";
 import { logTool, type TurnResult } from "./turn";
 
@@ -42,6 +43,21 @@ function closedLines(verdict: Verdict | undefined, hebrew: boolean): string[] {
     if (s.closesAt) return hebrew ? `${s.name} נסגר ב־${s.closesAt}, לפני שהביקור שם מסתיים.` : `${s.name} closes at ${s.closesAt}, before the visit would end.`;
     return hebrew ? `${s.name} נסגר באמצע הביקור.` : `${s.name} closes during the visit.`;
   });
+}
+
+/** The built walk, stop by stop with its arrival time when the start is known, and about when it ends. */
+function stopLines(verdict: Verdict, stops: Array<{ id: string; name: string }>, state: AssistantState, hebrew: boolean): string {
+  if (!stops.length) return "";
+  const arrive = new Map((verdict.schedule ?? []).map((s) => [s.id, s.arrive]));
+  const lines = stops.map((s, i) => `${i + 1}. ${s.name}${arrive.get(s.id) ? ` · ${arrive.get(s.id)}` : ""}`);
+  // The same start the stop times were worked out from.
+  const startAt = verdict.schedule?.length ? (verdict.startAssumedAt ?? state.params.startAt) : undefined;
+  if (startAt !== undefined) {
+    const zone = zoneOf(state.params, startAt);
+    const end = formatClock(startAt + verdict.totalMin * 60000, (zone ? tzOffsetMin(zone, startAt) : null) ?? 0);
+    lines.push(hebrew ? `סיום בערך ב־${end}` : `Finish around ${end}`);
+  }
+  return lines.join("\n");
 }
 
 /** What the walker accepted with the failed tap travels with the follow-up chips, whose routes were checked with it. */
@@ -91,6 +107,7 @@ export async function runOfferTurn(input: { state: AssistantState; message: stri
     const min = Math.round(out.verdict.totalMin);
     const reply = [
       hebrew ? `בניתי את מה שבחרת: ${km} ק״מ · ${min} דק׳.` : `Built what you picked: ${km} km · ${min} min.`,
+      stopLines(out.verdict, run.action.stops, next, hebrew),
       unchecked.length ? `${hebrew ? "⚠ לא הצלחתי לאמת עד הסוף" : "⚠ Could not fully verify"}: ${unchecked.join(", ")}` : "",
     ].filter(Boolean).join("\n\n");
     return { reply, state: next, action: run.action, billedMicros: 0 };
@@ -98,10 +115,13 @@ export async function runOfferTurn(input: { state: AssistantState; message: stri
 
   if (run.offer && run.drift) {
     // The route came out different from the one on the chip: show the real numbers and ask before building.
+    // Said in full, so it reads right even when the walker never saw the first estimate.
+    const foundMin = Math.round(run.offer.options[0]?.totalMin ?? 0);
+    const took = foundMin ? (hebrew ? ` · ${foundMin} דק׳` : ` · ${foundMin} min`) : "";
     return {
       reply: hebrew
-        ? `בדקתי שוב והמסלול יצא ${run.drift.foundKm} ק״מ ולא ${run.drift.offeredKm}. לא בניתי אותו בלי לשאול.`
-        : `I checked again and the route came out ${run.drift.foundKm} km, not ${run.drift.offeredKm}. I did not build it without asking.`,
+        ? `ההערכה הראשונה שלי הייתה ${run.drift.offeredKm} ק״מ. בבדיקה על השבילים עצמם המסלול יצא ${run.drift.foundKm} ק״מ${took}. לא בניתי אותו בלי לשאול: לבנות אותו כך?`
+        : `My first estimate was ${run.drift.offeredKm} km. Checked on the actual paths, the route comes out ${run.drift.foundKm} km${took}. I did not build it without asking: build it like this?`,
       state: { ...next, offer: run.offer },
       choices: run.offer.options.map((o) => o.label),
       billedMicros: 0,

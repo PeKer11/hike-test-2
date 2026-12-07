@@ -31,6 +31,8 @@ const MAX_OUTPUT_TOKENS = 2000;
 const CLOSING_TOKENS = 2048;
 const CLOSING_EFFORT = "low";
 const TURN_TIMEOUT_MS = 75_000;
+/** A closing note shorter than this is a stray fragment (a reply of just "ס" was seen): the text written with the tool calls is shown instead. */
+const MIN_CLOSING_CHARS = 15;
 /** Tool calls one turn may run in total, so a hijacked model cannot loop the paid map APIs. */
 const MAX_TOOL_CALLS = 20;
 
@@ -224,6 +226,8 @@ export async function runAssistantTurn(
   const cancelled = () => input.cancel?.aborted === true;
   const budget = makeBudget(TURN_ROUTING_CALLS, signal);
   let toolCalls = 0;
+  // What the model wrote next to its latest tool calls: often the real answer (the question above the chips it just offered).
+  let roundText = "";
   for (let i = 0; i < MAX_MODEL_CALLS && !signal.aborted; i += 1) {
     if (!fits(messages, ASSISTANT_TOOLS, MAX_OUTPUT_TOKENS)) break;
     let response;
@@ -251,6 +255,7 @@ export async function runAssistantTurn(
       return { reply, state, action, choices: chips ?? choices ?? honestChoice, ...proposed(), billedMicros };
     }
     messages.push({ role: "assistant", content: response.content, tool_calls: response.toolCalls });
+    if (response.content?.trim()) roundText = response.content.trim();
     for (const tc of response.toolCalls) {
       if (signal.aborted || toolCalls >= MAX_TOOL_CALLS) {
         // Every tool call still needs an answer, or the wrap-up request is malformed.
@@ -312,11 +317,14 @@ export async function runAssistantTurn(
         : null;
       if (final) billedMicros += estimateCostMicros(input.choice.model, final.inTok, final.outTok);
       if (cancelled()) throw new TurnCancelledError(billedMicros);
+      let closing = (final?.content ?? "").trim();
+      if (process.env.NODE_ENV !== "test") console.info(`[assistant] closing chars=${closing.length} stop=${final?.stopReason ?? "-"} round_chars=${roundText.length}`);
+      if (closing.length < MIN_CLOSING_CHARS && roundText.length >= MIN_CLOSING_CHARS) closing = roundText;
       // Said by the server, so a rule that was not fully checked is never left out of the reply.
       const { chips, reason } = offerNow();
       // A pending safety confirm keeps its own two buttons.
       const confirming = Boolean(state.safetyClear && !state.safetyClear.armed);
-      const reply = finish(`${reason ? `${reason}\n\n` : ""}${(final?.content ?? "").trim()}${unchecked.length ? `\n\n${hebrew ? "⚠ לא הצלחתי לאמת עד הסוף" : "⚠ Could not fully verify"}: ${unchecked.join(", ")}` : ""}`.trim());
+      const reply = finish(`${reason ? `${reason}\n\n` : ""}${closing}${unchecked.length ? `\n\n${hebrew ? "⚠ לא הצלחתי לאמת עד הסוף" : "⚠ Could not fully verify"}: ${unchecked.join(", ")}` : ""}`.trim());
       return { reply, state, action, askLimits, choices: (confirming ? choices : chips ?? choices) ?? honestChoice, ...proposed(), billedMicros };
     }
   }

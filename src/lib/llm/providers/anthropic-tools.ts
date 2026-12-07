@@ -132,6 +132,7 @@ export async function callAnthropicTools(req: ToolChatRequest): Promise<ToolChat
     // Cached input is billed too (writes at 1.25x): count it all as input so the budget guard never undercounts.
     inTok: Math.ceil((u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) * 1.25),
     outTok: u.output_tokens ?? 0,
+    ...(data.stop_reason ? { stopReason: data.stop_reason } : {}),
   };
 }
 

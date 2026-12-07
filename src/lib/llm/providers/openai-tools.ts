@@ -33,6 +33,8 @@ export interface ToolChatResponse {
   toolCalls: ToolCall[];
   inTok: number;
   outTok: number;
+  /** Why the model stopped ("end_turn", "max_tokens"...), when the provider says. */
+  stopReason?: string;
 }
 
 interface RawResponse {
