@@ -5387,7 +5387,7 @@ export function WalkPlannerApp({
                       },
                       // Only the stops Sol checked: the queued saved places were shown to it every turn, so one it left out
                       // did not fit (or was refused); adding it back here would build a walk nobody checked.
-                      { keepAttractions: stops, fixedOrder: build.fixedOrder, presetGeometry: build.geometry, presetAccess: build.routeRules?.access, aiDecided: true, fillRemainingTime: false, routeRules: build.routeRules, autoResume: walkPhaseRef.current === "walking" },
+                      { keepAttractions: stops, pinnedIds: stops.map((s) => s.id), fixedOrder: build.fixedOrder, presetGeometry: build.geometry, presetAccess: build.routeRules?.access, aiDecided: true, fillRemainingTime: false, routeRules: build.routeRules, autoResume: walkPhaseRef.current === "walking" },
                     ).then((p) => p !== null);
                   }}
                   getCurrentWalk={() => {
