@@ -172,6 +172,8 @@ export interface RejoinGateInput {
   fixStale: boolean;
   /** Fix-clock ms since the last successful way back; `Infinity` when there has been none. */
   sinceLastRejoinMs: number;
+  /** An automatic attempt waits until a few good fixes in a row have come in (a tap never does). */
+  unsettled?: boolean;
 }
 
 /**
@@ -184,6 +186,7 @@ export function rejoinBlock(input: RejoinGateInput): RejoinOutcome | null {
   if (input.inFlight) return "busy";
   if (input.collapsed && !input.manual) return "collapsing";
   if (input.manual && input.fixStale) return "stale";
+  if (!input.manual && input.unsettled) return "cooldown";
   if (!input.manual && input.sinceLastRejoinMs < LOCAL_REJOIN_COOLDOWN_MS) return "cooldown";
   return null;
 }

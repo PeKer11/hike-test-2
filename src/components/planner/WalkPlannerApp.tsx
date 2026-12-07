@@ -184,6 +184,7 @@ import { STOP_QUIET_M } from "@/lib/walk/discovery-cadence";
 import { calloutsSuppressed, canOfferAdd } from "@/lib/walk/detour-offer";
 import { relatePlace } from "@/lib/walk/poi-relation";
 import type { OfferedOption, OptionsContext } from "@/lib/walk/options-request";
+import { GoodFixStreak } from "@/lib/walk/good-fix-streak";
 import {
   VISIT_RADIUS_METERS,
   VisitTracker,
@@ -754,6 +755,8 @@ export function WalkPlannerApp({
   const firstFixAtRef = useRef<number | null>(null);
   /** Accuracy of every fix that reached the dot (fix clock), for the low-accuracy chip. */
   const accuracyHistoryRef = useRef<Array<{ t: number; acc: number }>>([]);
+  // Automatic redraws, shortcut offers and stop arrivals wait for a few good fixes in a row.
+  const goodFixStreakRef = useRef(new GoodFixStreak());
   // Fix clock vs wall clock: lets the ticker ask "what time is it on the fix
   // clock" between fixes without mixing the simulator's clock with Date.now().
   const lastFixWallRef = useRef<number>(0);
@@ -855,7 +858,7 @@ export function WalkPlannerApp({
     // gets the old full re-plan; everyone else keeps the off-route card and the
     // route alone, as before the collapse existed.
     onNoOptions: () => {
-      if (walkSettingsRef.current.deviationMode === "auto") runDeviationTriggeredRebuild();
+      if (walkSettingsRef.current.deviationMode === "auto" && goodFixStreakRef.current.settled) runDeviationTriggeredRebuild();
     },
   });
 
@@ -900,6 +903,7 @@ export function WalkPlannerApp({
           rejoinInFlightRef.current ||
           collapseFlow.isCollapsed() ||
           deviationConfirmationRef.current ||
+          !goodFixStreakRef.current.settled ||
           (cardVisibleRef.current && !shortcutOfferRef.current),
       };
     },
@@ -3350,6 +3354,7 @@ export function WalkPlannerApp({
       collapsed: collapseFlow.isCollapsed(),
       fixStale: !fix || Date.now() - lastFixWallRef.current > STALE_FIX_MS,
       sinceLastRejoinMs: fix ? fix.timestamp - lastLocalRejoinAtRef.current : Number.POSITIVE_INFINITY,
+      unsettled: !goodFixStreakRef.current.settled,
     });
     if (blocked === "busy") return manual ? say("busy", n.wayBackBusy) : "busy";
     if (blocked === "stale") return say("stale", n.wayBackStale);
@@ -3669,6 +3674,7 @@ export function WalkPlannerApp({
       : null;
     firstFixAtRef.current = null;
     accuracyHistoryRef.current = [];
+    goodFixStreakRef.current.reset();
 
     // The dot is published first, so nothing the engine does can freeze it; a throw in the engine is logged, not fatal.
     const onPositionUpdate = (update: PaceUpdate) => {
@@ -3679,6 +3685,7 @@ export function WalkPlannerApp({
         ...accuracyHistoryRef.current.filter((x) => update.timestamp - x.t <= LOW_ACCURACY_WINDOW_MS),
         { t: update.timestamp, acc: update.accuracyMeters },
       ];
+      goodFixStreakRef.current.record(update.accuracyMeters);
       const held = trailFilterRef.current.dotHeld(update.currentPosition, update.accuracyMeters, update.timestamp);
       const due = !held && now - lastGpsUpdateRef.current >= POSITION_PUBLISH_MS;
       // While the phone stands nothing is published: the dot, its halo, the gold tail and the map stay still.
@@ -3803,7 +3810,9 @@ export function WalkPlannerApp({
 
       // Visited detection runs on every accepted fix, like the alerter — a stop
       // walked past between two throttled ticks must still count as reached.
-      const newlyVisited = visits.recordPosition(update.currentPosition, attractions, update.accuracyMeters);
+      const newlyVisited = goodFixStreakRef.current.settled
+        ? visits.recordPosition(update.currentPosition, attractions, update.accuracyMeters)
+        : [];
       if (newlyVisited.length > 0) {
         for (const id of newlyVisited) discovery.setState(id, "visited");
         setVisitedAttractionIds([...visits.visitedIds]);
