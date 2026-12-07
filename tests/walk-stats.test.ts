@@ -194,3 +194,19 @@ describe("isLowAccuracy", () => {
     expect(isLowAccuracy([], T, "mix")).toBe(false);
   });
 });
+
+describe("isLowAccuracy while simulating or after a reset", () => {
+  it("is never low in a simulated walk, even when the real watch guessed a network provider", () => {
+    expect(isLowAccuracy([{ t: 0, acc: 120 }], 1_000, "net", true)).toBe(false);
+    expect(isLowAccuracy([{ t: 0, acc: 120 }], 1_000, "net")).toBe(true);
+  });
+
+  it("is not low once the provider guess has been cleared by a reset", async () => {
+    const { gpsDebug } = await import("@/lib/geo/gps-debug");
+    for (let i = 0; i < 12; i += 1) gpsDebug.received("watch", 80, 1_000 + i * 1_000, null, null);
+    expect(gpsDebug.snapshot().provider).toBe("net");
+    gpsDebug.reset();
+    expect(gpsDebug.snapshot().provider).toBeNull();
+    expect(isLowAccuracy([], 1_000, gpsDebug.snapshot().provider)).toBe(false);
+  });
+});

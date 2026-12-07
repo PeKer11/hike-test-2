@@ -55,7 +55,9 @@ export function pickShownSpeed(args: {
 }
 
 /** Low location accuracy: the accuracy median of the fixes in the last 30 s is above 50 m, or the provider looks network-only. */
-export function isLowAccuracy(samples: Array<{ t: number; acc: number }>, now: number, provider: string | null): boolean {
+export function isLowAccuracy(samples: Array<{ t: number; acc: number }>, now: number, provider: string | null, simulated = false): boolean {
+  // A simulated walk has no phone behind it: whatever the real watch last reported says nothing about it.
+  if (simulated) return false;
   if (provider === "net") return true;
   const recent = samples.filter((x) => now - x.t <= LOW_ACCURACY_WINDOW_MS).map((x) => x.acc).sort((a, b) => a - b);
   return recent.length > 0 && recent[Math.floor(recent.length / 2)] > ENGINE_MAX_ACCURACY_M;

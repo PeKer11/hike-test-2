@@ -1004,7 +1004,7 @@ export function WalkPlannerApp({
       kmh: speed.kmh,
       speedState: speed.state,
       speedApprox: speed.source === "position",
-      lowAccuracy: isLowAccuracy(accuracyHistoryRef.current, now, gpsDebug.snapshot().provider),
+      lowAccuracy: isLowAccuracy(accuracyHistoryRef.current, now, gpsDebug.snapshot().provider, isSimulating),
       plannedPaceMinPerKm: input.walkingPaceMinPerKm,
       timeToFinishMin: toFinish,
       elapsedMin,
@@ -1396,6 +1396,7 @@ export function WalkPlannerApp({
     // skips the loading flags once superseded.
     abandonMidWalkRebuild();
     stopWalkTracking();
+    gpsDebug.reset();
     lastLocalRejoinAtRef.current = Number.NEGATIVE_INFINITY;
     setPreviousPlan(null);
     setPinnedTimeWarning(null);
@@ -3564,6 +3565,8 @@ export function WalkPlannerApp({
       abandonMidWalkRebuild();
       // A walk the walker started: its clock and totals begin now.
       walkBeganAtRef.current = Date.now();
+      // The provider guess covers the last 30 fixes, some from the planning screen or the last walk: start it clean.
+      gpsDebug.reset();
       walkLegsBeforeRef.current = { minutes: 0, meters: 0 };
       legElapsedOffsetMinRef.current = 0;
       walkStopsRef.current = new Map();
