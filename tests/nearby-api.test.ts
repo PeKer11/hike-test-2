@@ -91,3 +91,37 @@ describe("POST /api/nearby", () => {
     expect(res.status).toBe(502);
   });
 });
+
+describe("POST /api/nearby failures (C1/C2)", () => {
+  it("logs a short fixed reason without coordinates, and says it is unavailable", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    mockAround.mockRejectedValue(new Error("Overpass API error: 429 Too Many Requests - at 32.07,34.78"));
+    const res = await POST(request({ point: { lat: 32.71, lng: 35.21 } }));
+    expect(res.status).toBe(502);
+    expect((await res.json()).unavailable).toBe(true);
+    const logged = warn.mock.calls.map((c) => c.join(" ")).join("\n");
+    expect(logged).toContain("http_429");
+    expect(logged).not.toMatch(/32\.7|35\.2|34\.78/);
+    warn.mockRestore();
+  });
+
+  it("serves the older answer when Overpass fails after the five minutes", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      mockAround.mockResolvedValueOnce([place("old", 32.72, 35.3)]);
+      const body = { point: { lat: 32.72, lng: 35.3 } };
+      expect((await POST(request(body))).status).toBe(200);
+      vi.advanceTimersByTime(6 * 60_000);
+      mockAround.mockRejectedValue(new Error("Overpass API unavailable."));
+      const res = await POST(request(body));
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.stale).toBe(true);
+      expect(json.places.map((p: { id: string }) => p.id)).toEqual(["old"]);
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+});

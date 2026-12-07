@@ -34,7 +34,7 @@ export async function scanWithTileCache(args: {
   ringRadiusMeters: number;
   nowMs: number;
   store: TileStore | null;
-  fetchInBboxes: ((bboxes: Bbox[]) => Promise<NearbyPlace[]>) | undefined;
+  fetchInBboxes: ((bboxes: Bbox[]) => Promise<NearbyPlace[] & { truncated?: boolean }>) | undefined;
   /** The plain corridor + ring scan. */
   fallback: () => Promise<NearbyPlace[]>;
 }): Promise<NearbyPlace[]> {
@@ -60,10 +60,14 @@ export async function scanWithTileCache(args: {
 
   const bboxes = tilesToBboxes(missing);
   if (bboxes.length > MAX_TILE_BBOXES) return args.fallback();
-  let fetched: NearbyPlace[];
+  let fetched: NearbyPlace[] & { truncated?: boolean };
   try {
     fetched = await fetchInBboxes(bboxes);
   } catch {
+    // Older tiles that still cover the whole path beat a second full round of requests to the same mirrors.
+    if (tiles.every((k) => cached.has(k))) {
+      return [...new Map(tiles.flatMap((k) => cached.get(k)!.places).map((p) => [p.id, p])).values()];
+    }
     return args.fallback();
   }
 
@@ -76,6 +80,8 @@ export async function scanWithTileCache(args: {
     const key = tileKey(tileOf(place.coordinates));
     if (missingSet.has(key)) perTile.get(key)!.push(place);
   }
+  // A list cut by the element cap holds only some of each tile's places: shown now, never stored as complete.
+  if (fetched.truncated) return [...byId.values()];
   try {
     await store.write([...perTile].map(([key, places]) => ({ key, places })));
   } catch {

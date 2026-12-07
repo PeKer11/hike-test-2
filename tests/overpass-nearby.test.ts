@@ -91,3 +91,28 @@ describe("amenities and tile boxes", () => {
     expect(isRingNotable({ tourism: "hotel" })).toBe(false);
   });
 });
+
+describe("a 200 that is not an answer (C2)", () => {
+  it("treats a missing list and an error remark as failures on every mirror", async () => {
+    const spy = vi.fn(async () => ({ ok: true, json: async () => ({ remark: "runtime error: Query timed out" }) }) as Response);
+    vi.stubGlobal("fetch", spy);
+    const { overpassBreaker } = await import("@/lib/attractions/overpass-client");
+    overpassBreaker.reset();
+    await expect(fetchPlacesAround({ lat: 40.71, lng: -74.0 }, 300)).rejects.toThrow(/no element list/);
+    expect(spy.mock.calls.length).toBe(3);
+    spy.mockClear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => ({ elements: [], remark: "runtime remark: out of memory" }) }) as Response),
+    );
+    await expect(fetchPlacesAround({ lat: 40.71, lng: -74.0 }, 300)).rejects.toThrow(/remark/);
+    overpassBreaker.reset();
+  });
+
+  it("flags a list cut by the element cap", async () => {
+    const elements = Array.from({ length: 1500 }, (_, i) => ({ type: "node", id: i, lat: 40.7, lon: -74, tags: { historic: "memorial", name: `m${i}` } }));
+    mockOverpass(elements);
+    const out = await fetchPlacesInBboxes([{ south: 40.7, west: -74.01, north: 40.71, east: -74 }]);
+    expect(out.truncated).toBe(true);
+  });
+});
