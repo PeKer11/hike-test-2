@@ -39,14 +39,17 @@ describe("What's around entry (R6-5 E1)", () => {
     expect(await screen.findByRole("dialog", { name: "מה יש סביבי" }, { timeout: 4000 })).toBeTruthy();
   });
 
-  it("with no plan, the layer is on by default but the map waits for a tap", async () => {
+  it("with no plan, the map is already up and the layer waits for a tap (changed: the map no longer waits)", async () => {
     render(<WalkPlannerApp />);
     await act(async () => {});
-    expect(hiddenAbove(screen.getByTestId("map"))).toBe(true);
-    expect(screen.getByRole("button", { name: "שכבת מקומות מדורגים" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "מקומות מדורגים במפה" }));
-    await act(async () => {});
     expect(hiddenAbove(screen.getByTestId("map"))).toBe(false);
+    // Idle: the layer is saved on but quiet, so its pill is not pressed; a tap presses it.
+    const pill = screen.getByRole("button", { name: "שכבת מקומות מדורגים" });
+    expect(pill.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByRole("button", { name: "מקומות מדורגים במפה" })).toBeNull();
+    fireEvent.click(pill);
+    await act(async () => {});
+    expect(pill.getAttribute("aria-pressed")).toBe("true");
   });
 
   it("the plan map carries its two layer pills, and switching the layer off is remembered", async () => {
@@ -54,6 +57,9 @@ describe("What's around entry (R6-5 E1)", () => {
     await act(async () => {});
     expect(screen.getByRole("button", { name: "מה יש סביבי, מהמפה" })).toBeTruthy();
     const toggle = screen.getByRole("button", { name: "שכבת מקומות מדורגים" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("false"); // idle: saved on, quiet until a tap
+    fireEvent.click(toggle);
+    await act(async () => {});
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(toggle);
     await act(async () => {});

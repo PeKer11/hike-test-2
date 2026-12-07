@@ -68,7 +68,7 @@ import { WalksBand } from "@/components/shell/WalksBand";
 import { WalksTabs } from "@/components/shell/WalksTabs";
 import { useWalksSummary } from "@/lib/hooks/useWalksSummary";
 import { useFollowHere } from "@/lib/hooks/useFollowHere";
-import { CloseIcon, CollapseIcon, ExpandIcon, RefreshIcon, StarIcon } from "@/components/ui/icons";
+import { CloseIcon, CollapseIcon, ExpandIcon, RefreshIcon } from "@/components/ui/icons";
 import { BTN, BTN_ALT, BTN_SM } from "@/components/ui/panel-style";
 import { TraikeLockup } from "@/components/ui/TraikeMark";
 import { classifyPoint } from "@/lib/places/safety-zones";
@@ -664,8 +664,7 @@ export function WalkPlannerApp({
   // The place layers: rated on by default, one saved choice each, the same while planning and walking.
   const [topRated, setTopRatedState] = useState(false);
   const [googleAll, setGoogleAllState] = useState(false);
-  // Only a tap in this visit opens the map just for the layer, and only a tap counts as the walker's own search.
-  const [ratedShowsMap, setRatedShowsMap] = useState(false);
+  // Only a tap counts as the walker's own search.
   const [ratedTap, setRatedTap] = useState(0);
   const [ratedSearchSlot, setRatedSearchSlot] = useState<HTMLSpanElement | null>(null);
   useEffect(() => {
@@ -675,7 +674,6 @@ export function WalkPlannerApp({
   const setRatedLayer = (on: boolean) => {
     setTopRatedState(on);
     saveLayer("rated", on);
-    setRatedShowsMap(on && !walkMode);
     if (on) setRatedTap((n) => n + 1);
   };
   // "Places" (was "All from Google"): the same search, every place it returned. It needs the Google layer, so it turns that on too.
@@ -4963,11 +4961,13 @@ export function WalkPlannerApp({
         ...(walkMode && companion.attribution ? [companion.attribution] : []),
       ]
     : [];
-  const planMapHidden = !walkMode && !mapFull && !isAdvancedOpen && !walkPlan && !walkPreview && previewPlaces.length === 0 && !route?.geometry?.length && waypoints.length === 0 && !ratedShowsMap && !exploreOpen;
-  // On a phone the Plan map is the top block, above the chat and the form, once there is something to show (and never in the live walk).
-  const mapTop = !walkMode && !mapFull && !planMapHidden && !hubTab;
+  // On a phone the Plan map is the top block, above the chat and the form, from the first moment (and never in the live walk).
+  const mapTop = !walkMode && !mapFull && !hubTab;
+  // An idle Plan (nothing planned, no tap on a place layer in this visit) shows the map but starts no Google search by itself:
+  // its pills are not pressed and the layer stays quiet until a tap, which searches as it always did.
+  const ratedQuiet = !walkMode && !walkPlan && !walkPreview && previewPlaces.length === 0 && !route?.geometry?.length && waypoints.length === 0 && ratedTap === 0;
   // The Plan map's "my location" dot follows the phone while that map is on screen (the walk tracker takes over in a walk).
-  useFollowHere({ enabled: originIsHere && view === "plan" && !walkMode && !planMapHidden && !hubTab, onDot: setCurrentPosition });
+  useFollowHere({ enabled: originIsHere && view === "plan" && !walkMode && !hubTab, onDot: setCurrentPosition });
   const mapOptionsCard = (
     <MapOptionsCard
       mapType={mapType}
@@ -5132,18 +5132,12 @@ export function WalkPlannerApp({
             <button
               type="button"
               onClick={() => setExploreOpen("plan")}
-              className="tk-shadow-card flex h-16 w-full items-center gap-3 rounded-[10px] bg-terra px-3 text-start text-[#FFF7EC] shadow-[0_2px_0_var(--tk-lip)]"
+              className="tk-shadow-card hidden h-16 w-full items-center gap-3 @3xl:flex rounded-[10px] bg-terra px-3 text-start text-[#FFF7EC] shadow-[0_2px_0_var(--tk-lip)]"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/images/traike/accessories/binoculars.png" alt="" aria-hidden className="h-12 w-12 flex-none object-contain [filter:drop-shadow(0_3px_5px_rgba(40,15,5,.35))]" />
               <span className="flex-1 font-app-serif text-[19px] font-semibold">{uiLang === "he" ? "מה יש סביבי" : "What's around"}</span>
               <span aria-hidden className="text-[22px] leading-none">{uiLang === "he" ? "‹" : "›"}</span>
-            </button>
-          ) : null}
-          {!walkMode && !hubTab && !isAdvancedOpen && googleMap && planMapHidden && (!view || view === "plan") ? (
-            <button type="button" onClick={() => setRatedLayer(true)} className="tk-bar w-full cursor-pointer rounded-[10px] @3xl:hidden">
-              <span>{uiLang === "he" ? "מקומות מדורגים במפה" : "Top-rated places on the map"}</span>
-              <StarIcon filled className="h-4 w-4" />
             </button>
           ) : null}
           {isAdvancedOpen && (
@@ -6028,13 +6022,6 @@ export function WalkPlannerApp({
               ) : null}
               {!walkMode && !hubTab ? (
                 <div className="-mx-4 border-t border-tk-hair">
-                  {/* The one "Full map": on the map itself when the map is up top; this row only while there is no map to carry it. */}
-                  {planMapHidden ? (
-                    <button type="button" onClick={() => setMapFull(true)} className="tk-bar w-full cursor-pointer !border-0 @3xl:hidden">
-                      <span>{PLAN_COPY[uiLang === "he" ? "he" : "en"].fullMap}</span>
-                      <ExpandIcon className="h-4 w-4" />
-                    </button>
-                  ) : null}
                   <button
                     type="button"
                     onClick={() => setIsAdvancedOpen(true)}
@@ -6131,7 +6118,7 @@ export function WalkPlannerApp({
           walkMode || mapFull
             ? "order-1 h-full min-h-0 flex-1"
             : "order-1 h-[40%] min-h-[200px] shrink-0 border-b-[1.5px] border-[var(--tk-ctl)] @3xl:border-b-0"
-        } ${planMapHidden ? "hidden @3xl:flex" : hubTab ? "hidden" : "flex"}`}
+        } ${hubTab ? "hidden" : "flex"}`}
       >
       <section className="relative min-h-0 flex-1 overflow-hidden">
         {walkMode && isOffRoute && routeOrderAsk ? (
@@ -6188,8 +6175,8 @@ export function WalkPlannerApp({
         ) : null}
         {!walkMode && !hubTab && googleMap ? (
           <PlacesLayerToggles
-            rated={topRated}
-            all={googleAll}
+            rated={topRated && !ratedQuiet}
+            all={googleAll && !ratedQuiet}
             onRated={setRatedLayer}
             onAll={setGoogleAllLayer}
             lang={uiLang === "he" ? "he" : "en"}
@@ -6260,8 +6247,8 @@ export function WalkPlannerApp({
           hudInset={walkMode}
           mapType={mapType}
           nextStopId={walkMode ? (stopsAhead(waypoints, visitedAttractionIds)[0]?.id ?? null) : undefined}
-          topRated={topRated || googleAll}
-          googleAll={googleAll}
+          topRated={(topRated || googleAll) && !ratedQuiet}
+          googleAll={googleAll && !ratedQuiet}
           // Mid-walk a place is a change to the walk: one card in the chat, approved or not there.
           onAddPlace={walkPhase === "walking" ? (place) => walkChat.propose({ name: place.name, coordinates: place.coordinates, category: place.category }) : addMapPlaceToWalk}
           onAddRated={walkPhase === "walking" ? (place, placeId) => walkChat.propose({ name: place.name, coordinates: place.coordinates, category: place.category, ...(placeId ? { placeId } : {}) }) : addMapPlaceToWalk}

@@ -101,17 +101,17 @@ describe("the Plan map", () => {
     expect(screen.getByTestId("map").getAttribute("data-zoom")).toBe("15");
   });
 
-  it("has one Full map entry: the row while there is no map, the button on the map once there is", async () => {
+  it("has one Full map entry, on the map, from the first moment (changed: no row in the form)", async () => {
     answer = plan([A, B, C]);
     render(<WalkPlannerApp />);
     await act(async () => {});
-    // Idle: no map to show, so the form's row is the way in.
+    // Idle: the map is up already and carries the button; the form has no row of its own.
     expect(fullMapButtons()).toHaveLength(1);
-    expect(fullMapButtons()[0].className).toContain("tk-bar");
+    expect(fullMapButtons()[0].className).not.toContain("tk-bar");
+    expect(mapBlock().contains(fullMapButtons()[0])).toBe(true);
     cleanup();
 
     await build();
-    // Built: the button on the map; the row is gone.
     expect(fullMapButtons()).toHaveLength(1);
     expect(fullMapButtons()[0].className).not.toContain("tk-bar");
     expect(mapBlock().contains(fullMapButtons()[0])).toBe(true);
@@ -120,4 +120,5 @@ describe("the Plan map", () => {
     expect(classes(mapBlock())).toContain("h-full");
     expect(screen.getByRole("button", { name: "Back to plan" })).toBeTruthy();
   });
+
 });
