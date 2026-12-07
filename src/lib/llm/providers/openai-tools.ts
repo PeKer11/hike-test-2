@@ -10,7 +10,7 @@ export interface ToolCall {
 }
 
 export type ChatMessage =
-  | { role: "system" | "user"; content: string; /** Data-URL images the walker attached to this message. */ images?: string[] }
+  | { role: "system" | "user"; content: string; /** Data-URL images the walker attached to this message. */ images?: string[]; /** Anthropic only: end a cached prefix after this message (data stays in the user role). Other providers ignore it. */ cache?: boolean }
   | { role: "assistant"; content: string | null; tool_calls?: ToolCall[] }
   | { role: "tool"; tool_call_id: string; content: string };
 

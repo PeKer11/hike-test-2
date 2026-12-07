@@ -70,7 +70,7 @@ export function toAnthropicMessages(messages: ChatMessage[]): { system: string; 
     } else {
       // A later "system" message (the wrap-up nudge) is sent as user text; the Messages API has no mid-list system role.
       const images = (m.role === "user" ? m.images ?? [] : []).map(imageBlock).filter((b): b is Block => b !== null);
-      push("user", [...images, ...(images.length ? [{ type: "text", text: IMAGE_DATA_NOTE }] : []), { type: "text", text: m.content || "…" }]);
+      push("user", [...images, ...(images.length ? [{ type: "text", text: IMAGE_DATA_NOTE }] : []), { type: "text", text: m.content || "…", ...(m.role === "user" && m.cache ? { cache_control: { type: "ephemeral" } } : {}) }]);
     }
   }
   if (out.length === 0) out.push({ role: "user", content: [{ type: "text", text: "…" }] });
