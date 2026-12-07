@@ -143,3 +143,24 @@ describe("excludeVisited", () => {
     expect(excludeVisited(attractions, new Set(["a1", "a2"]))).toEqual([]);
   });
 });
+
+describe("VisitTracker accuracy", () => {
+  it("does not count a stop when the fix's error circle reaches outside the radius", () => {
+    const t = new VisitTracker();
+    // 80 m away with a 40 m error could really be 120 m away.
+    expect(t.recordPosition(eastOf(START, 80), attractions, 40)).toEqual([]);
+    expect(t.has("a1")).toBe(false);
+  });
+
+  it("still counts a stop for a steady 20-40 m fix once the walker is close enough", () => {
+    const t = new VisitTracker();
+    expect(t.recordPosition(eastOf(START, 75), attractions, 25)).toEqual(["a1"]);
+    const t2 = new VisitTracker();
+    expect(t2.recordPosition(eastOf(START, 55), attractions, 40)).toEqual(["a1"]);
+  });
+
+  it("keeps the plain distance rule when no accuracy is given", () => {
+    const t = new VisitTracker();
+    expect(t.recordPosition(eastOf(START, 95), attractions)).toEqual(["a1"]);
+  });
+});

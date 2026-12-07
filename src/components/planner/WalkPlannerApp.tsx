@@ -3800,7 +3800,7 @@ export function WalkPlannerApp({
 
       // Visited detection runs on every accepted fix, like the alerter — a stop
       // walked past between two throttled ticks must still count as reached.
-      const newlyVisited = visits.recordPosition(update.currentPosition, attractions);
+      const newlyVisited = visits.recordPosition(update.currentPosition, attractions, update.accuracyMeters);
       if (newlyVisited.length > 0) {
         for (const id of newlyVisited) discovery.setState(id, "visited");
         setVisitedAttractionIds([...visits.visitedIds]);

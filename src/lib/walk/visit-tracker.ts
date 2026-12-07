@@ -22,12 +22,15 @@ export class VisitTracker {
    * Call on every accepted GPS fix. Returns the ids that became visited on this
    * fix (empty on most ticks).
    */
-  recordPosition(position: Coordinates, attractions: Attraction[]): string[] {
+  recordPosition(position: Coordinates, attractions: Attraction[], accuracyM?: number): string[] {
+    // A stop counts only when the fix's whole error circle lies inside the radius: a 40 m fix 90 m away
+    // could be anywhere from 50 to 130 m. Without an accuracy (older callers) the plain distance rules.
+    const error = typeof accuracyM === "number" && Number.isFinite(accuracyM) && accuracyM > 0 ? accuracyM : 0;
     const newlyVisited: string[] = [];
 
     for (const attraction of attractions) {
       if (this.visited.has(attraction.id)) continue;
-      if (haversineDistance(position, attraction.coordinates) <= VISIT_RADIUS_METERS) {
+      if (haversineDistance(position, attraction.coordinates) + error <= VISIT_RADIUS_METERS) {
         this.visited.add(attraction.id);
         newlyVisited.push(attraction.id);
       }
