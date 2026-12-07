@@ -31,6 +31,10 @@ const MAX_OUTPUT_TOKENS = 2000;
 const CLOSING_TOKENS = 2048;
 const CLOSING_EFFORT = "low";
 const TURN_TIMEOUT_MS = 75_000;
+/** The closing note has its own short limit: a turn that used up its own time still gets its sentence. */
+const CLOSING_TIMEOUT_MS = 20_000;
+/** Provider stop reasons that mean the text was cut off by the output limit. */
+const CUT_OFF = new Set(["max_tokens", "length", "max_output_tokens"]);
 /** A closing note shorter than this is a stray fragment (a reply of just "ס" was seen): the text written with the tool calls is shown instead. */
 const MIN_CLOSING_CHARS = 15;
 /** Tool calls one turn may run in total, so a hijacked model cannot loop the paid map APIs. */
@@ -225,6 +229,22 @@ export async function runAssistantTurn(
   const signal = input.cancel ? AbortSignal.any([timeout, input.cancel]) : timeout;
   const cancelled = () => input.cancel?.aborted === true;
   const budget = makeBudget(TURN_ROUTING_CALLS, signal);
+  // The closing note's own clock (still stopped by Stop), and at most one retry per turn when its text was cut off.
+  let retried = false;
+  const closingCall = (msgs: ChatMessage[]) => {
+    const own = AbortSignal.timeout(CLOSING_TIMEOUT_MS);
+    return call({ model: input.choice.model, messages: msgs, tools: [], maxOutputTokens: CLOSING_TOKENS, signal: input.cancel ? AbortSignal.any([own, input.cancel]) : own, reasoningEffort: CLOSING_EFFORT }).catch(() => null);
+  };
+  /** A reply that ended at the output limit is asked for once more, shorter. Never more than one extra call per turn. */
+  const unCut = async (first: Awaited<ReturnType<typeof closingCall>>, msgs: ChatMessage[]) => {
+    if (!first || retried || !CUT_OFF.has(first.stopReason ?? "")) return first;
+    const again = [...msgs, { role: "user" as const, content: "Your last reply was cut off. Answer again in one or two short sentences, in the walker's language." }];
+    if (!fits(again, [], CLOSING_TOKENS)) return first;
+    retried = true;
+    const second = await closingCall(again);
+    if (second) billedMicros += estimateCostMicros(input.choice.model, second.inTok, second.outTok);
+    return second?.content?.trim() && !CUT_OFF.has(second.stopReason ?? "") ? second : first;
+  };
   let toolCalls = 0;
   // What the model wrote next to its latest tool calls: often the real answer (the question above the chips it just offered).
   let roundText = "";
@@ -251,7 +271,12 @@ export async function runAssistantTurn(
 
     if (response.toolCalls.length === 0) {
       const { chips, reason } = offerNow();
-      const reply = finish([reason, (response.content ?? "").trim()].filter(Boolean).join("\n\n"));
+      // The same checks as the closing note: a cut-off text is asked for once more, and a stray fragment gives way to the text written with the tool calls.
+      const settled = await unCut(response, messages);
+      if (cancelled()) throw new TurnCancelledError(billedMicros);
+      let text = (settled?.content ?? "").trim();
+      if (text.length < MIN_CLOSING_CHARS && roundText.length >= MIN_CLOSING_CHARS) text = roundText;
+      const reply = finish([reason, text].filter(Boolean).join("\n\n"));
       return { reply, state, action, choices: chips ?? choices ?? honestChoice, ...proposed(), billedMicros };
     }
     messages.push({ role: "assistant", content: response.content, tool_calls: response.toolCalls });
@@ -305,17 +330,9 @@ export async function runAssistantTurn(
     }
     // A build ends the turn: the client now runs the planner.
     if (action || askLimits || choices) {
-      const final = fits(messages, [], CLOSING_TOKENS)
-        ? await call({
-            model: input.choice.model,
-            messages,
-            tools: [],
-            maxOutputTokens: CLOSING_TOKENS,
-            signal,
-            reasoningEffort: CLOSING_EFFORT,
-          }).catch(() => null)
-        : null;
+      let final = fits(messages, [], CLOSING_TOKENS) ? await closingCall(messages) : null;
       if (final) billedMicros += estimateCostMicros(input.choice.model, final.inTok, final.outTok);
+      final = await unCut(final, messages);
       if (cancelled()) throw new TurnCancelledError(billedMicros);
       let closing = (final?.content ?? "").trim();
       if (process.env.NODE_ENV !== "test") console.info(`[assistant] closing chars=${closing.length} stop=${final?.stopReason ?? "-"} round_chars=${roundText.length}`);
