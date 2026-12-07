@@ -132,3 +132,53 @@ describe("B3: a tap on a chip builds from the offer's own start", () => {
     expect((runAssistantTurn.mock.calls.at(-1)![0] as { state: { origin: unknown } }).state.origin).toEqual({ lat: 32.5199, lng: 34.946 });
   });
 });
+
+describe("B8: the walker's words about the shape", () => {
+  const defaultLoop = { endDistanceKm: 0, noRepeat: true, appLoop: true };
+  const params = () => lastInput().state.params as Record<string, unknown>;
+  beforeEach(() => {
+    chatState = { origin, params: defaultLoop, noRepeatFromLoop: true, limitsSettled: true, chosen: [], candidates: [] };
+  });
+  it("'לא מעגלי' takes the default loop off and keeps it off", async () => {
+    await post("לא מעגלי");
+    expect(params().noLoop).toBe(true);
+    expect(params().endDistanceKm).toBeUndefined();
+    expect(params().appLoop).toBeUndefined();
+    expect(params().noRepeat).toBeUndefined();
+    expect(lastInput().turnNote).toContain("not a loop");
+  });
+  it("'not a loop' in English, and 'one way', do the same", async () => {
+    for (const words of ["not a loop please", "I want it one way"]) {
+      chatState = { ...chatState, params: defaultLoop, noRepeatFromLoop: true };
+      await post(words);
+      expect(params().noLoop, words).toBe(true);
+    }
+  });
+  it("it stays off in the chat: the next message keeps noLoop, and a loop asked for later clears it", async () => {
+    chatState = { origin, params: { noLoop: true }, chosen: [], candidates: [] };
+    await post("add a cafe");
+    expect(params().noLoop).toBe(true);
+    await post("make it a loop");
+    expect(params().noLoop).toBeUndefined();
+    expect(params().endDistanceKm).toBe(0);
+  });
+  it("a loop the walker asks for is theirs: strict, no longer the app's default", async () => {
+    await post("make it circular");
+    expect(params().appLoop).toBeUndefined();
+    expect(params().endDistanceKm).toBe(0);
+  });
+  it("'no street twice' from the walker makes the no-repeat theirs too", async () => {
+    await post("בלי לחזור על אותו רחוב פעמיים");
+    expect(params().appLoop).toBeUndefined();
+  });
+  it("a limits box answer with an end distance replaces the default loop", async () => {
+    await post("הנה", { limits: { endDistanceKm: 3 }, chip: true });
+    expect(params().endDistanceKm).toBe(3);
+    expect(params().appLoop).toBeUndefined();
+    expect(params().noRepeat).toBeUndefined();
+  });
+  it("mid-walk the words do not set the default off or on", async () => {
+    await post("not a loop", { walking: true, current: { source: "walking", start: origin, stops: [{ name: "א", coordinates: origin }] } });
+    expect(params().noLoop).toBeUndefined();
+  });
+});

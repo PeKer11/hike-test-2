@@ -12,6 +12,7 @@ import {
 import { toolCallFor } from "@/lib/llm/providers/anthropic-tools";
 import { coarseCoords, UNTRUSTED_SYSTEM_RULE, wrapUntrusted } from "@/lib/llm/sanitize";
 import { BilledFailureError } from "@/lib/llm/types";
+import { shapeLine } from "./default-shape";
 import { gapLine } from "./theme";
 import { confirmLabel, isHebrew, keepLabel, relaxations, warningLine } from "./safety-diff";
 import { withOwnerRules } from "@/lib/ai-builder/owner-rules";
@@ -198,7 +199,7 @@ export async function runAssistantTurn(
     // What the theme search could not find is said first, by the server.
     const missing = state.themeGap ? gapLine(state.themeGap, hebrew) : "";
     const short = state.focusShort ? focusShortLine(state.focusShort, activeFocus(state.params), hebrew) : "";
-    return [announce, missing, short, reply, honesty, warning].filter(Boolean).join("\n\n").trim();
+    return [announce, missing, short, reply, action ? shapeLine(state.appShape, hebrew) : "", honesty, warning].filter(Boolean).join("\n\n").trim();
   };
 
   const known = state.candidates.length

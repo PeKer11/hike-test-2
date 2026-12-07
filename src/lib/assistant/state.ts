@@ -16,6 +16,10 @@ export interface WalkParams {
   paceMinPerKm?: number;
   /** Never walk the same street twice. */
   noRepeat?: boolean;
+  /** The loop (endDistanceKm 0) and its noRepeat are the app's default for an open walk, not the walker's rule: they never refuse a build (default-shape.ts). Stored. */
+  appLoop?: boolean;
+  /** The walker said "not a loop" / one way: the default loop stays off for this chat. Stored. */
+  noLoop?: boolean;
   /** Street names the walker does not want to walk along. */
   avoidStreets?: string[];
   /** Avoid roads OSM marks as unsafe on foot. */
@@ -212,6 +216,10 @@ export interface AssistantState {
   paceSetThisTurn?: boolean;
   /** Set when the walker stated an end limit this turn ("back where I started"); only then does a mid-walk build apply it. Never stored. */
   endSetThisTurn?: boolean;
+  /** This turn's build is the app's default loop: how much street it repeats, or that it had to be built without the loop. In-memory only. */
+  appShape?: { repeatKm?: number; open?: boolean };
+  /** The default loop was already tried and let go this call: do not apply it again. In-memory only. */
+  appLoopTried?: boolean;
   /** Set when the walker added a "no X" this turn: a stop already on the walk no longer counts as theirs to keep. Never stored. */
   excludeSetThisTurn?: boolean;
 }

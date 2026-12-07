@@ -16,6 +16,8 @@ import { runTool } from "@/lib/assistant/tools";
 const base: AssistantState = {
   ...EMPTY_STATE,
   origin: { lat: 32, lng: 34 },
+  // These tests are about the limits, not the shape: an open walk, not the default loop.
+  params: { noLoop: true },
   candidates: [
     { id: "c1", name: "A", coordinates: { lat: 32.01, lng: 34 }, category: "park", placeId: "a" },
     { id: "c2", name: "B", coordinates: { lat: 32.02, lng: 34 }, category: "food", placeId: "b" },

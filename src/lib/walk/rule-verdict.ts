@@ -23,6 +23,8 @@ export interface RuleResult {
   dataGap?: true;
   /** open_hours not_met: the places that are closed when the walker gets there, for the app's own sentence. */
   stops?: Array<{ name: string; closesAt?: string; closedAt?: string }>;
+  /** no_repeat only: the loop was the app's own default, so a repeat is not a broken rule. Reads `met`; `value` is the km walked twice. */
+  soft?: true;
 }
 
 export interface Verdict {
@@ -57,12 +59,17 @@ export interface VerdictParams {
   maxWalkKm?: number;
   endDistanceKm?: number;
   noRepeat?: boolean;
+  /** The loop (and the no-repeat it implies) is the app's default for an open walk, not the walker's rule: it never breaks the walk. */
+  appLoop?: boolean;
   avoidStreets?: string[];
   avoidDangerous?: boolean;
   stayInArea?: string;
   viaStreets?: string[];
   acceptRoughKm?: number;
 }
+
+/** True while the loop and its no-repeat are the app's own default (the walker asked for neither). */
+export const appLoopSoft = (p: Pick<VerdictParams, "appLoop" | "endDistanceKm" | "noRepeat">): boolean => p.appLoop === true && p.endDistanceKm === 0 && p.noRepeat === true;
 
 /** A walk under this share of the asked time is flagged `partial` (informational). */
 const MIN_TIME_FILL = 0.7;
@@ -158,7 +165,8 @@ export function evaluateRoute(input: VerdictInput): Verdict {
   }
 
   if (params.noRepeat) {
-    rules.push({ rule: "no_repeat", status: quality.repeatedKm <= ACCEPTABLE_BAD_KM ? "met" : "not_met", value: quality.repeatedKm });
+    const clean = quality.repeatedKm <= ACCEPTABLE_BAD_KM;
+    rules.push({ rule: "no_repeat", status: clean || appLoopSoft(params) ? "met" : "not_met", value: quality.repeatedKm, ...(!clean && appLoopSoft(params) ? { soft: true as const } : {}) });
   }
 
   if (params.avoidStreets?.length) {
@@ -246,8 +254,9 @@ export function settled(v: Verdict): boolean {
 /** What the walker is told when a route could not be built at all: every rule is unchecked, never met. */
 export function unavailableVerdict(params: VerdictParams, why: string): Verdict {
   const rules: RuleResult[] = [];
-  if (params.endDistanceKm === 0) rules.push({ rule: "loop", status: "not_checked", detail: why });
-  if (params.noRepeat) rules.push({ rule: "no_repeat", status: "not_checked", detail: why });
+  // The app's own default loop is not something the walker asked to have checked.
+  if (params.endDistanceKm === 0 && !appLoopSoft(params)) rules.push({ rule: "loop", status: "not_checked", detail: why });
+  if (params.noRepeat && !appLoopSoft(params)) rules.push({ rule: "no_repeat", status: "not_checked", detail: why });
   if (params.avoidStreets?.length) rules.push({ rule: "avoid_streets", status: "not_checked", detail: why });
   if (params.avoidDangerous) rules.push({ rule: "avoid_dangerous", status: "not_checked", detail: why });
   if (params.stayInArea) rules.push({ rule: "stay_in_area", status: "not_checked", detail: why });
@@ -269,5 +278,6 @@ export function brokenKm(v: Verdict): number {
     if (r.rule === "via_streets" || r.rule === "loop") return 0.5;
     return r.value ?? 0;
   };
-  return v.rules.filter((r) => r.status === "not_met" && !["time", "max_walk", "open_hours", "stop_time", "end_by", "meal", "stop_order", "accessible_stops", "transit"].includes(r.rule)).reduce((a, r) => a + amount(r), 0);
+  // A repeat on the app's own default loop is not broken, but a route that repeats less still wins.
+  return v.rules.filter((r) => (r.status === "not_met" || r.soft === true) && !["time", "max_walk", "open_hours", "stop_time", "end_by", "meal", "stop_order", "accessible_stops", "transit"].includes(r.rule)).reduce((a, r) => a + amount(r), 0);
 }

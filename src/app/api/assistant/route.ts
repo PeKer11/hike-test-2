@@ -23,6 +23,7 @@ import { getPreferredCategoryWeights, getProfileDefaults } from "@/lib/preferenc
 import { runAssistantTurn, TurnCancelledError, type TurnMessage, type TurnResult } from "@/lib/assistant/turn";
 import { isHandoff, isOfferTap, runOfferTurn } from "@/lib/assistant/offer-turn";
 import { OFFER_TAP_SAME_START_M } from "@/lib/assistant/offers";
+import { dropAppLoop } from "@/lib/assistant/default-shape";
 import { haversineDistance } from "@/lib/utils/geo";
 import { isShapeMessage, runShapeTurn } from "@/lib/assistant/shape-turn";
 import { noRetraceFromText, planningBudgetFromText, planningExclusionsFromText, routeShapeFromText } from "@/lib/walk/chat/constraints";
@@ -245,6 +246,12 @@ export async function POST(request: Request): Promise<NextResponse> {
     const l = body.limits as Record<string, unknown>;
     const pick = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v < 10000 ? v : undefined);
     // "Back to start" in the limits box is a loop, and a loop walks no street twice (as set_walk_params does).
+    // The box answers where the walk ends: a loop picked there is the walker's own; anything else ends the app's default.
+    if (state.params.appLoop) {
+      state = { ...state };
+      if (l.endDistanceKm === 0) state.params = { ...state.params, appLoop: undefined };
+      else dropAppLoop(state);
+    }
     const newLoop = l.endDistanceKm === 0 && state.params.endDistanceKm !== 0 && state.params.noRepeat === undefined;
     if (newLoop) state = { ...state, noRepeatFromLoop: true, params: { ...state.params, noRepeat: true } };
     state = {
@@ -317,13 +324,24 @@ export async function POST(request: Request): Promise<NextResponse> {
       ...state,
       endSetThisTurn: true,
       ...(said ? { noRepeatFromLoop: undefined } : implied ? { noRepeatFromLoop: true } : {}),
-      params: { ...state.params, endDistanceKm: 0, ...(implied || said ? { noRepeat: true } : {}) },
+      // The walker's own loop: strict, whatever the app's default was, and "not a loop" no longer holds.
+      params: { ...state.params, endDistanceKm: 0, appLoop: undefined, noLoop: undefined, ...(implied || said ? { noRepeat: true } : {}) },
     };
     shapeNote = `\nSet from the walker's words this turn: loop${state.params.noRepeat ? ", no street twice" : ""}. Do not clear them.`;
   } else if (!shapeTurn && images.length === 0 && shape.loop !== true && shape.noRepeat) {
     // "No street twice" alone says nothing about where the walk ends.
-    state = { ...state, noRepeatFromLoop: undefined, params: { ...state.params, noRepeat: true } };
+    state = { ...state, noRepeatFromLoop: undefined, params: { ...state.params, noRepeat: true, appLoop: undefined } };
     shapeNote = "\nSet from the walker's words this turn: no street twice. Do not clear it.";
+  }
+  // "Not a loop" / one way: the app's default loop (and a loop asked for earlier) goes, and stays off for this chat.
+  if (!shapeTurn && images.length === 0 && body.walking !== true && shape.loop === false) {
+    state = { ...state, params: { ...state.params, noLoop: true } };
+    if (state.params.endDistanceKm === 0) {
+      const { endDistanceKm: _end, appLoop: _app, ...params } = state.params;
+      if (state.noRepeatFromLoop) delete params.noRepeat;
+      state = { ...state, noRepeatFromLoop: undefined, params };
+    }
+    shapeNote += "\nSet from the walker's words this turn: not a loop. Do not set a loop again unless they ask for one.";
   }
 
   // The time limit and the kinds of place the walker does not want, read from the typed words (the model may forget to
@@ -492,7 +510,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           ? state.accessFrom
           : accessSource(access, [...history.filter((m) => m.role === "user").map((m) => m.content), summary ?? ""], memory.facts),
     };
-    const { knownFacts: _facts, loopHome: _home, checks: _checks, lastOffer: _lastOffer, appSets: _appSets, otherAsked: _otherAsked, focusShort: _focusShort, accessAllowed: _accessAllowed, ...turnState } = result.turn.state;
+    const { knownFacts: _facts, loopHome: _home, appShape: _appShape, appLoopTried: _appTried, checks: _checks, lastOffer: _lastOffer, appSets: _appSets, otherAsked: _otherAsked, focusShort: _focusShort, accessAllowed: _accessAllowed, ...turnState } = result.turn.state;
     await supabase.from("assistant_messages").insert([
       { chat_id: chatId, user_id: user.id, role: "user", content: message },
       { chat_id: chatId, user_id: user.id, role: "assistant", content: reply },

@@ -141,7 +141,7 @@ export function reasonLine(draft: OfferDraft, hebrew: boolean): string {
 export const needsFreshCheck = (o: OfferOption, setsClock: boolean): boolean => setsClock && Boolean(o.verdict?.rules.some((r) => CLOCK_RULES.has(r.rule)));
 
 /** A fixed name for the kind of chip tapped, for the server log (never its text). */
-export function chipKind(o: Pick<OfferOption, "set">): string {
+export function chipKind(o: { set?: OfferOption["set"] }): string {
   const set = o.set ?? {};
   if (set.startAt !== undefined) return "start_at";
   if (set.startNow) return "start_now";

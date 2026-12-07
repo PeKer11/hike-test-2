@@ -200,7 +200,7 @@ describe("B2: the kind of chip tapped is a fixed name", () => {
     expect(chipKind({ ...base, set: { drop: ["noRepeat"] } })).toBe("give_up_noRepeat");
     expect(chipKind({ ...base, set: { acceptRoughKm: 1 } })).toBe("give_up_surface");
     expect(chipKind({ ...base, set: { weatherAnswered: true } })).toBe("keep_start");
-    expect(chipKind(base)).toBe("stops");
+    expect(chipKind({})).toBe("stops");
   });
 });
 

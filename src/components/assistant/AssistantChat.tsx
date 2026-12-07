@@ -83,6 +83,8 @@ export interface AssistantBuild {
   endExplicit?: boolean;
   /** Kinds of place the walker said no to in the chat: the walk keeps them as its own constraint. */
   excludedCategories?: AttractionCategory[];
+  /** The loop is the app's own default for an open walk (not the walker's): the walk's plan state does not hold it as a rule. */
+  appLoop?: boolean;
 }
 
 interface AssistantChatProps {
@@ -878,6 +880,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
           paceExplicit: data.action.paceStated === true,
           endExplicit: data.action.endStated === true,
           ...(data.action.excludedCategories?.length ? { excludedCategories: data.action.excludedCategories } : {}),
+          ...(params.appLoop && params.endDistanceKm === 0 ? { appLoop: true } : {}),
           walkingPaceMinPerKm: (params.paceMinPerKm ?? DEFAULT_PACE) * (params.access ? ACCESS_PROFILES[params.access].paceFactor : 1),
           radiusMeters: (params.radiusKm ?? NO_LIMIT_RADIUS_KM) * 1000,
           maxEndDistanceFromOriginMeters:

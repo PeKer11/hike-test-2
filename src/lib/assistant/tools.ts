@@ -32,6 +32,7 @@ import { legPace, MAX_DWELL_MIN, timeline, type BreakPlan, type StopPlan, type T
 import { formatRecalledWalks, type LoadWalks } from "./recall-walks";
 import { scheduleFor } from "./schedule";
 import { withTransitBack } from "./transit";
+import { applyDefaultShape, dropAppLoop } from "./default-shape";
 import { CLAIMS_A_ROUTE, CLOCK_RULES, DROP_FOR_RULE, drifted, giveUp, movedFrom, needsFreshCheck, renderOffer, type DraftOption, type Offer, type OfferDraft } from "./offers";
 import { isHebrew } from "./safety-diff";
 import { scheduleOf } from "@/lib/walk/schedule-rules";
@@ -1030,7 +1031,7 @@ function forModel(verdict: Verdict) {
     ...rest,
     ...(startAssumedAt !== undefined ? { start_assumed: "now" } : {}),
     rules: rules
-      .filter((r) => !(r.rule === "open_hours" && r.status === "not_checked") && !(SURFACE_RULES.has(r.rule) && r.dataGap && r.status !== "met" && r.status !== "not_met"))
+      .filter((r) => !r.soft && !(r.rule === "open_hours" && r.status === "not_checked") && !(SURFACE_RULES.has(r.rule) && r.dataGap && r.status !== "met" && r.status !== "not_met"))
       .map(({ stops: _stops, ...r }) => r),
   };
 }
@@ -1103,10 +1104,11 @@ function weatherOffer(state: AssistantState, better: { at: string; date: string 
   const base = { stopIds: check.orderIds, walkKm: check.verdict.walkKm, totalMin: check.verdict.totalMin, verdict: check.verdict, geometry: check.geometry };
   // Each chip is judged under the clock its own tap sets: a chip that would be refused on tap is not shown.
   const keepAt = state.params.startAt ?? Date.now();
-  const options: DraftOption[] = [
+  const all: DraftOption[] = [
     { ...base, what: { kind: "startAt", at: better.at, tomorrow: better.date !== localDay(state.params, Date.now()) }, set: { startAt, weatherAnswered: true } },
     { ...base, what: { kind: startKnown ? "keepStart" : "startNow" }, set: { ...(startKnown ? {} : { startNow: true }), weatherAnswered: true } },
-  ].filter((o) => !closedAt(state, check, o.set.startAt ?? (o.set.startNow ? Date.now() : keepAt)));
+  ];
+  const options = all.filter((o) => !closedAt(state, check, o.set?.startAt ?? (o.set?.startNow ? Date.now() : keepAt)));
   return options.length ? { kind: "weather", broken: [], options } : undefined;
 }
 
@@ -1368,6 +1370,8 @@ export async function runTool(
         order.before = all.slice(0, 8);
         if (all.length > 8) bad.push(`${all.length - 8} extra before-pair(s) dropped (max 8)`);
       }
+      // The app's own default loop gives way to an end point; a loop the walker asked for is a conflict to ask about.
+      if (order.endAt && state.params.appLoop) dropAppLoop(state);
       if (order.endAt && state.params.endDistanceKm === 0) {
         return { output: JSON.stringify({ error: "end_at conflicts with a loop (back at the start): ask the walker which one they want, then clear the other with set_walk_params clear [loop] or set_stop_order clear" }), state };
       }
@@ -1429,6 +1433,7 @@ export async function runTool(
         delete state.params.transit;
         return { output: JSON.stringify({ ok: true, transit: null }), state };
       }
+      dropAppLoop(state);
       if (state.params.endDistanceKm === 0) return { output: JSON.stringify({ error: "a ride back conflicts with a loop (back at the start by walking): ask which one they want, then clear the loop with set_walk_params clear [loop]" }), state };
       state.params.transit = { back: true };
       return { output: JSON.stringify({ ok: true, transit: { back: true }, next: state.params.startAt === undefined ? "ask when they start (set_clock), then call estimate_walk" : "call estimate_walk again" }), state };
@@ -1527,10 +1532,12 @@ export async function runTool(
         state.params.noRepeat = true;
         state.noRepeatFromLoop = true;
       }
-      if (e !== undefined) { state.params.endDistanceKm = e; state.endSetThisTurn = true; }
+      // Whatever the walker says about where the walk ends is theirs, not the app's default loop.
+      if (e !== undefined) { delete state.params.appLoop; if (e === 0) delete state.params.noLoop; state.params.endDistanceKm = e; state.endSetThisTurn = true; }
       if (p) { state.params.paceMinPerKm = p; state.paceSetThisTurn = true; }
       if (typeof args.no_repeat === "boolean") {
         state.params.noRepeat = args.no_repeat;
+        delete state.params.appLoop;
         delete state.noRepeatFromLoop;
       }
       if (typeof args.avoid_dangerous === "boolean") state.params.avoidDangerous = args.avoid_dangerous;
@@ -1575,6 +1582,9 @@ export async function runTool(
         else if (rule === "time_minutes" || rule === "time") delete state.params.timeMinutes;
         else if (rule === "max_walk_km" || rule === "max_walk") delete state.params.maxWalkKm;
         else if (rule === "loop" || rule === "end_distance") {
+          // No loop for this chat: the app's default stays off too.
+          state.params.noLoop = true;
+          delete state.params.appLoop;
           delete state.params.endDistanceKm;
           if (state.noRepeatFromLoop) {
             delete state.params.noRepeat;
@@ -1684,6 +1694,8 @@ export async function runTool(
         }
         must.push(point);
       }
+      // An open walk is a loop unless the walker said otherwise (default-shape.ts).
+      applyDefaultShape(state, must.slice(0, realMust), true);
       const env = await loadEnv(origin, state.params);
       const loop = state.params.endDistanceKm === 0;
       const focus = activeFocus(state.params);
@@ -1844,7 +1856,9 @@ export async function runTool(
           break; // no route could be built (budget or router down): more sets will not help
         }
         routed += 1;
-        if (settled(r.verdict)) {
+        // A repeat on the app's own loop is no failure, but a set that repeats less still wins: keep looking within the budget.
+        const softKm = r.verdict.rules.find((x) => x.soft)?.value ?? 0;
+        if (settled(r.verdict) && !softKm) {
           best = { stops, verdict: r.verdict };
           break;
         }
@@ -1856,6 +1870,13 @@ export async function runTool(
       if (state.params.transit?.back && !judged.verdict.unavailable) {
         const last = [...best.stops, ...pool].find((c) => c.id === judged.orderIds[judged.orderIds.length - 1]);
         if (last) judged = { ...judged, verdict: await withTransitBack(judged.verdict, last.coordinates, origin, state.params) };
+      }
+      // The app's own loop is never the reason a search comes back empty-handed: look again without it.
+      if (state.params.appLoop && judged.verdict.broken && !judged.verdict.unavailable && !state.appLoopTried) {
+        const open: AssistantState = { ...state, appLoopTried: true };
+        dropAppLoop(open);
+        const run = await runTool(name, rawArgs, open, budget, loadWalks, placesGate, makeVariantFn);
+        if ((JSON.parse(run.output) as { found?: boolean }).found === true) return { ...run, state: { ...run.state, appLoopTried: true, appShape: { open: true } } };
       }
       state.checks = rememberCheck(state, best.stops.map((s) => s.id), false, judged);
       state.appSets = [...(state.appSets ?? []), best.stops.map((s) => s.id).sort().join()].slice(-5);
@@ -2009,6 +2030,8 @@ export async function runTool(
       // Rough ground was accepted for one walk: other stops are another walk, checked strictly again.
       if (state.params.acceptRoughKm !== undefined && picked.map((c) => c.id).sort().join() !== [...state.chosen].sort().join()) delete state.params.acceptRoughKm;
       if (!state.origin) return { output: JSON.stringify({ error: "no start point yet: ask where they are" }), state };
+      // An open walk is a loop unless the walker said otherwise (default-shape.ts): soft, never a reason for a refusal.
+      applyDefaultShape(state, picked);
       // An estimate of stops that can never be built would only turn into an offer build_walk refuses.
       if (name === "estimate_walk") {
         const searched = needsFocusSearch(state) ? await findFocusPlaces(state, undefined, placesGate) : undefined;
@@ -2040,6 +2063,14 @@ export async function runTool(
           orderIds: est.order.map((s) => s.id),
         };
       }
+      if (judged.verdict.unavailable && state.params.appLoop) {
+        // The app's own loop is no reason to give up the estimate an open walk would have had while the router is down.
+        const sched = scheduleFor(state.params, est.order, est.t);
+        judged = {
+          verdict: { ...makeVerdict([...limitRules(state.params, est.walkKm, est.walkMin, est.visitMin, true), ...sched.rules], est.walkKm, est.walkMin, est.visitMin), ...(sched.schedule ? { schedule: sched.schedule } : {}), ...(sched.startAssumedAt !== undefined ? { startAssumedAt: sched.startAssumedAt } : {}), ...(est.t.restMin ? { restMin: Math.round(est.t.restMin) } : {}) },
+          orderIds: est.order.map((s) => s.id),
+        };
+      }
       if (judged.verdict.unavailable) {
         // No route: the clock, order and access rules still need an answer; they never read "met" without a route.
         const sched = scheduleFor(state.params, est.order, est.t);
@@ -2051,6 +2082,16 @@ export async function runTool(
       if (state.params.transit?.back && state.origin && !judged.verdict.unavailable && !judged.verdict.rules.some((r) => r.rule === "transit")) {
         const last = state.candidates.find((c) => c.id === judged.orderIds[judged.orderIds.length - 1]);
         if (last) judged = { ...judged, verdict: await withTransitBack(judged.verdict, last.coordinates, state.origin, state.params) };
+      }
+      // The app's own loop is never the reason for a refusal: when it breaks a rule, the same stops are checked without it.
+      if (state.params.appLoop && judged.verdict.broken && !judged.verdict.unavailable && !state.appLoopTried) {
+        const open: AssistantState = { ...state, appLoopTried: true };
+        dropAppLoop(open);
+        const run = await runTool(name, rawArgs, open, budget, loadWalks, placesGate, makeVariantFn);
+        const out = JSON.parse(run.output) as { verdict?: { broken?: boolean; unavailable?: boolean } };
+        if (!out.verdict?.unavailable && (name === "build_walk" ? Boolean(run.action) : out.verdict?.broken === false)) {
+          return { ...run, state: { ...run.state, appLoopTried: true, appShape: { open: true } } };
+        }
       }
       if (!cached) state.checks = rememberCheck(state, picked.map((c) => c.id), ordered, judged);
       if (name === "estimate_walk") {
@@ -2086,6 +2127,8 @@ export async function runTool(
       // Whenever there is a checked line, the map gets that line.
       if (judged.geometry && !judged.verdict.unavailable) builtGeometry = judged.geometry;
       notChecked = judged.verdict.rules.filter((r) => r.status === "not_checked" || r.status === "partial");
+      // The default loop's one line: how much street it repeats (nothing when it is clean).
+      state.appShape = state.params.appLoop && builtVerdict ? { repeatKm: builtVerdict.rules.find((r) => r.soft)?.value } : undefined;
       args.stop_ids = judged.orderIds;
       args.ordered = true;
     }

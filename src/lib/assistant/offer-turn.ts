@@ -7,6 +7,7 @@ import { formatClock, tzOffsetMin } from "@/lib/walk/clock";
 import { makeBudget, type RoutingBudget } from "@/lib/walk/routing-budget";
 import type { RuleResult, Verdict } from "@/lib/walk/rule-verdict";
 
+import { shapeLine } from "./default-shape";
 import { chipKind, matchOption, reasonLine, renderOffer, type Offer, type OfferSettings } from "./offers";
 import { TURN_ROUTING_CALLS } from "./route-check";
 import { describeRule } from "./rule-labels";
@@ -108,6 +109,7 @@ export async function runOfferTurn(input: { state: AssistantState; message: stri
     const reply = [
       hebrew ? `בניתי את מה שבחרת: ${km} ק״מ · ${min} דק׳.` : `Built what you picked: ${km} km · ${min} min.`,
       stopLines(out.verdict, run.action.stops, next, hebrew),
+      shapeLine(next.appShape, hebrew),
       unchecked.length ? `${hebrew ? "⚠ לא הצלחתי לאמת עד הסוף" : "⚠ Could not fully verify"}: ${unchecked.join(", ")}` : "",
     ].filter(Boolean).join("\n\n");
     return { reply, state: next, action: run.action, billedMicros: 0 };

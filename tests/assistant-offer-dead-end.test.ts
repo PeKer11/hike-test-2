@@ -33,7 +33,7 @@ const between = (from: number, to: number): WeeklyHours => ({ utcOffsetMin: 0, p
 const OPEN_LATE = between(8, 23);
 const SHUT = between(8, 18);
 const food = (id: string, name: string, coordinates: Coordinates, hours: WeeklyHours = OPEN_LATE): Candidate => ({ id, name, coordinates, category: "food", themeKind: "street_food", placeId: `g-${id}`, hours });
-const themed = (candidates: Candidate[], params: AssistantState["params"] = {}): AssistantState => ({ ...EMPTY_STATE, origin: START, limitsSettled: true, params: { theme: ALL, timeZone: "UTC", ...params }, candidates });
+const themed = (candidates: Candidate[], params: AssistantState["params"] = {}): AssistantState => ({ ...EMPTY_STATE, origin: START, limitsSettled: true, params: { theme: ALL, timeZone: "UTC", noLoop: true, ...params }, candidates });
 const MID = { lat: START.lat, lng: START.lng + 4 * 0.0016 };
 const run = async (name: string, args: unknown, state: AssistantState) => {
   const r = await runTool(name, JSON.stringify(args), state);

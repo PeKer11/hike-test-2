@@ -452,6 +452,8 @@ export function WalkPlannerApp({
   const planStateRef = useRef<PlanState | null>(null);
   const statedBudgetRef = useRef<number | undefined>(undefined);
   const statedExcludedRef = useRef<AttractionCategory[]>([]);
+  /** The walk is a loop only because the planner chat chose it for an open walk: its plan state does not hold the loop as a rule. */
+  const appLoopRef = useRef(false);
   const applyPlanOps = (ops: PlanOp[]) => {
     if (!planStateRef.current || ops.length === 0) return;
     planStateRef.current = applyOps(planStateRef.current, ops, Date.now(), { visitedIds: visitTrackerRef.current?.visitedIds }).state;
@@ -1439,6 +1441,7 @@ export function WalkPlannerApp({
     planStateRef.current = null;
     statedBudgetRef.current = undefined;
     statedExcludedRef.current = [];
+    appLoopRef.current = false;
   };
 
   // Full reset — the same teardown behind "Clear All" (advanced) and
@@ -3570,7 +3573,8 @@ export function WalkPlannerApp({
       noteWalkStops(plan.orderedAttractions);
       // An unanswered question about the last walk would sit over the new one.
       setFeedbackAttractions(null);
-      const seeded = seedPlanState(plan, walkInputRef.current ?? { origin: walkGeometryRef.current[0] }, Date.now(), { budgetMin: statedBudgetRef.current });
+      const seedInput = walkInputRef.current ?? { origin: walkGeometryRef.current[0] };
+      const seeded = seedPlanState(plan, appLoopRef.current ? { ...seedInput, maxEndDistanceFromOriginMeters: undefined } : seedInput, Date.now(), { budgetMin: statedBudgetRef.current });
       // Kinds the planner chat heard "no" to before the walk stay excluded on it.
       planStateRef.current = applyOps(seeded, statedExcludedRef.current.map((category) => ({ op: "exclude_category" as const, category })), Date.now()).state;
     }
@@ -5379,6 +5383,7 @@ export function WalkPlannerApp({
                     // A time the walker stated before the walk is its budget once it starts.
                     if (build.timeExplicit) statedBudgetRef.current = build.availableMinutes;
                     statedExcludedRef.current = build.excludedCategories ?? [];
+                    appLoopRef.current = build.appLoop === true;
                     return handleBuildWalk(
                       {
                         origin: build.origin,

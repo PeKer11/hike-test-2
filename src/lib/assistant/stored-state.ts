@@ -90,6 +90,7 @@ export function asState(raw: unknown): AssistantState {
     const v = params[key];
     if (v !== undefined && !(typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 10_000)) delete params[key];
   }
+  for (const key of ["appLoop", "noLoop"]) if (params[key] !== true) delete params[key];
   const grade = params.maxGradePct;
   if (grade !== undefined && !(typeof grade === "number" && Number.isFinite(grade) && grade > 0 && grade <= 30)) delete params.maxGradePct;
   const rough = params.acceptRoughKm;
