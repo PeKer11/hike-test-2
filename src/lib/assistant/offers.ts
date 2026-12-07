@@ -76,6 +76,8 @@ const DRIFT_KM = 0.3;
 const DRIFT_SHARE = 0.1;
 /** Further than this from where the options were checked, their stored lines no longer start at the walker. */
 export const OFFER_ORIGIN_M = 50;
+/** A tap on a chip builds from the offer's own start while the walker is within this distance of it. */
+export const OFFER_TAP_SAME_START_M = 300;
 /** Rules whose answer depends on the clock: a new start time makes an older verdict stale. */
 export const CLOCK_RULES = new Set<RuleId>(["open_hours", "stop_time", "end_by", "meal", "transit"]);
 

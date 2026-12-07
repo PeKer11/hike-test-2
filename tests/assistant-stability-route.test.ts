@@ -11,6 +11,10 @@ const { runAssistantTurn } = vi.hoisted(() => ({
 vi.mock("@/lib/preferences/fact-store", () => ({ getStandingFacts: async () => [], learnFactsFromText: async () => ({ facts: [], contradictions: [] }) }));
 vi.mock("@/lib/preferences/consent", () => ({ hasLearningConsent: async () => true }));
 vi.mock("@/lib/llm/llm-client", () => ({ runMeteredTurn: async (_c: unknown, _t: unknown, fn: (c: unknown, e: unknown) => Promise<{ value: unknown }>) => (await fn({ provider: "openai", model: "m" }, undefined)).value }));
+const { runOfferTurn } = vi.hoisted(() => ({
+  runOfferTurn: vi.fn(async (input: { state: unknown }) => ({ reply: "built", state: input.state, billedMicros: 0 })),
+}));
+vi.mock("@/lib/assistant/offer-turn", async (orig) => ({ ...(await orig<typeof import("@/lib/assistant/offer-turn")>()), runOfferTurn }));
 vi.mock("@/lib/assistant/turn", async (orig) => ({ ...(await orig<typeof import("@/lib/assistant/turn")>()), runAssistantTurn }));
 
 let chatState: Record<string, unknown> = {};
@@ -66,5 +70,29 @@ describe("B1: the server reads the time limit and the 'no X' kinds from typed wo
     const start = origin;
     await post("יש לי חצי שעה", { walking: true, current: { source: "walking", start, stops: [{ name: "א", coordinates: start }] } });
     expect(lastInput().state.params.timeMinutes).not.toBe(30);
+  });
+});
+
+describe("B3: a tap on a chip builds from the offer's own start", () => {
+  const offerOrigin = { lat: 32.519, lng: 34.946 };
+  const offer = { origin: offerOrigin, options: [{ label: "Start now anyway", stopIds: ["c1"], walkKm: 2, totalMin: 50 }] };
+  const tapOrigin = () => (runOfferTurn.mock.calls.at(-1)![0] as { state: { origin: unknown } }).state.origin;
+  beforeEach(() => {
+    runOfferTurn.mockClear();
+    chatState = { origin: offerOrigin, params: {}, limitsSettled: true, chosen: ["c1"], offer, candidates: [{ id: "c1", name: "A", coordinates: { lat: 32.52, lng: 34.95 }, category: "park", placeId: "g1" }] };
+  });
+  it("a phone's GPS moved 100 m (the old limit was 50 m): the chip's own start is used", async () => {
+    await post("Start now anyway", { origin: { lat: 32.5199, lng: 34.946 }, originHere: true, chip: true });
+    expect(tapOrigin()).toEqual(offerOrigin);
+  });
+  it("a walker who really moved (about 1 km) keeps today's behaviour: planned from where they are", async () => {
+    const far = { lat: 32.528, lng: 34.946 };
+    await post("Start now anyway", { origin: far, originHere: true, chip: true });
+    expect(tapOrigin()).toEqual(far);
+  });
+  it("typed words that are not a chip keep the sent start", async () => {
+    await post("something else", { origin: { lat: 32.5199, lng: 34.946 } });
+    expect(runOfferTurn).not.toHaveBeenCalled();
+    expect((runAssistantTurn.mock.calls.at(-1)![0] as { state: { origin: unknown } }).state.origin).toEqual({ lat: 32.5199, lng: 34.946 });
   });
 });

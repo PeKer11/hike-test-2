@@ -31,6 +31,7 @@ import { readFreshPosition } from "@/lib/geo/fresh-fix";
 import { haversineDistance } from "@/lib/utils/geo";
 import { useFocusMemory } from "./useFocusMemory";
 import { activeFocus, focusName, type FocusType, type WalkFocus } from "@/lib/assistant/focus";
+import { OFFER_TAP_SAME_START_M } from "@/lib/assistant/offers";
 import type { Attraction, AttractionCategory, Coordinates } from "@/lib/types";
 import { ACCESS_PROFILES } from "@/lib/walk/access";
 import { googleKindTags } from "@/lib/places/google-kind";
@@ -809,7 +810,8 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
       const here = originIsHere && !walkingRef.current;
       if (here && origin) {
         const fresh = await readFreshPosition();
-        if (fresh && haversineDistance(fresh, origin) > 30) {
+        // A tap on a chip keeps the start the chip was checked from, unless the walker really moved.
+        if (fresh && haversineDistance(fresh, origin) > (override && !override.limits ? OFFER_TAP_SAME_START_M : 30)) {
           sendOrigin = fresh;
           onSetOrigin(fresh, "here");
         }

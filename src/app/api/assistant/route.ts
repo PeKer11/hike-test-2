@@ -22,6 +22,8 @@ import { currentWalkNote, parseCurrentWalk, seedCurrentWalk, seedWalkingParams }
 import { getPreferredCategoryWeights, getProfileDefaults } from "@/lib/preferences/preference-store";
 import { runAssistantTurn, TurnCancelledError, type TurnMessage, type TurnResult } from "@/lib/assistant/turn";
 import { isHandoff, isOfferTap, runOfferTurn } from "@/lib/assistant/offer-turn";
+import { OFFER_TAP_SAME_START_M } from "@/lib/assistant/offers";
+import { haversineDistance } from "@/lib/utils/geo";
 import { isShapeMessage, runShapeTurn } from "@/lib/assistant/shape-turn";
 import { budgetFromText, excludedCategoriesFromText, noRetraceFromText, routeShapeFromText } from "@/lib/walk/chat/constraints";
 import { buildMemoryNote } from "@/lib/preferences/memory-note";
@@ -231,6 +233,9 @@ export async function POST(request: Request): Promise<NextResponse> {
   // Mid-walk the walker has moved: plan from here, not from where the chat first started.
   // The client always sends the start it shows (and mirrors any start the model sets), so the last explicit pick wins.
   if (origin) state = { ...state, origin };
+  // A tap on one of the app's own chips builds from the start the chip was checked from: a phone's GPS wandering a few
+  // metres must not turn it into a different route. Only a walker who really moved (far) plans from where they are.
+  if (origin && state.offer && images.length === 0 && isOfferTap(state, typed) && haversineDistance(state.offer.origin, origin) <= OFFER_TAP_SAME_START_M) state = { ...state, origin: state.offer.origin };
   // A saved walk opened on the map is extended from its own start (a live walk keeps the walker's position).
   if (currentWalk?.source === "saved" && body.walking !== true) state = { ...state, origin: currentWalk.start };
   // Mid-walk `origin` is where the walker stands: a loop closes where the walk began.
