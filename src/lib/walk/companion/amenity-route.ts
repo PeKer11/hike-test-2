@@ -58,7 +58,7 @@ export async function planAmenityDetour(args: {
     const res = await doFetch("/api/reroute", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...body, ...accessBody() }),
+      body: JSON.stringify({ ...body, why: "amenity", ...accessBody() }),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as RerouteReply;

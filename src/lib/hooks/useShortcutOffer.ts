@@ -160,7 +160,7 @@ export function useShortcutOffer(deps: ShortcutOfferDeps): ShortcutOfferApi {
       const res = await (d.doFetch ?? fetch)("/api/reroute", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ from: ctx.position, candidates: [target.point], ...accessBody() }),
+        body: JSON.stringify({ from: ctx.position, candidates: [target.point], why: "shortcut", ...accessBody() }),
       });
       if (res.ok) data = await res.json();
     } catch {

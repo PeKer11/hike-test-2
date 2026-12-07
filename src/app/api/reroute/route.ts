@@ -13,6 +13,8 @@ import { decodePolyline } from "@/lib/utils/polyline";
 import { isPlausibleConnector } from "@/lib/walk/rejoin";
 
 const MAX_CANDIDATES = 2;
+// Who asked, for the log only: a fixed set, so a client cannot write its own text into it.
+const CALLERS = ["off_route", "shortcut", "amenity"] as const;
 // A way back is a local street connector, never a long route: keeps one request
 // from spending ORS quota on something the client should have re-planned instead.
 const MAX_CROW_METERS = 2_000;
@@ -45,7 +47,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     return rateLimitedResponse(verdict);
   }
 
-  let payload: { from?: unknown; candidates?: unknown; access?: unknown };
+  let payload: { from?: unknown; candidates?: unknown; access?: unknown; why?: unknown };
   try {
     payload = (await request.json()) as typeof payload;
   } catch {
@@ -71,6 +73,9 @@ export async function POST(request: Request): Promise<NextResponse> {
       { status: 400 },
     );
   }
+
+  const caller = CALLERS.find((c) => c === payload.why) ?? "unknown";
+  console.info(`[reroute] caller=${caller} candidates=${candidates.length}`);
 
   const mode = routeModeFor(isAccess(payload.access) ? payload.access : undefined);
   let lastError: string | null = null;

@@ -99,4 +99,24 @@ describe("POST /api/reroute", () => {
     const response = await POST(request({ from: FROM, candidates: [C1, C2] }, "10.0.0.4"));
     expect(response.status).toBe(422);
   });
+
+  it("logs which caller asked, from a fixed set, and never coordinates", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    mockGetDirections.mockResolvedValue(route(130));
+    let n = 20;
+    for (const why of ["off_route", "shortcut", "amenity", "<script>x</script>", 7, undefined]) {
+      await POST(request({ from: FROM, candidates: [C1], why }, `10.0.1.${n++}`));
+    }
+    const lines = info.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith("[reroute]"));
+    info.mockRestore();
+    expect(lines.map((l) => l.split(" ")[1])).toEqual([
+      "caller=off_route",
+      "caller=shortcut",
+      "caller=amenity",
+      "caller=unknown",
+      "caller=unknown",
+      "caller=unknown",
+    ]);
+    for (const l of lines) expect(l).not.toMatch(/32\.0|34\.7|script/);
+  });
 });

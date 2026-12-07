@@ -3397,7 +3397,7 @@ export function WalkPlannerApp({
       const res = await fetch("/api/reroute", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ from, candidates: candidates.map((c) => c.point), ...accessBody() }),
+        body: JSON.stringify({ from, candidates: candidates.map((c) => c.point), why: "off_route", ...accessBody() }),
       });
       const data = (await res.json()) as {
         geometry?: Coordinates[];
