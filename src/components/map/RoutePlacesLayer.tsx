@@ -107,7 +107,8 @@ function PlacesHint({ map, text, onDone }: { map: google.maps.Map; text: string;
     if (!host || !controls) return;
     controls.push(host);
     return () => {
-      const at = controls.getArray().indexOf(host);
+      // After Google rejects the key its methods return nothing, and this runs as the map is swapped out.
+      const at = controls.getArray()?.indexOf(host) ?? -1;
       if (at >= 0) controls.removeAt(at);
     };
   }, [map, host]);

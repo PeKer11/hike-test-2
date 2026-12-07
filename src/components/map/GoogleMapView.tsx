@@ -76,7 +76,7 @@ export function Line(props: LineProps) {
   useEffect(() => {
     if (!map || !maps) return;
     const { path: initial, ...style } = latest.current;
-    const created = new maps.Polyline({ map, path: initial ?? [], geodesic: false, ...lineOptions({ ...style, dashed, arrows }) });
+    const created = new maps.Polyline({ map, path: initial, geodesic: false, ...lineOptions({ ...style, dashed, arrows }) });
     line.current = created;
     return () => {
       created.setMap(null);
@@ -85,8 +85,7 @@ export function Line(props: LineProps) {
   }, [map, maps, dashed, arrows]);
 
   useEffect(() => {
-    // A route without geometry reaches Google as undefined, which throws inside its MVCArray ("reading 'setAt'").
-    line.current?.setPath(path ?? []);
+    line.current?.setPath(path);
   }, [path, map, maps, dashed, arrows]);
 
   const { color, weight, opacity, zIndex } = props;

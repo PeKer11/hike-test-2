@@ -17,6 +17,7 @@ import { DynamicMap } from "@/components/map";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ScreenBoundary } from "@/components/ui/ScreenBoundary";
 import { usesGoogleMap } from "@/components/map/DynamicMap";
+import { useGoogleKeyRejected } from "@/lib/map/google-auth";
 import { MapCredits } from "@/components/map/MapCredits";
 import { WORLDCOVER_ATTRIBUTION } from "@/lib/types/landcover";
 import { DisplaySection, MapOptionsCard } from "@/components/map/MapOptionsCard";
@@ -363,6 +364,9 @@ export function WalkPlannerApp({
   bridge,
   onNavigate,
 }: WalkPlannerAppProps) {
+  // Google may still reject the key in this page (a preview address it does not allow): then the Leaflet map is shown.
+  const googleKeyRejected = useGoogleKeyRejected();
+  const googleMap = usesGoogleMap && !googleKeyRejected;
   // Small-frame density. Never gates functionality — only padding and type size.
   const compact = !isExpanded;
   // The default experience is the City Walk flow alone. Manual/Hike planning,
@@ -4942,7 +4946,7 @@ export function WalkPlannerApp({
   // On a phone the idle Plan is the form alone (round 13); the map shows once there is a route or places to see, or when opened.
   // The other data credits that apply now, shown beside the routing credit below the map (the Google map draws none itself;
   // the Leaflet map adds its own to its attribution control).
-  const mapCreditExtras = usesGoogleMap
+  const mapCreditExtras = googleMap
     ? [
         ...(walkMode && callouts.some((a) => a.place.verification === "detected") ? [WORLDCOVER_ATTRIBUTION] : []),
         ...(walkMode && companion.attribution ? [companion.attribution] : []),
@@ -4957,7 +4961,7 @@ export function WalkPlannerApp({
     <MapOptionsCard
       mapType={mapType}
       onMapType={setMapType}
-      showMapType={usesGoogleMap}
+      showMapType={googleMap}
       lang={uiLang === "he" ? "he" : "en"}
     />
   );
@@ -5113,7 +5117,7 @@ export function WalkPlannerApp({
           </button>
         ) : null}
         <div className={`relative z-10 ${walksScreen ? "tk-page" : "mx-auto max-w-[440px]"} ${hubTab && !isSignedIn ? "hidden " : ""}${walkMode ? "flex flex-col gap-[15px]" : `space-y-[15px] px-4 pb-6 ${walksScreen ? "pt-1" : bandScreen ? "pt-0" : ""}`}`}>
-          {!walkMode && !hubTab && !isAdvancedOpen && usesGoogleMap && (!view || view === "plan") ? (
+          {!walkMode && !hubTab && !isAdvancedOpen && googleMap && (!view || view === "plan") ? (
             <button
               type="button"
               onClick={() => setExploreOpen("plan")}
@@ -5125,7 +5129,7 @@ export function WalkPlannerApp({
               <span aria-hidden className="text-[22px] leading-none">{uiLang === "he" ? "‹" : "›"}</span>
             </button>
           ) : null}
-          {!walkMode && !hubTab && !isAdvancedOpen && usesGoogleMap && planMapHidden && (!view || view === "plan") ? (
+          {!walkMode && !hubTab && !isAdvancedOpen && googleMap && planMapHidden && (!view || view === "plan") ? (
             <button type="button" onClick={() => setRatedLayer(true)} className="tk-bar w-full cursor-pointer rounded-[10px] @3xl:hidden">
               <span>{uiLang === "he" ? "מקומות מדורגים במפה" : "Top-rated places on the map"}</span>
               <StarIcon filled className="h-4 w-4" />
@@ -5891,7 +5895,7 @@ export function WalkPlannerApp({
                   <WalkSectionTitle walking order={50}>{walkCopy.hud.sheet[uiLang === "he" ? "he" : "en"].sections.display}</WalkSectionTitle>
                   <WalkSectionTitle walking order={80}>{walkCopy.hud.sheet[uiLang === "he" ? "he" : "en"].sections.about}</WalkSectionTitle>
                   <WalkSlot walking order={51}>
-                    <DisplaySection id="walk-details-display" mapType={mapType} onMapType={setMapType} showMapType={usesGoogleMap} lang={uiLang === "he" ? "he" : "en"} />
+                    <DisplaySection id="walk-details-display" mapType={mapType} onMapType={setMapType} showMapType={googleMap} lang={uiLang === "he" ? "he" : "en"} />
                   </WalkSlot>
                   <WalkSlot walking order={70}>
                     <WalkSettingsPanel settings={walkSettings} onChange={setWalkSettings} lang={uiLang === "he" ? "he" : "en"} />
@@ -6171,7 +6175,7 @@ export function WalkPlannerApp({
             {PLAN_COPY[uiLang === "he" ? "he" : "en"][mapFull ? "backToPlan" : "fullMap"]}
           </button>
         ) : null}
-        {!walkMode && !hubTab && usesGoogleMap ? (
+        {!walkMode && !hubTab && googleMap ? (
           <PlacesLayerToggles
             places={placesOn}
             rated={topRated}
@@ -6194,7 +6198,7 @@ export function WalkPlannerApp({
             {topRatedNote ? <span role="status" className="rounded-full bg-paper px-3 py-1 text-[13px] text-forest shadow-tk-card">{topRatedNote}</span> : null}
           </PlacesLayerToggles>
         ) : null}
-        {walkMode && usesGoogleMap ? (
+        {walkMode && googleMap ? (
           // Under the walk HUD's layer, so a raised sheet and the full-screen chat cover them. On the left: the button column is on the right.
           <PlacesLayerToggles
             places={placesOn}
@@ -6316,7 +6320,7 @@ export function WalkPlannerApp({
             })()}
             mapFull={walkMapFull}
             onMapFull={setWalkMapFull}
-            onExplore={usesGoogleMap ? () => setExploreOpen("walk") : undefined}
+            onExplore={googleMap ? () => setExploreOpen("walk") : undefined}
             alert={offRouteCard ? null : walkAlert}
             center={offRouteCard}
             sharing={
