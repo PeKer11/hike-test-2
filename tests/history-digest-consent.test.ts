@@ -50,3 +50,23 @@ describe("history digest and learning consent (D2)", () => {
     for (const t of ["saved_walks", "walk_runs", "attraction_feedback"]) expect(MEMORY_TABLES).toContain(t);
   });
 });
+
+describe("history digest without walked_places or walk_runs (D3, D4)", () => {
+  it("works when walk_runs is missing, and never reads walked_places (Google places keep no stored name)", async () => {
+    const tables: string[] = [];
+    const base = fake("granted", tables);
+    const client = {
+      from: (table: string) => {
+        if (table === "walked_places") throw new Error("must not be read");
+        const c = base.from(table);
+        if (table === "walk_runs") c.then = (resolve: (v: unknown) => void) => resolve({ data: null, error: { code: "42P01" } });
+        return c;
+      },
+    };
+    const text = await loadHistoryDigest(client as never, "u1");
+    expect(text).toContain("Old Port");
+    // Saved walks hold the stop names: a completed walk with no run counts as fully reached.
+    expect(text).toContain("2 of 2 stops reached");
+    expect(tables).not.toContain("walked_places");
+  });
+});
