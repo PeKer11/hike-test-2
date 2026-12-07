@@ -25,7 +25,7 @@ import { isHandoff, isOfferTap, runOfferTurn } from "@/lib/assistant/offer-turn"
 import { OFFER_TAP_SAME_START_M } from "@/lib/assistant/offers";
 import { haversineDistance } from "@/lib/utils/geo";
 import { isShapeMessage, runShapeTurn } from "@/lib/assistant/shape-turn";
-import { budgetFromText, excludedCategoriesFromText, noRetraceFromText, routeShapeFromText } from "@/lib/walk/chat/constraints";
+import { noRetraceFromText, planningBudgetFromText, planningExclusionsFromText, routeShapeFromText } from "@/lib/walk/chat/constraints";
 import { buildMemoryNote } from "@/lib/preferences/memory-note";
 import { runMeteredTurn } from "@/lib/llm/llm-client";
 import { ceilingMicros } from "@/lib/llm/pricing";
@@ -330,8 +330,8 @@ export async function POST(request: Request): Promise<NextResponse> {
   // call set_walk_params, and an unset time plans with the 8-hour maximum). A later time replaces an earlier one; a
   // tapped chip or the limits box sets nothing. Before the walk only: mid-walk the walk's own plan ops read them.
   if (!shapeTurn && images.length === 0 && body.walking !== true && body.chip !== true) {
-    const minutes = budgetFromText(walkerWords);
-    const kinds = excludedCategoriesFromText(walkerWords);
+    const minutes = planningBudgetFromText(walkerWords);
+    const kinds = planningExclusionsFromText(walkerWords);
     const said: string[] = [];
     if (minutes !== null) {
       state = { ...state, limitsSettled: true, timeSetThisTurn: true, params: { ...state.params, timeMinutes: minutes } };
@@ -345,7 +345,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       };
       said.push(`no ${kinds.join(", ")}`);
     }
-    if (said.length) shapeNote += `\nSet from the walker's words this turn: ${said.join("; ")}. Do not clear them.`;
+    if (said.length) shapeNote += `\nSet from the walker's words this turn: ${said.join("; ")}. Keep these, unless the words clearly meant something else (how near a place is, how long a stop lasts, a clock time): then set the right value with set_walk_params.`;
   }
 
   // The attraction types that lead the walk are a rule the server enforces. In order: the buttons tapped now (they also

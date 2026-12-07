@@ -73,6 +73,42 @@ describe("B1: the server reads the time limit and the 'no X' kinds from typed wo
   });
 });
 
+describe("B1: ordinary planning sentences are not misread", () => {
+  it.each([
+    "a cafe within 5 minutes of me",
+    "בית קפה עד 10 דקות ממני ואז הליכה ארוכה",
+    "רק תעצור 20 דקות בבית קפה",
+    "עד שעה 8",
+    "be home by 8",
+    "a 20 minute stop for coffee",
+  ])("%s sets no time limit", async (words) => {
+    await post(words);
+    expect(lastInput().state.params.timeMinutes).toBeUndefined();
+    expect(lastInput().turnNote).not.toContain("time limit");
+  });
+  it.each([
+    ["תבנה לי מסלול של שעתיים", 120],
+    ["a 2 hour walk", 120],
+    ["שעה וחצי הליכה", 90],
+    ["I have 45 minutes", 45],
+  ])("%s sets %i minutes", async (words, minutes) => {
+    await post(words as string);
+    expect(lastInput().state.params.timeMinutes).toBe(minutes);
+  });
+  it("a question that starts with why sets no kind; a statement still does", async () => {
+    await post("why no park?");
+    expect(lastInput().state.exclude).toBeUndefined();
+    await post("למה אין מוזיאון?");
+    expect(lastInput().state.exclude).toBeUndefined();
+    await post("בלי גנים");
+    expect(lastInput().state.exclude?.categories).toEqual(["park"]);
+  });
+  it("tells the model the words may be repaired with set_walk_params", async () => {
+    await post("יש לי חצי שעה");
+    expect(lastInput().turnNote).toContain("set_walk_params");
+  });
+});
+
 describe("B3: a tap on a chip builds from the offer's own start", () => {
   const offerOrigin = { lat: 32.519, lng: 34.946 };
   const offer = { origin: offerOrigin, options: [{ label: "Start now anyway", stopIds: ["c1"], walkKm: 2, totalMin: 50 }] };

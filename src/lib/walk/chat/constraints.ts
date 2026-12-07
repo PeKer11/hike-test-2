@@ -284,3 +284,34 @@ export function opsFromText(text: string): PlanOp[] {
   for (const category of excludedCategoriesFromText(text)) ops.push({ op: "exclude_category", category });
   return ops;
 }
+
+/**
+ * The planning path reads whole sentences, not the short mid-walk messages the two readers above were written for, so a
+ * duration is a time limit only when it is not about how near a place is, how long to stay at a stop, or a clock time.
+ */
+const NEAR_STAY_WORDS = [
+  ...["ממני", "מפה", "מכאן", "מהבית", "מהמלון", "תעצור", "עצירה", "עצירות", "להישאר", "להשאר", "תישאר"].map(he),
+  ...["of me", "from me", "from here", "away", "near me", "stop for", "stop at", "stay", "stopping", "for coffee", "pause"].map(en),
+];
+const CLOCK_TIME = /(?<![\p{L}\d])(?:עד|until|till|by)\s+(?:שעה\s+)?\d{1,2}(?::\d{2})?(?![\p{L}\d:])(?!\s*(?:דק|שע|min|hour|hr|h\b))/u;
+const DURATION = "(?:\\d+(?:[.,]\\d+)?\\s*(?:שעות|שעה|דקות|דקה|hours?|hrs?|minutes?|mins?)|שעתיים(?: וחצי)?|שעה וחצי|חצי שעה|רבע שעה|שלושת רבעי שעה|(?:an? )?hour and a half|half an hour|an hour)";
+const WALK_WORD = "(?:מסלול|הליכה|טיול|walk|route|trip)";
+const NEXT_TO_WALK = [new RegExp(`${WALK_WORD}\\s+(?:של\\s+)?(${DURATION})(?![\\p{L}\\d])`, "u"), new RegExp(`(?<![\\p{L}\\d])(${DURATION})\\s+${WALK_WORD}(?![\\p{L}\\d])`, "u")];
+
+export function planningBudgetFromText(text: string): number | null {
+  const t = clean(text);
+  if (CLOCK_TIME.test(t) || NEAR_STAY_WORDS.some((w) => new RegExp(w, "u").test(t))) return null;
+  const said = budgetFromText(text);
+  if (said !== null) return said;
+  for (const re of NEXT_TO_WALK) {
+    const m = re.exec(t);
+    if (m) return budgetFromText(m[1]);
+  }
+  return null;
+}
+
+/** "Why no park?" asks about a rule, it does not state one. */
+export function planningExclusionsFromText(text: string): AttractionCategory[] {
+  const statements = text.split(/[.!?\n]+/).filter((c) => !/^\s*(?:ו?למה|מדוע|why)(?![\p{L}])/iu.test(c));
+  return excludedCategoriesFromText(statements.join(". "));
+}
