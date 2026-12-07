@@ -2084,7 +2084,7 @@ export function WalkPlannerApp({
         showPlan(data, data.geometry ?? [], options?.autoResume === true);
         built = data;
         // Only a walk the walker asked for, before it starts, on a line the planner drew itself (see `comfortApplies`).
-        if (comfortApplies({ midWalk: Boolean(snapshot), autoResume: options?.autoResume === true, existingWalkId: options?.existingWalkId, presetGeometry: options?.presetGeometry, rules: routeRulesRef.current, plan: data })) {
+        if (comfortApplies({ midWalk: Boolean(snapshot), autoResume: options?.autoResume === true, existingWalkId: options?.existingWalkId, presetGeometry: options?.presetGeometry, aiDecided: options?.aiDecided === true, rules: routeRulesRef.current, plan: data })) {
           launchComfort(data, input, requestId);
         }
         if (options?.backfillGeometry && data.geometry && data.geometry.length >= 2) {

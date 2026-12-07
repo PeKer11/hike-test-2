@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Coordinates, WalkPlan } from "@/lib/types";
 import { corridorLine, corridorQuery, isBackWay, measureBackWays, parseBackWays, worthComparing, type BackWay } from "@/lib/walk/back-ways";
-import { canSwapNow, comfortAvoidPolygons, comfortPlan, decideComfort, type ComfortMeasure } from "@/lib/walk/route-comfort";
+import { anchoredWaypoints, canSwapNow, comfortAvoidPolygons, comfortPlan, decideComfort, enoughGain, type ComfortMeasure } from "@/lib/walk/route-comfort";
 import { checkComfort, comfortApplies, comfortWaypoints, readStreetPrefs } from "@/lib/walk/route-comfort-client";
 import { runComfort } from "@/lib/walk/route-comfort-run";
 import type { OrsDirectionsRequest, OrsDirectionsResponse } from "@/lib/types/ors";
@@ -430,7 +430,6 @@ describe("which builds are looked at", () => {
     expect(comfortApplies({ ...base, midWalk: true })).toBe(false);
     expect(comfortApplies({ ...base, autoResume: true })).toBe(false);
     expect(comfortApplies({ ...base, existingWalkId: "w1" })).toBe(false);
-    expect(comfortApplies({ ...base, rules: { noRepeat: true } })).toBe(false);
     expect(comfortApplies({ ...base, rules: { avoidStreets: ["x"] } })).toBe(false);
     expect(comfortApplies({ ...base, rules: { access: "stroller" } })).toBe(false);
   });
@@ -486,5 +485,186 @@ describe("wording", () => {
     expect(comfortCopy.he.skipped(1, 0)).toBe("עקפנו סמטה אחת");
     expect(comfortCopy.he.restore).toBe("לדרך הקצרה");
     expect(comfortCopy.en.skipped(2, 1)).toBe("Skipped 2 back alleys (+1 min)");
+  });
+});
+
+describe("the chat's own walk and no-repeat walks (C3)", () => {
+  const base = { midWalk: false, autoResume: false, plan: plan() };
+  it("looks at the chat's fresh walk (its own checked line) and at a no-repeat walk", () => {
+    expect(comfortApplies({ ...base, presetGeometry: ROUTE, aiDecided: true })).toBe(true);
+    expect(comfortApplies({ ...base, rules: { noRepeat: true } })).toBe(true);
+    expect(comfortApplies({ ...base, presetGeometry: ROUTE, aiDecided: true, rules: { noRepeat: true } })).toBe(true);
+  });
+  it("still leaves a replayed saved walk, a picked line, mid-walk and the other rules alone", () => {
+    expect(comfortApplies({ ...base, presetGeometry: ROUTE })).toBe(false);
+    expect(comfortApplies({ ...base, presetGeometry: ROUTE, aiDecided: true, existingWalkId: "w1" })).toBe(false);
+    expect(comfortApplies({ ...base, presetGeometry: ROUTE, aiDecided: true, midWalk: true })).toBe(false);
+    expect(comfortApplies({ ...base, presetGeometry: ROUTE, aiDecided: true, autoResume: true })).toBe(false);
+    for (const rules of [{ avoidStreets: ["x"] }, { avoidDangerous: true }, { stayInArea: "park" }, { access: "stroller" }]) {
+      expect(comfortApplies({ ...base, presetGeometry: ROUTE, aiDecided: true, rules })).toBe(false);
+    }
+  });
+});
+
+describe("anchors keep the line's shape (C3)", () => {
+  // A loop: out along the alley street, round the far stop, back along another street.
+  const LOOP: Coordinates[] = [at(0, 0), at(1000, 0), at(1000, 120), at(0, 120), at(0, 0)];
+  const loopWaypoints = [at(0, 0), at(1000, 0), at(0, 0)];
+  const alleyLine = [at(200, 0), at(400, 0)];
+
+  it("takes anchors from the original line in order, none near the alley, and keeps both ends and the stop", () => {
+    const out = anchoredWaypoints(LOOP, loopWaypoints, [alleyLine]);
+    expect(out[0]).toEqual(at(0, 0));
+    expect(out[out.length - 1]).toEqual(at(0, 0));
+    expect(out.length).toBeGreaterThan(5);
+    expect(out.length).toBeLessThanOrEqual(50);
+    const { toXY } = localProjector(LOOP[0]);
+    const xy = out.map(toXY);
+    // The stop is still in the list, and the anchors after it run on the return street (y about 120), not the outbound one.
+    const stopAt = xy.findIndex((p) => Math.abs(p.x - 1000) < 1 && Math.abs(p.y) < 1);
+    expect(stopAt).toBeGreaterThan(0);
+    const back = xy.slice(stopAt + 1, -1);
+    expect(back.length).toBeGreaterThan(0);
+    expect(back.some((p) => p.y > 100)).toBe(true);
+    // Order along the line: every anchor on the outbound street comes before the stop.
+    for (const p of xy.slice(1, stopAt)) expect(Math.abs(p.y)).toBeLessThan(1);
+    // None within 30 m of the alley stretch.
+    for (const p of xy) expect(p.x > 170 && p.x < 430 && Math.abs(p.y) < 30 && !(p.x === 0)).toBe(false);
+  });
+
+  it("never sends more than 45 anchors and 50 coordinates", () => {
+    const long = Array.from({ length: 2001 }, (_, i) => at(i * 20, 0));
+    const out = anchoredWaypoints(long, [at(0, 0), at(20000, 0), at(40000, 0)], []);
+    expect(out.length).toBeLessThanOrEqual(50);
+  });
+
+  it("is used for the one router call only when the request is anchored, and the call count stays one", async () => {
+    const answer = { routes: [{ summary: { distance: 1043, duration: 600 }, geometry: encode(AROUND), segments: [], way_points: [] }] };
+    const req = { waypoints: [at(0, 0), STOP, at(1000, 0)], geometry: ROUTE, level: "balanced" as const, night: false };
+    const plain = vi.fn().mockResolvedValue(answer);
+    await runComfort(req, { fetchWays: async () => [ALLEY], directions: plain });
+    expect(plain.mock.calls[0][0].coordinates).toHaveLength(3);
+    const anchored = vi.fn().mockResolvedValue(answer);
+    await runComfort({ ...req, anchored: true }, { fetchWays: async () => [ALLEY], directions: anchored });
+    expect(anchored).toHaveBeenCalledTimes(1);
+    expect(anchored.mock.calls[0][0].coordinates.length).toBeGreaterThan(3);
+  });
+});
+
+describe("a way around an alley may not repeat more street or open a loop (C3)", () => {
+  const orig = { distanceM: 3000, backWayM: 200, runs: 1 };
+  const cand = { distanceM: 3050, backWayM: 0, runs: 0 };
+  const i = { level: "balanced" as const, paceMinPerKm: 12, planTotalMinutes: 60, availableMinutes: 120 };
+  it("rejects a line that repeats more", () => {
+    expect(decideComfort({ ...i, original: { ...orig, repeatedKm: 0 }, candidate: { ...cand, repeatedKm: 0.3 } })).toEqual({ accept: false, reason: "repeats" });
+    expect(decideComfort({ ...i, original: { ...orig, repeatedKm: 0.3 }, candidate: { ...cand, repeatedKm: 0.3 } }).accept).toBe(true);
+  });
+  it("rejects a loop that no longer closes", () => {
+    expect(decideComfort({ ...i, original: { ...orig, closesLoop: true }, candidate: { ...cand, closesLoop: false } })).toEqual({ accept: false, reason: "loop" });
+  });
+  it("checkComfort measures both lines with the no-repeat measure", async () => {
+    // The candidate doubles back over its own street (a 400 m out-and-back), the original does not.
+    const doubled = [at(0, 0), at(500, 0), at(1000, 0), at(1000, 200), at(300, 200), at(300, 0), at(1000, 0)];
+    const body = { routeM: 1000, backWayM: 200, share: 0.2, runs: 1, strictM: 0, candidate: { geometry: doubled, distanceM: 1040, backWayM: 0, runs: 0, strictM: 0 } };
+    const fetchFn = vi.fn().mockResolvedValue({ ok: true, json: async () => body });
+    const out = await checkComfort({ plan: plan(), geometry: ROUTE, prefs: { level: "balanced", nightLit: false }, availableMinutes: 120, paceMinPerKm: 12, nowMs: 0, fetchFn: fetchFn as unknown as typeof fetch });
+    expect(out?.swap).toBeUndefined();
+  });
+});
+
+describe("the plan after a swap matches the new line (C3)", () => {
+  it("totals and legs grow by exactly the new line's extra metres and minutes", () => {
+    const p = plan();
+    const next = comfortPlan(p, AROUND, 43, 0.86);
+    expect(next.totalDistanceMeters).toBeCloseTo(1043, 6);
+    expect(next.segments.reduce((s, x) => s + x.distanceMeters, 0)).toBeCloseTo(next.totalDistanceMeters, 6);
+    expect(next.totalMinutes).toBeCloseTo(35.86, 6);
+    expect(next.geometry).toBe(AROUND);
+  });
+});
+
+describe("house steps (C4)", () => {
+  it("counts unnamed steps with no foot mark, not named, foot-marked or public stairs", () => {
+    expect(isBackWay({ highway: "steps" })).toBe(true);
+    expect(isBackWay({ highway: "steps", access: "private" })).toBe(true);
+    expect(isBackWay({ highway: "steps", name: "Stairs of the Cats" })).toBe(false);
+    expect(isBackWay({ highway: "steps", foot: "yes" })).toBe(false);
+    expect(isBackWay({ highway: "steps", foot: "designated" })).toBe(false);
+    expect(isBackWay({ highway: "steps", foot: "permissive" })).toBe(false);
+    expect(isBackWay({ highway: "steps", access: "private", foot: "yes" })).toBe(false);
+  });
+  it("asks Overpass for unnamed steps", () => {
+    expect(corridorQuery(ROUTE)).toContain('way["highway"="steps"][!"name"]');
+  });
+  it("marks a parsed way as steps", () => {
+    const ways = parseBackWays([{ type: "way", tags: { highway: "steps" }, geometry: [{ lat: 1, lon: 1 }, { lat: 1, lon: 1.0001 }] }]);
+    expect(ways[0].steps).toBe(true);
+  });
+
+  const STEPS: BackWay = { path: [at(300, 0), at(306, 0)], steps: true };
+  const AROUND_STEPS: Coordinates[] = [at(0, 0), at(285, 0), at(290, 25), at(320, 25), at(325, 0), at(500, 0), at(1000, 0)];
+
+  it("sees six metres of steps on the route, however short the way, and keeps it as a run", () => {
+    const m = measureBackWays(ROUTE, [STEPS]);
+    expect(m.stepsM).toBeGreaterThan(0);
+    expect(m.strictM).toBeGreaterThan(0);
+    expect(m.runs).toBe(1);
+    expect(m.lines[0].length).toBeGreaterThanOrEqual(2);
+    // The same length as a plain driveway is ignored (under 30 m).
+    expect(measureBackWays(ROUTE, [{ path: STEPS.path }]).backWayM).toBe(0);
+  });
+
+  it("always asks for a compare when there are steps, and builds a strip around them", () => {
+    expect(worthComparing(20, 1000, false, 0)).toBe(false);
+    expect(worthComparing(20, 1000, false, 20)).toBe(true);
+    const m = measureBackWays(ROUTE, [STEPS]);
+    expect(comfortAvoidPolygons(m.lines, [at(0, 0), STOP, at(1000, 0)], m.strictRuns)).not.toBeNull();
+  });
+
+  it("asks the router to avoid steps in that one call, only when the old line walks on some, and only when anchored", async () => {
+    const answer = { routes: [{ summary: { distance: 1060, duration: 600 }, geometry: encode(AROUND_STEPS), segments: [], way_points: [] }] };
+    const req = { waypoints: [at(0, 0), STOP, at(1000, 0)], geometry: ROUTE, level: "balanced" as const, night: false };
+    const withSteps = vi.fn().mockResolvedValue(answer);
+    const res = await runComfort({ ...req, anchored: true }, { fetchWays: async () => [STEPS], directions: withSteps });
+    expect(withSteps).toHaveBeenCalledTimes(1);
+    expect(withSteps.mock.calls[0][0].options).toMatchObject({ avoid_features: ["steps"] });
+    expect(withSteps.mock.calls[0][0].options?.avoid_polygons).toBeDefined();
+    expect(res.candidate).toBeDefined();
+    // The paid-shadow path is unchanged: no steps flag, the very same waypoints.
+    const shadow = vi.fn().mockResolvedValue(answer);
+    await runComfort(req, { fetchWays: async () => [STEPS], directions: shadow });
+    expect(shadow.mock.calls[0][0].options).not.toHaveProperty("avoid_features");
+    expect(shadow.mock.calls[0][0].coordinates).toHaveLength(3);
+    // Alley only: no steps flag.
+    const alleyOnly = vi.fn().mockResolvedValue({ routes: [{ summary: { distance: 1043, duration: 600 }, geometry: encode(AROUND), segments: [], way_points: [] }] });
+    await runComfort({ ...req, anchored: true }, { fetchWays: async () => [ALLEY], directions: alleyOnly });
+    expect(alleyOnly.mock.calls[0][0].options).not.toHaveProperty("avoid_features");
+  });
+
+  it("a gain too small for an alley is enough for steps and closed ways", () => {
+    expect(enoughGain({ backWayM: 15, strictM: 15 }, { backWayM: 5, strictM: 0 })).toBe(true);
+    expect(enoughGain({ backWayM: 15 }, { backWayM: 5 })).toBe(false);
+    expect(enoughGain({ backWayM: 15, strictM: 15 }, { backWayM: 20, strictM: 0 })).toBe(false);
+  });
+});
+
+describe("a short closed stretch (C5)", () => {
+  const CLOSED: BackWay = { path: [at(300, 0), at(320, 0)], private: true };
+  it("is measured and worth a compare, where a short open driveway is not", () => {
+    const closed = measureBackWays(ROUTE, [CLOSED]);
+    expect(closed.strictM).toBeGreaterThan(0);
+    expect(worthComparing(closed.backWayM, closed.routeM, false, closed.strictM)).toBe(true);
+    const open = measureBackWays(ROUTE, [{ path: CLOSED.path }]);
+    expect(open.backWayM).toBe(0);
+  });
+  it("is steered around with a strip as short as the stretch", () => {
+    const m = measureBackWays(ROUTE, [CLOSED]);
+    expect(comfortAvoidPolygons(m.lines, [at(0, 0), STOP, at(1000, 0)], m.strictRuns)).not.toBeNull();
+  });
+  it("makes the one router call in runComfort for a 20 m private way", async () => {
+    const directions = vi.fn().mockResolvedValue({ routes: [{ summary: { distance: 1030, duration: 600 }, geometry: encode([at(0, 0), at(285, 0), at(290, 25), at(335, 25), at(340, 0), at(500, 0), at(1000, 0)]), segments: [], way_points: [] }] });
+    const res = await runComfort({ waypoints: [at(0, 0), STOP, at(1000, 0)], geometry: ROUTE, level: "balanced", night: false }, { fetchWays: async () => [CLOSED], directions });
+    expect(directions).toHaveBeenCalledTimes(1);
+    expect(res.candidate).toBeDefined();
   });
 });
