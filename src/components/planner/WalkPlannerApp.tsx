@@ -5059,10 +5059,10 @@ export function WalkPlannerApp({
           </div>
         )}
         <div className={`${walkMode || hubTab ? "hidden " : ""}relative isolate overflow-hidden bg-cream`}>
-          {/* Round 13 header: the terracotta-washed Jaffa photo, the mark, one title line, the guide and his chat card; it melts into the cream sheet. */}
+          {/* Round 13 header: the terracotta-washed Jaffa photo, the mark, one title line, the guide and his chat card; it melts into the cream sheet. Shorter on a phone, where the map is above it and the chat must show below. */}
           <div aria-hidden className="tk-art-city absolute inset-0 -z-10" />
           <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-[34%] bg-gradient-to-b from-transparent to-cream" />
-          <div className={`relative mx-auto max-w-[440px] px-4 pt-[max(14px,env(safe-area-inset-top))] ${!isAdvancedOpen && !compact ? "h-[330px]" : ""}`}>
+          <div className={`relative mx-auto max-w-[440px] px-4 pt-[max(14px,env(safe-area-inset-top))] ${!isAdvancedOpen && !compact ? "h-[214px] @3xl:h-[330px]" : ""}`}>
             {!compact && (
               /* The mark stays on the left in Hebrew too; the start chip is the other end of the row. */
               <div dir="ltr" className="flex h-9 items-center justify-between gap-2">
@@ -5089,7 +5089,7 @@ export function WalkPlannerApp({
                 <img
                   src="/images/traike/guide-cut.png"
                   alt={uiLang === "he" ? "המדריך של Traike" : "Traike walking guide"}
-                  className="pointer-events-none -mb-[14px] h-[204px] w-[136px] flex-none object-cover object-bottom [filter:drop-shadow(0_6px_10px_rgba(60,20,5,.35))] [mask-image:linear-gradient(180deg,#000_82%,transparent_100%)]"
+                  className="pointer-events-none -mb-[14px] h-[118px] w-[79px] flex-none @3xl:h-[204px] @3xl:w-[136px] object-cover object-bottom [filter:drop-shadow(0_6px_10px_rgba(60,20,5,.35))] [mask-image:linear-gradient(180deg,#000_82%,transparent_100%)]"
                 />
                 <div dir={uiLang === "he" ? "rtl" : "ltr"} className="relative mb-3 flex-1 rounded-[6px] border border-tk-hair bg-cream px-[13px] py-[11px] shadow-[0_2px_0_var(--tk-lip)] before:absolute before:bottom-4 before:-left-[7px] before:h-3 before:w-3 before:rotate-45 before:border-b before:border-s before:border-tk-hair before:bg-cream before:content-['']">
                   <h2 className="font-app-serif text-[18px] font-semibold leading-[1.18] text-tk-ink">
