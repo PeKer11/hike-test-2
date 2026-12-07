@@ -40,11 +40,11 @@ describe("history digest (D1)", () => {
     const runs = [run("w7", 7, { lastStopIndex: 1 })];
     const text = buildHistoryDigest({ walks, runs, liked: ["Pond"], disliked: ["Mall"], });
     expect((text.match(/stops reached/g) ?? []).length).toBe(5);
-    expect(text).toContain("1 of 3 stops reached");
+    expect(text).toContain("at least 1 of 3 stops reached");
     expect(text).toContain("Liked: Pond");
     expect(text).toContain("Disliked: Mall");
-    expect(text).toContain("Skipped (planned, not reached): Hill; Cafe");
-    expect(text).toContain("Ended before the last stop: Area w7 (1 of 3)");
+    expect(text).toContain("Skipped (planned, probably not reached; not a dislike): Hill; Cafe");
+    expect(text).toContain("Ended with stops left: Area w7 (at least 1 of 3)");
     expect(text.indexOf("Area w7")).toBeLessThan(text.indexOf("Area w6"));
     expect(text).not.toContain("Area w2");
   });
@@ -52,6 +52,7 @@ describe("history digest (D1)", () => {
   it("works with no runs table at all: a completed saved walk counts as fully reached; a draft says nothing", () => {
     const text = buildHistoryDigest({ walks: [walk("a", 3, ["X", "Y"]), walk("d", 4, ["Z"], { status: "planned" })], runs: [], liked: [], disliked: [] });
     expect(text).toContain("2 of 2 stops reached");
+    expect(text).not.toContain("at least");
     expect(text).not.toContain("Area d");
     expect(buildHistoryDigest({ walks: [], runs: [], liked: [], disliked: [] })).toBe("");
   });

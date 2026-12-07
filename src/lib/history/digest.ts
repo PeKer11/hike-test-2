@@ -37,8 +37,9 @@ interface Walked {
   km: number | null;
   min: number | null;
   planned: number;
+  /** Stops surely reached: a run stores only the FIRST stop not reached, so later ones may have been visited too. */
   reached: number;
-  /** Names of the stops not reached when the walk ended early. */
+  /** Names from the first stop not reached on. */
   unreached: string[];
 }
 
@@ -65,12 +66,14 @@ function walkedOf(walk: SavedWalk, runs: WalkRun[]): Walked | null {
   };
 }
 
+const reachedOf = (w: Walked): string => `${w.reached < w.planned ? "at least " : ""}${w.reached} of ${w.planned}`;
+
 function render(walked: Walked[], liked: string[], disliked: string[], names: number): string {
   const lines: string[] = [];
   if (walked.length) {
     lines.push("Recent walks (newest first):");
     for (const w of walked) {
-      const bits = [w.place || "walk", w.when, w.km !== null ? `${w.km} km` : "", w.min !== null ? `${w.min} min` : "", `${w.reached} of ${w.planned} stops reached`];
+      const bits = [w.place || "walk", w.when, w.km !== null ? `${w.km} km` : "", w.min !== null ? `${w.min} min` : "", `${reachedOf(w)} stops reached`];
       lines.push(`- ${bits.filter(Boolean).join(", ")}`);
     }
   }
@@ -80,9 +83,9 @@ function render(walked: Walked[], liked: string[], disliked: string[], names: nu
   };
   list("Liked", liked);
   list("Disliked", disliked);
-  list("Skipped (planned, not reached)", walked.flatMap((w) => w.unreached));
+  list("Skipped (planned, probably not reached; not a dislike)", walked.flatMap((w) => w.unreached));
   const early = walked.filter((w) => w.reached < w.planned).slice(0, 3);
-  if (early.length) lines.push(`Ended before the last stop: ${early.map((w) => `${w.place || "walk"} (${w.reached} of ${w.planned})`).join("; ")}`);
+  if (early.length) lines.push(`Ended with stops left: ${early.map((w) => `${w.place || "walk"} (${reachedOf(w)})`).join("; ")}`);
   return lines.join("\n");
 }
 

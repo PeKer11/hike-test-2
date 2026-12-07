@@ -35,7 +35,7 @@ describe("history digest and learning consent (D2)", () => {
     expect(text).toContain("1 of 2 stops reached");
     expect(text).toContain("Liked: Rose Garden");
     expect(text).toContain("Disliked: Noisy Square");
-    expect(text).toContain("Skipped (planned, not reached): Pier");
+    expect(text).toContain("Skipped (planned, probably not reached; not a dislike): Pier");
   });
 
   it("with learning declined (or unknown) nothing is read and nothing is sent", async () => {

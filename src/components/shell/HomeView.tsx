@@ -161,9 +161,11 @@ export function HomeView({
     const bg = new URLSearchParams(window.location.search).get("homebg");
     if (bg === "city" || bg === "forward") setHomeBg(bg);
     // A walk closed mid-way is recorded now, the next time the app opens (signed out: nothing is written, the snapshot is dropped as before).
-    const abandoned = takeAbandonedWalk();
+    // Not while a walk is live: its own End records it.
+    const abandoned = walkLive ? null : takeAbandonedWalk();
     if (abandoned) void recordRun(abandoned.walkId, abandoned);
     setSnapshot(loadActiveWalk());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
     if (!signedIn) return;
