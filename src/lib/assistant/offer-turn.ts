@@ -7,7 +7,7 @@ import { formatClock, tzOffsetMin } from "@/lib/walk/clock";
 import { makeBudget, type RoutingBudget } from "@/lib/walk/routing-budget";
 import type { RuleResult, Verdict } from "@/lib/walk/rule-verdict";
 
-import { matchOption, reasonLine, renderOffer, type Offer, type OfferSettings } from "./offers";
+import { chipKind, matchOption, reasonLine, renderOffer, type Offer, type OfferSettings } from "./offers";
 import { TURN_ROUTING_CALLS } from "./route-check";
 import { describeRule } from "./rule-labels";
 import { isHebrew } from "./safety-diff";
@@ -99,7 +99,7 @@ export async function runOfferTurn(input: { state: AssistantState; message: stri
   const out = JSON.parse(run.output) as { verdict?: Verdict; not_checked?: RuleResult[]; error?: string; offered_km?: number; found_km?: number };
   const next: AssistantState = { ...run.state, lastOffer: undefined };
   // One line per tap, so a refusal can be traced in the server log (tool output is summarised, never printed whole).
-  logTool("offer_tap", run.output);
+  logTool(`offer_tap_${chipKind(offer.options[index])}`, run.output);
 
   if (run.action && out.verdict) {
     const unchecked = (out.not_checked ?? []).filter((r) => !(r.rule === "open_hours" && r.status === "not_checked")).map((r) => describeRule(r.rule, r.status, hebrew));

@@ -190,3 +190,16 @@ describe("what the walker reads after a tap, and a cut-off closing note (Binyami
     expect(r.reply).not.toContain("בודק את מזג האוויר");
   });
 });
+
+describe("B2: the kind of chip tapped is a fixed name", () => {
+  it("names the kind from what the chip sets, never from its text", async () => {
+    const { chipKind } = await import("@/lib/assistant/offers");
+    const base = { label: "x", stopIds: ["c1"], walkKm: 1, totalMin: 10 };
+    expect(chipKind({ ...base, set: { startNow: true, weatherAnswered: true } })).toBe("start_now");
+    expect(chipKind({ ...base, set: { startAt: 5 } })).toBe("start_at");
+    expect(chipKind({ ...base, set: { drop: ["noRepeat"] } })).toBe("give_up_noRepeat");
+    expect(chipKind({ ...base, set: { acceptRoughKm: 1 } })).toBe("give_up_surface");
+    expect(chipKind({ ...base, set: { weatherAnswered: true } })).toBe("keep_start");
+    expect(chipKind(base)).toBe("stops");
+  });
+});

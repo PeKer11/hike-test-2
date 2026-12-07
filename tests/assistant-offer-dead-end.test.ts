@@ -179,3 +179,41 @@ describe("weather on a themed walk", () => {
     expect(out.recommendation).toBeDefined();
   });
 });
+
+describe("B2: every 'start later?' chip is judged under its own clock before it is shown", () => {
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 16);
+  const forecast = () => {
+    const time = Array.from({ length: 72 }, (_, i) => iso(EVENING + i * 3_600_000));
+    const zeros = time.map(() => 0);
+    return new Response(JSON.stringify({
+      hourly: { time, apparent_temperature: time.map(() => 20), precipitation_probability: zeros, precipitation: zeros, wind_gusts_10m: zeros, weather_code: zeros },
+      daily: { time: ["2026-11-29", "2026-11-30", "2026-12-01"], sunrise: ["2026-11-29T06:00", "2026-11-30T06:00", "2026-12-01T06:00"], sunset: ["2026-11-29T16:40", "2026-11-30T16:40", "2026-12-01T16:40"] },
+    }));
+  };
+  const verdict = { walkKm: 1, walkMin: 12, visitMin: 30, totalMin: 42, rules: [], broken: false, ok: true } as never;
+  const withCheck = (hours: WeeklyHours): AssistantState => ({
+    ...themed([food("c1", "פלאפל", GAN_MEIR, hours)], { theme: undefined }),
+    chosen: ["c1"],
+    checks: [{ key: "k", verdict, orderIds: ["c1"], geometry: [START, GAN_MEIR, START] }],
+  });
+  const weather = async (state: AssistantState) => {
+    vi.stubGlobal("fetch", vi.fn(async () => forecast()));
+    const res = await run("check_weather", { duration_minutes: 90 }, state);
+    vi.unstubAllGlobals();
+    return res;
+  };
+
+  it("a place open all day: both chips are offered", async () => {
+    const { r } = await weather(withCheck(between(0, 24)));
+    expect(r.offerDraft?.options.map((o) => o.what.kind).sort()).toEqual(["startAt", "startNow"]);
+  });
+  it("a place closed now but open at the later start: 'start now' is not offered (it would be refused on tap)", async () => {
+    const { r } = await weather(withCheck(between(6, 18)));
+    expect(r.offerDraft?.options.map((o) => o.what.kind)).toEqual(["startAt"]);
+  });
+  it("a place closed at the later start: no 'start later' proposal at all, for a walk with no theme too", async () => {
+    const { r, out } = await weather(withCheck(between(19, 23)));
+    expect(r.offerDraft).toBeUndefined();
+    expect(out.recommendation).toBeUndefined();
+  });
+});

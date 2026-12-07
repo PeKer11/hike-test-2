@@ -138,6 +138,17 @@ export function reasonLine(draft: OfferDraft, hebrew: boolean): string {
 
 export const needsFreshCheck = (o: OfferOption, setsClock: boolean): boolean => setsClock && Boolean(o.verdict?.rules.some((r) => CLOCK_RULES.has(r.rule)));
 
+/** A fixed name for the kind of chip tapped, for the server log (never its text). */
+export function chipKind(o: Pick<OfferOption, "set">): string {
+  const set = o.set ?? {};
+  if (set.startAt !== undefined) return "start_at";
+  if (set.startNow) return "start_now";
+  if (set.drop?.length) return `give_up_${set.drop[0]}`;
+  if (set.acceptRoughKm !== undefined) return "give_up_surface";
+  if (set.weatherAnswered) return "keep_start";
+  return "stops";
+}
+
 export const matchOption = (offer: Offer | undefined, message: string): number => offer?.options.findIndex((o) => o.label === message.trim()) ?? -1;
 
 export const movedFrom = (offer: Offer, origin: Coordinates): boolean => haversineDistance(offer.origin, origin) > OFFER_ORIGIN_M;

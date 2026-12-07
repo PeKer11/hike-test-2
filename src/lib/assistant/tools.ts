@@ -1063,7 +1063,7 @@ function localDay(params: WalkParams, atMs: number): string {
 
 /** A themed walk's checked stops would be closed with this start. */
 function closedAt(state: AssistantState, check: NonNullable<AssistantState["checks"]>[number], startAt: number): boolean {
-  if (!activeFocus(state.params) || !state.origin || !check.geometry) return false;
+  if (!state.origin || !check.geometry) return false;
   return closedOnArrival(judgeClock(state.origin, pickedFrom(check.orderIds, state), check.geometry, { ...state.params, startAt }, state.loopHome).rules);
 }
 
@@ -1099,16 +1099,15 @@ function weatherOffer(state: AssistantState, better: { at: string; date: string 
   const zone = zoneOf(state.params);
   const startAt = zone ? localTimeOnDay(better.at, zone, Date.parse(`${better.date}T12:00:00Z`)) : null;
   if (!check || check.verdict.broken || check.verdict.unavailable || startAt === null) return undefined;
-  if (buildRefusal(pickedFrom(check.orderIds, state), state) || closedAt(state, check, startAt)) return undefined;
+  if (buildRefusal(pickedFrom(check.orderIds, state), state)) return undefined;
   const base = { stopIds: check.orderIds, walkKm: check.verdict.walkKm, totalMin: check.verdict.totalMin, verdict: check.verdict, geometry: check.geometry };
-  return {
-    kind: "weather",
-    broken: [],
-    options: [
-      { ...base, what: { kind: "startAt", at: better.at, tomorrow: better.date !== localDay(state.params, Date.now()) }, set: { startAt, weatherAnswered: true } },
-      { ...base, what: { kind: startKnown ? "keepStart" : "startNow" }, set: { ...(startKnown ? {} : { startNow: true }), weatherAnswered: true } },
-    ],
-  };
+  // Each chip is judged under the clock its own tap sets: a chip that would be refused on tap is not shown.
+  const keepAt = state.params.startAt ?? Date.now();
+  const options: DraftOption[] = [
+    { ...base, what: { kind: "startAt", at: better.at, tomorrow: better.date !== localDay(state.params, Date.now()) }, set: { startAt, weatherAnswered: true } },
+    { ...base, what: { kind: startKnown ? "keepStart" : "startNow" }, set: { ...(startKnown ? {} : { startNow: true }), weatherAnswered: true } },
+  ].filter((o) => !closedAt(state, check, o.set.startAt ?? (o.set.startNow ? Date.now() : keepAt)));
+  return options.length ? { kind: "weather", broken: [], options } : undefined;
 }
 
 /**
