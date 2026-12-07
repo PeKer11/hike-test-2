@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { detectDefects } from "@/lib/aligner/detectors";
 import { chooseRoute, disqualifier } from "@/lib/route-choice";
-import { detourMinutes, measureStreets } from "@/lib/route-choice/street-facts";
+import { detourMinutes, measureStreets, parseStreets, streetQuery } from "@/lib/route-choice/street-facts";
 import { summarize, summaryLine } from "@/lib/route-choice/summary";
 import { parseBackWays } from "@/lib/walk/back-ways";
 
@@ -69,5 +69,42 @@ describe("back-ways reach the features", () => {
     const out = line.concat([...line].reverse());
     const d = detourMinutes(["a", "b"], out, [at(0), at(0.004), at(0.002), at(0)], 12);
     expect(d.a).toBeGreaterThan(d.b);
+  });
+});
+
+describe("osmInterest from the same lookup", () => {
+  const tagged = (lat: number, tags: Record<string, string>, center = false) =>
+    center ? { type: "way", id: 1, center: { lat, lon: 0 }, tags } : { type: "node", id: 2, lat, lon: 0, tags };
+  it("one query asks for back-ways and the notable places at the stops", () => {
+    const q = streetQuery(line, [at(0.002), at(0.004)]);
+    expect(q).toContain('way["highway"="corridor"]');
+    for (const t of ["wikidata", "wikipedia", "heritage", "historic"]) expect(q).toContain(`nwr["${t}"]`);
+    expect(q).toContain('nwr["tourism"~"^(attraction|artwork|viewpoint)$"]');
+    expect(q).toContain("0.00200,0.00000,0.00400,0.00000");
+    expect(q.match(/out /g)).toHaveLength(2);
+  });
+  it("a stop gets the interest of a tagged place at it; a looked-at stop with none gets 0", async () => {
+    const w = walk([...line, at(0.0049)]);
+    const fetch = vi.fn(async () => parseStreets([tagged(0.002, { wikidata: "Q1", historic: "monument" }, true), tagged(0.0045, { tourism: "artwork" })] as never));
+    await measureStreets([w], fetch);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(w.features.stops[0].interest).toBeCloseTo(0.7);
+    expect(w.features.stops[1].interest).toBe(0);
+  });
+  it("unknown stays undefined: a failed lookup, a plain back-way list, or a capped answer", async () => {
+    const a = walk([...line, at(0.0051)]);
+    await measureStreets([a], async () => {
+      throw new Error("down");
+    });
+    expect(a.features.stops.map((s) => s.interest)).toEqual([undefined, undefined]);
+    const b = walk([...line, at(0.0052)]);
+    await measureStreets([b], async () => []);
+    expect(b.features.stops.map((s) => s.interest)).toEqual([undefined, undefined]);
+    const many = Array.from({ length: 500 }, () => tagged(0.3, { historic: "yes" }));
+    expect(parseStreets(many as never).interest).toBeUndefined();
+  });
+  it("keeps only a number: no tags, names or ids", () => {
+    const d = parseStreets([tagged(0.002, { wikidata: "Q1", name: "Somewhere" })] as never);
+    expect(d.interest).toEqual([{ at: at(0.002), interest: 0.5 }]);
   });
 });

@@ -21,7 +21,7 @@ import { GLOBAL_WEIGHTS, RANKER_VERSION, rankerPick } from "@/lib/route-choice/r
 import { choiceRow, storeChoice } from "@/lib/route-choice/store";
 import { loadPosterior } from "@/lib/route-choice/taste-store";
 import { mixSwap, onePlus, oneLess, type GenStop } from "@/lib/route-choice/generators";
-import { detourMinutes, measureStreets } from "@/lib/route-choice/street-facts";
+import { detourMinutes, measureStreets, parseStreets, streetQuery } from "@/lib/route-choice/street-facts";
 import { loadWalkerFacts } from "@/lib/route-choice/walker";
 import { runOverpassQuery } from "@/lib/attractions/overpass-client";
 import { getDirections } from "@/lib/api/ors-client";
@@ -78,6 +78,8 @@ export interface BestOfNContext {
 }
 
 const overpassWays = async (line: Coordinates[]) => parseBackWays((await runOverpassQuery(corridorQuery(line))) as unknown as Parameters<typeof parseBackWays>[0]);
+/** Back-ways and the stops' OSM interest in one Overpass request. */
+const overpassStreets = async (line: Coordinates[], stops: Coordinates[]) => parseStreets((await runOverpassQuery(streetQuery(line, stops))) as unknown as Parameters<typeof parseStreets>[0]);
 
 /** Start, the stops in order, and the start again on a loop. */
 const waypointsOf = (a: BuildAction): Coordinates[] => [a.origin, ...a.stops.map((s) => s.coordinates), ...(a.params.endDistanceKm === 0 ? [a.origin] : [])];
@@ -270,7 +272,7 @@ async function compareWalks(ctx: BestOfNContext, flags: RouteChoiceFlags): Promi
     makeC,
     makeMore,
     requiredIds: required,
-    enrich: (walks) => measureStreets(walks.map((w) => ({ features: w.features, geometry: w.payload.geometry, waypoints: waypointsOf(w.payload) })), ctx.fetchWays ?? overpassWays),
+    enrich: (walks) => measureStreets(walks.map((w) => ({ features: w.features, geometry: w.payload.geometry, waypoints: waypointsOf(w.payload) })), ctx.fetchWays ?? overpassStreets),
     judge: chosen?.judge ?? null,
     summaryVersion: chosen?.summaryVersion,
     judgeFits: () => ctx.billedMicros + extra + Math.round(flags.judgeCeilingUsd * 1_000_000) <= ctx.ceilingMicros,
