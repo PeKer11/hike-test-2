@@ -74,6 +74,8 @@ export interface BestOfNContext {
   fetchWays?: (line: Coordinates[]) => Promise<BackWay[]>;
   /** Test seam; default is the router (Dcomfort only, under ROUTE_GENERATORS). */
   directions?: typeof getDirections;
+  /** The id the build's event row is stored under, when the walker's app was given it (ROUTE_TASTE_LEARN). */
+  eventId?: string;
   /** The walker's stated settings: the ranker's starting offset (§16.2), never stored. */
   profile?: ProfileSettings;
   /** Test seam; default is the shared llm_usage store. */
@@ -298,7 +300,7 @@ async function compareWalks(ctx: BestOfNContext, flags: RouteChoiceFlags): Promi
   extra += log.costMicros.judge;
   addDailySpend(extra);
   logChoice(OWNER_RULES_VERSION, log, { defectsA: detectDefects(featuresA).map((d) => d.code), costMicros: { B: extra - log.costMicros.judge, judge: log.costMicros.judge }, shadow: flags.shadow, ...(flags.ranker !== "off" ? { ranker: `${flags.ranker}:${RANKER_VERSION}` } : {}) });
-  if (ctx.userId) await storeChoice(choiceRow({ userId: ctx.userId, rulesVersion: OWNER_RULES_VERSION, shadow: flags.shadow, costMicros: extra, log, candidates: all }));
+  if (ctx.userId) await storeChoice(choiceRow({ id: ctx.eventId, userId: ctx.userId, rulesVersion: OWNER_RULES_VERSION, shadow: flags.shadow, costMicros: extra, log, candidates: all }));
   observer?.({ candidates: all.map((c) => ({ label: c.label, features: c.features, defects: detectDefects(c.features).map((d) => d.code) })), log, winner: winner.label, extraMicros: extra });
   return { action: flags.shadow ? ctx.action : winner.payload, extraMicros: extra };
 }

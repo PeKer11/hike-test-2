@@ -59,6 +59,8 @@ export interface AiBuildResult {
   params: WalkParams;
   summary: string;
   billedMicros: number;
+  /** The id best-of-N stores this build's walks under (only when it may run and the app was given an id). */
+  choiceRef?: string;
   /** Shadow best-of-N, to run after the response; returns what it spent (micro-USD). Not enumerable. */
   readonly shadowJob?: () => Promise<number>;
 }
@@ -103,7 +105,7 @@ export async function runAiBuild(
   /** Most this build may spend, in micro-dollars (default AI_BUILD_CEILING_USD, $0.40). */
   costCeilingMicros: number = ceilingMicros("AI_BUILD_CEILING_USD", 0.4),
   /** Who is building; best-of-N (ROUTE_BEST_OF_N, off by default) runs only for listed users. */
-  options: { userId?: string } = {},
+  options: { userId?: string; choiceRef?: string } = {},
 ): Promise<AiBuildResult> {
   const kept = new Map<string, Attraction>();
   const candidates: Candidate[] = req.keep.map((a, i) => {
@@ -195,18 +197,20 @@ export async function runAiBuild(
               request: routeRequest(req),
               pinnedIds: pinned.flatMap((id) => idOf(id) ?? []),
               profile: { tastes: req.tastes, attractionFocus: req.attractionFocus, streetLevel: req.streetLevel },
+              eventId: options.choiceRef,
             });
+          const ref = eligible && options.choiceRef ? { choiceRef: options.choiceRef } : {};
           if (eligible && !flags.shadow) {
             try {
               const picked = await compare({ state, messages, signal });
               billed += picked.extraMicros;
               const won = picked.action;
-              return { stops: won.stops.map((c) => toAttraction(c, kept)), ordered: won.ordered === true, geometry: won.geometry, params: won.params, summary: won === run.action ? (response.content ?? "").trim() : "", billedMicros: billed };
+              return { stops: won.stops.map((c) => toAttraction(c, kept)), ordered: won.ordered === true, geometry: won.geometry, params: won.params, summary: won === run.action ? (response.content ?? "").trim() : "", billedMicros: billed, ...ref };
             } catch (err) {
               console.error("[route-choice] best-of-N failed, keeping the first walk:", redactForLog(err));
             }
           }
-          const result: AiBuildResult = { stops, ordered: run.action.ordered === true, geometry: run.action.geometry, params: run.action.params, summary: (response.content ?? "").trim(), billedMicros: billed };
+          const result: AiBuildResult = { stops, ordered: run.action.ordered === true, geometry: run.action.geometry, params: run.action.params, summary: (response.content ?? "").trim(), billedMicros: billed, ...ref };
           // Shadow: the walker gets A now. The array is copied, not cloned: the Anthropic path finds its thinking blocks by the tool_calls objects.
           if (eligible && flags.shadow && !dailyCapReached(flags)) {
             const snapshot = { state: structuredClone(state), messages: [...messages] };

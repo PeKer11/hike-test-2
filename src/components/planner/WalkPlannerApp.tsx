@@ -44,6 +44,7 @@ import type { WalkCompanionInput } from "@/lib/types/walk-companion";
 import { canSwapNow } from "@/lib/walk/route-comfort";
 import { checkComfort, comfortApplies, readStreetPrefs } from "@/lib/walk/route-comfort-client";
 import { readTastes } from "@/lib/assistant/defaults";
+import { sendTasteEvent } from "@/lib/route-choice/learn-client";
 import { walkPlanRequestBody } from "@/lib/walk/plan-request";
 import type { ChatAction, ProposalRoute } from "@/lib/walk/chat/reply";
 import { basisCheck, previewFromPlan, violationText, type ProposalBasis, type ProposalPreview, appliedNote, endClock, fitTolerance, pickFit } from "@/lib/walk/chat/proposal";
@@ -1217,6 +1218,8 @@ export function WalkPlannerApp({
   const lastWalkSaveRef = useRef(0);
   const resumedStartRef = useRef<number | null>(null);
   const walkIdCacheRef = useRef<string | null>(null);
+  // The compared build behind the walk on screen (only under ROUTE_TASTE_LEARN): finishing, dropping or reverting it is learned from.
+  const choiceRefRef = useRef<string | null>(null);
   const persistWalk = () => {
     const plan = walkPlanRef.current;
     const input = walkInputRef.current;
@@ -1363,6 +1366,8 @@ export function WalkPlannerApp({
         atRouteEnd: walkStatsRef.current?.atRouteEnd === true,
         plannedM: walkLegsBeforeRef.current.meters + (walkPlanRef.current?.totalDistanceMeters ?? 0),
       });
+      sendTasteEvent(choiceRefRef.current, completed ? "finished" : "dropped");
+      choiceRefRef.current = null;
       setFinishData({
         stops: visited,
         plannedStops: planned.length,
@@ -1980,6 +1985,7 @@ export function WalkPlannerApp({
       // Skipped for a replay of a saved walk and for a route the chat's AI already built.
       let aiStops: Attraction[] | undefined;
       let aiGeometry: Coordinates[] | undefined;
+      if (!snapshot) choiceRefRef.current = null;
       if (isSignedIn && !options?.existingWalkId && !options?.presetGeometry && !options?.aiDecided && !options?.autoResume) {
         const chosenByWalker = !options?.autoResume && keepAttractions ? keepAttractions.map((a) => a.id) : [];
         const reason = options?.autoResume
@@ -2013,7 +2019,7 @@ export function WalkPlannerApp({
             excludePlaceIds: planStateRef.current?.hard.excludedPlaces.flatMap((x) => (x.id ? [x.id, x.id.replace(/^google-/, "")] : [])),
           }),
         });
-        const ai = (await aiRes.json().catch(() => ({}))) as { stops?: Attraction[]; geometry?: Coordinates[] | null; error?: string };
+        const ai = (await aiRes.json().catch(() => ({}))) as { stops?: Attraction[]; geometry?: Coordinates[] | null; error?: string; choiceRef?: string };
         if (requestId !== buildWalkRequestIdRef.current) return null;
         if (!aiRes.ok || !ai.stops?.length) {
           if (snapshot) {
@@ -2031,6 +2037,7 @@ export function WalkPlannerApp({
         } else {
           aiStops = ai.stops;
           aiGeometry = ai.geometry ?? undefined;
+          if (!snapshot) choiceRefRef.current = typeof ai.choiceRef === "string" ? ai.choiceRef : null;
         }
       }
       const res = await fetch("/api/walk-plan", {
@@ -5755,6 +5762,7 @@ export function WalkPlannerApp({
                           alleys: comfort.alleys,
                           extraMin: comfort.extraMin,
                           onRestore: () => {
+                            sendTasteEvent(choiceRefRef.current, "comfort_revert");
                             showPlan(comfort.original.plan, comfort.original.geometry, true);
                             setComfort(null);
                           },

@@ -4,6 +4,8 @@ import { createClient } from "@supabase/supabase-js";
 
 import { detectDefects } from "@/lib/aligner/detectors";
 
+import { rankerFeatures } from "./ranker-features";
+
 import type { ChoiceLog, RouteCandidate } from "./index";
 
 // The route_choice_events table (migration 20261207100000) is service-role only. Rows hold numbers, kinds, rule ids and
@@ -20,9 +22,11 @@ function serviceClient(env: Env) {
 /** `placeId` of each stop, when the caller's payload has them (a build action does). */
 const placeIds = (payload: unknown): Array<string | undefined> => ((payload as { stops?: Array<{ placeId?: string }> } | null)?.stops ?? []).map((s) => s.placeId);
 
-export function choiceRow(input: { userId: string; rulesVersion: string; shadow: boolean; costMicros: number; log: ChoiceLog; candidates: RouteCandidate<unknown>[] }) {
+export function choiceRow(input: { id?: string; userId: string; rulesVersion: string; shadow: boolean; costMicros: number; log: ChoiceLog; candidates: RouteCandidate<unknown>[] }) {
   const { log } = input;
   return {
+    // The build's id, given to the walker's app so what they do later can find these walks (ROUTE_TASTE_LEARN).
+    ...(input.id ? { id: input.id } : {}),
     user_id: input.userId,
     rules_version: input.rulesVersion,
     shadow: input.shadow,
@@ -40,6 +44,8 @@ export function choiceRow(input: { userId: string; rulesVersion: string; shadow:
         km: Math.round(c.features.km * 10) / 10,
         flags: detectDefects(c.features).map((d) => d.code),
         verdict: c.features.rules.map((r) => ({ rule: r.rule, status: r.status })),
+        // The ranker's numbers for this walk (§16.2: storable), so a later signal can be learned from.
+        x: rankerFeatures(c.features).map((v) => Math.round(v * 10_000) / 10_000),
       };
     }),
     generated: log.generated,

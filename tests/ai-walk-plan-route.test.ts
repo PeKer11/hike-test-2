@@ -67,6 +67,18 @@ describe("POST /api/ai-walk-plan", () => {
     expect((runAiBuild.mock.calls[1] as unknown as [{ attractionFocus?: unknown }])[0].attractionFocus).toEqual(["nature_parks"]);
   });
 
+  it("a build id goes to the builder and back to the app only under ROUTE_TASTE_LEARN", async () => {
+    const off = await (await post({ origin: { lat: 32, lng: 34 } })).json();
+    expect(off).not.toHaveProperty("choiceRef");
+    expect((runAiBuild.mock.calls[0] as unknown[])[6]).toEqual({ userId: "u1" });
+    vi.stubEnv("ROUTE_TASTE_LEARN", "1");
+    runAiBuild.mockImplementationOnce(async (...args: unknown[]) => ({ stops: [], ordered: true, summary: "", billedMicros: 1, params: {}, choiceRef: (args[6] as { choiceRef: string }).choiceRef }));
+    const on = await (await post({ origin: { lat: 32, lng: 34 } })).json();
+    vi.unstubAllEnvs();
+    expect(on.choiceRef).toMatch(/^[0-9a-f-]{36}$/);
+    expect((runAiBuild.mock.calls[1] as unknown[])[6]).toEqual({ userId: "u1", choiceRef: on.choiceRef });
+  });
+
   it("refuses an oversized body with 413", async () => {
     const res = await post({ origin: { lat: 32, lng: 34 } }, { "content-length": "300000" });
     expect(res.status).toBe(413);

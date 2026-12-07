@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { after, NextResponse } from "next/server";
 
 import { createPlacesGate, placesDailyCap } from "@/lib/api/places-quota";
@@ -10,6 +12,7 @@ import { LlmBudgetExceededError } from "@/lib/llm/types";
 import { parseDefaults } from "@/lib/assistant/defaults";
 import { readFocusMemory } from "@/lib/preferences/attraction-focus";
 import { routeChoiceFlags } from "@/lib/route-choice/flags";
+import { learnFlag } from "@/lib/route-choice/learn";
 import { createClient } from "@/lib/supabase/server";
 import type { Attraction } from "@/lib/types";
 import { redactForLog } from "@/lib/utils/redact";
@@ -98,13 +101,14 @@ export async function POST(request: Request): Promise<NextResponse> {
       { userId: user.id, ip: callerKey(request) },
       3,
       async (choice) => {
-        const built = await runAiBuild(aiRequest, choice, BUILD_EFFORT, undefined, places, buildCeiling, { userId: user.id });
+        const built = await runAiBuild(aiRequest, choice, BUILD_EFFORT, undefined, places, buildCeiling, { userId: user.id, ...(learnFlag() ? { choiceRef: randomUUID() } : {}) });
         return { value: built, billedMicros: built.billedMicros };
       },
       {},
       { reserveMicros: buildCeiling, lockKey: `ai-walk-plan:${user.id}`, lockTtlMs: 130_000 },
     );
-    const response = NextResponse.json({ stops: result.stops, ordered: result.ordered, geometry: result.geometry ?? null, summary: result.summary });
+    // choiceRef only under ROUTE_TASTE_LEARN: the app sends it back with what the walker later does (§16.2 learning).
+    const response = NextResponse.json({ stops: result.stops, ordered: result.ordered, geometry: result.geometry ?? null, summary: result.summary, ...(result.choiceRef ? { choiceRef: result.choiceRef } : {}) });
     const job = result.shadowJob;
     if (job) {
       const ctx = { userId: user.id, ip: callerKey(request) };

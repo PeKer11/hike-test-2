@@ -9,22 +9,23 @@ export const PRIOR_VAR = 0.25;
 /** A preference shows as "learned" only after this many events. */
 export const LEARNED_AFTER = 5;
 
-export interface TastePair {
-  winner: RouteFeatures;
-  loser: RouteFeatures;
+/** F: a walk's features, or its stored ranker numbers (rankerFeatures). */
+export interface TastePair<F = RouteFeatures> {
+  winner: F;
+  loser: F;
   weight: number;
 }
 
 /** What a walker did, with the walks involved (features only). */
-export type TasteEvent =
-  | { kind: "other_option"; shown: RouteFeatures; other: RouteFeatures }
-  | { kind: "thumb"; up: boolean; walk: RouteFeatures; runnerUp?: RouteFeatures }
-  | { kind: "comfort_revert"; original: RouteFeatures; comfort: RouteFeatures }
-  | { kind: "edit"; shown: RouteFeatures; edited: RouteFeatures }
-  | { kind: "finished" | "dropped"; walk: RouteFeatures; runnerUp?: RouteFeatures };
+export type TasteEvent<F = RouteFeatures> =
+  | { kind: "other_option"; shown: F; other: F }
+  | { kind: "thumb"; up: boolean; walk: F; runnerUp?: F }
+  | { kind: "comfort_revert"; original: F; comfort: F }
+  | { kind: "edit"; shown: F; edited: F }
+  | { kind: "finished" | "dropped"; walk: F; runnerUp?: F };
 
 /** §16.2 table: each signal is one pair, weighted by how clearly it says what the walker prefers. */
-export function eventPairs(e: TasteEvent): TastePair[] {
+export function eventPairs<F>(e: TasteEvent<F>): TastePair<F>[] {
   switch (e.kind) {
     case "other_option":
       return [{ winner: e.other, loser: e.shown, weight: 1 }];
@@ -49,8 +50,12 @@ export const newPosterior = (dim: number): Posterior => ({ mean: new Array(dim).
  * broken rules) keep no personal offset: taste never overrides what was asked.
  */
 export function updatePosterior(p: Posterior, pair: TastePair, global: readonly number[]): Posterior {
-  const xw = rankerFeatures(pair.winner);
-  const xl = rankerFeatures(pair.loser);
+  return updatePosteriorX(p, { winner: rankerFeatures(pair.winner), loser: rankerFeatures(pair.loser), weight: pair.weight }, global);
+}
+
+/** The same step on stored ranker numbers. */
+export function updatePosteriorX(p: Posterior, pair: TastePair<number[]>, global: readonly number[]): Posterior {
+  const { winner: xw, loser: xl } = pair;
   const d = xw.map((v, i) => v - xl[i]);
   const margin = d.reduce((s, x, i) => s + x * ((global[i] ?? 0) + p.mean[i]), 0);
   const prob = 1 / (1 + Math.exp(-margin));

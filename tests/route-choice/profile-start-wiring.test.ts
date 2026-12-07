@@ -55,6 +55,36 @@ const rankerPickWith = async (profile?: Record<string, unknown>) => {
   return seen!.log.rankerPick;
 };
 
+describe("the build's id (ROUTE_TASTE_LEARN)", () => {
+  it("bestOfN stores the event row under the id the app was given", async () => {
+    vi.stubEnv("ROUTE_CHOICE_LOG_DB", "1");
+    const store = await import("@/lib/route-choice/store");
+    const spy = vi.spyOn(store, "storeChoice").mockResolvedValue(undefined);
+    await bestOfN({
+      flags: routeChoiceFlags({ ROUTE_BEST_OF_N: "1", ROUTE_BEST_OF_N_SHADOW: "1" }),
+      userId: "u1",
+      eventId: "ref-1",
+      choice: { provider: "anthropic", model: "claude-sonnet-4-6" } as never,
+      call: altCall as never,
+      budget: makeBudget(0),
+      state: { candidates: [...parks, ...museums], params: {} } as never,
+      messages: [],
+      signal: new AbortController().signal,
+      billedMicros: 0,
+      ceilingMicros: 400_000,
+      action,
+      output: JSON.stringify({ verdict: { totalMin: 30, walkKm: 0.44, rules: [] } }),
+      request: {},
+      pinnedIds: [],
+      judge: null,
+      fetchWays: async () => [],
+    });
+    vi.unstubAllEnvs();
+    expect(spy.mock.calls[0][0]).toMatchObject({ id: "ref-1", user_id: "u1" });
+    spy.mockRestore();
+  });
+});
+
 describe("profile starting point reaches the ranker", () => {
   it("global weights pick the museums; a walker who set parks 'more' and nature_parks gets the parks", async () => {
     expect(await rankerPickWith()).toBe("B");
