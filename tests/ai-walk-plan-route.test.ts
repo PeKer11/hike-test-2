@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-const { getUser, runMeteredTurn, runAiBuild } = vi.hoisted(() => ({
+const { getUser, runMeteredTurn, runAiBuild, from } = vi.hoisted(() => ({
   getUser: vi.fn(),
+  from: vi.fn(() => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { attraction_focus: ["nature_parks", "bogus"], attraction_focus_strict: false }, error: null }) }) }) })),
   runMeteredTurn: vi.fn(async (_ctx: unknown, _tier: unknown, fn: (c: unknown, e: unknown) => Promise<{ value: unknown }>) => (await fn({ model: "m" }, undefined)).value),
   runAiBuild: vi.fn(async (..._args: unknown[]) => ({ stops: [], ordered: true, summary: "", billedMicros: 1, params: {} })),
 }));
-vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getUser } }) }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getUser }, from }) }));
 vi.mock("@/lib/llm/llm-client", () => ({ runMeteredTurn }));
 vi.mock("@/lib/ai-builder/run", () => ({ runAiBuild, AiBuildRefusedError: class extends Error {} }));
 vi.mock("@/lib/api/places-quota", () => ({ createPlacesGate: () => ({ take: async () => true }), placesDailyCap: () => 80 }));
@@ -52,6 +53,18 @@ describe("POST /api/ai-walk-plan", () => {
     const get = (i: number) => (runAiBuild.mock.calls[i] as unknown as [{ params: Record<string, unknown> }])[0].params.noRepeat;
     expect(get(0)).toBe(true);
     expect(get(1)).toBeUndefined();
+  });
+
+  it("profile starting point: tastes from the body (cleaned); attraction_focus read only with ROUTE_RANKER on", async () => {
+    await post({ origin: { lat: 32, lng: 34 }, tastes: { park: "more", food: "lots", "<x>": "less" } });
+    const off = (runAiBuild.mock.calls[0] as unknown as [{ tastes?: unknown; attractionFocus?: unknown }])[0];
+    expect(off.tastes).toEqual({ park: "more" });
+    expect(off.attractionFocus).toBeUndefined();
+    expect(from).not.toHaveBeenCalled();
+    vi.stubEnv("ROUTE_RANKER", "shadow");
+    await post({ origin: { lat: 32, lng: 34 } });
+    vi.unstubAllEnvs();
+    expect((runAiBuild.mock.calls[1] as unknown as [{ attractionFocus?: unknown }])[0].attractionFocus).toEqual(["nature_parks"]);
   });
 
   it("refuses an oversized body with 413", async () => {

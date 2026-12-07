@@ -6,7 +6,8 @@ import { BilledFailureError } from "@/lib/llm/types";
 import { toolCallFor } from "@/lib/llm/providers/anthropic-tools";
 import { callOpenAiTools, type ChatMessage } from "@/lib/llm/providers/openai-tools";
 import type { RouteRequest } from "@/lib/aligner/features";
-import { activeFocus } from "@/lib/assistant/focus";
+import type { TasteLevel } from "@/lib/assistant/defaults";
+import { activeFocus, type FocusType } from "@/lib/assistant/focus";
 import { TURN_ROUTING_CALLS } from "@/lib/assistant/route-check";
 import { cleanExclude } from "@/lib/assistant/stored-state";
 import { visitMinutes, type AssistantState, type Candidate, type WalkParams } from "@/lib/assistant/state";
@@ -46,6 +47,9 @@ export interface AiBuildRequest {
   excludePlaceIds?: string[];
   /** "The way itself" setting, from the walker's browser. Only the route comparison reads it. */
   streetLevel?: "shortest" | "balanced" | "main";
+  /** The chat's standing tastes and the profile's attraction types: only the ranker's starting point reads them. */
+  tastes?: Record<string, TasteLevel>;
+  attractionFocus?: FocusType[];
 }
 
 export interface AiBuildResult {
@@ -190,6 +194,7 @@ export async function runAiBuild(
               billedMicros: billed, ceilingMicros: costCeilingMicros, action: run.action!, output: run.output,
               request: routeRequest(req),
               pinnedIds: pinned.flatMap((id) => idOf(id) ?? []),
+              profile: { tastes: req.tastes, attractionFocus: req.attractionFocus, streetLevel: req.streetLevel },
             });
           if (eligible && !flags.shadow) {
             try {

@@ -7,6 +7,9 @@ import { runMeteredBackground, runMeteredTurn } from "@/lib/llm/llm-client";
 import { ceilingMicros } from "@/lib/llm/pricing";
 import { TurnBusyError } from "@/lib/llm/turn-lock";
 import { LlmBudgetExceededError } from "@/lib/llm/types";
+import { parseDefaults } from "@/lib/assistant/defaults";
+import { readFocusMemory } from "@/lib/preferences/attraction-focus";
+import { routeChoiceFlags } from "@/lib/route-choice/flags";
 import { createClient } from "@/lib/supabase/server";
 import type { Attraction } from "@/lib/types";
 import { redactForLog } from "@/lib/utils/redact";
@@ -81,6 +84,9 @@ export async function POST(request: Request): Promise<NextResponse> {
     excludeCategories: strings(body.excludeCategories, 10).filter((c) => CATEGORIES.includes(c)),
     excludePlaceIds: strings(body.excludePlaceIds, 40),
     streetLevel: isStreetLevel(body.streetLevel) ? body.streetLevel : undefined,
+    // The ranker's starting point (§16.2): the chat's standing tastes and, only with the ranker on, the profile's attraction types.
+    tastes: parseDefaults({ tastes: body.tastes }).tastes,
+    attractionFocus: routeChoiceFlags().ranker !== "off" ? (await readFocusMemory(supabase, user.id)).types : undefined,
   };
 
   const buildCeiling = ceilingMicros("AI_BUILD_CEILING_USD", 0.4);

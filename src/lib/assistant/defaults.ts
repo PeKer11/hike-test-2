@@ -40,6 +40,15 @@ export function parseDefaults(raw: unknown): AssistantDefaults {
   };
 }
 
+/** The chat's standing tastes from this browser's storage, cleaned; {} when none or unreadable. */
+export function readTastes(storage?: Pick<Storage, "getItem">): Record<string, TasteLevel> {
+  try {
+    return parseDefaults(JSON.parse((storage ?? window.localStorage).getItem(ASSISTANT_DEFAULTS_STORAGE_KEY) ?? "{}")).tastes ?? {};
+  } catch {
+    return {};
+  }
+}
+
 /** The limits part of the defaults, without undefined keys, to seed a new chat's params. */
 export function defaultParams(d: AssistantDefaults): WalkParams {
   const params: WalkParams = {};

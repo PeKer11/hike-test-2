@@ -43,6 +43,7 @@ import { AssistantChat, type AssistantBuild } from "@/components/assistant/Assis
 import type { WalkCompanionInput } from "@/lib/types/walk-companion";
 import { canSwapNow } from "@/lib/walk/route-comfort";
 import { checkComfort, comfortApplies, readStreetPrefs } from "@/lib/walk/route-comfort-client";
+import { readTastes } from "@/lib/assistant/defaults";
 import { walkPlanRequestBody } from "@/lib/walk/plan-request";
 import type { ChatAction, ProposalRoute } from "@/lib/walk/chat/reply";
 import { basisCheck, previewFromPlan, violationText, type ProposalBasis, type ProposalPreview, appliedNote, endClock, fitTolerance, pickFit } from "@/lib/walk/chat/proposal";
@@ -2007,6 +2008,7 @@ export function WalkPlannerApp({
             heading: options?.heading,
             fillRemainingTime: options?.fillRemainingTime ?? false,
             streetLevel: readStreetPrefs().level,
+            tastes: readTastes(),
             excludeCategories: planStateRef.current?.hard.excludedCategories,
             excludePlaceIds: planStateRef.current?.hard.excludedPlaces.flatMap((x) => (x.id ? [x.id, x.id.replace(/^google-/, "")] : [])),
           }),
