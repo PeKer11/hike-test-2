@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { hasLearningConsent } from "@/lib/preferences/consent";
 import { listMyWalks } from "@/lib/walks/saved-walks";
 import { listRunsForWalks, type WalkRun } from "@/lib/walks/walk-runs";
 
@@ -9,11 +10,13 @@ import { buildHistoryDigest } from "./digest";
 const WALKS_READ = 15;
 
 /**
- * The walker's history digest for the chat (empty on any failure or when there is nothing yet). Reads only what the app stores
+ * The walker's history digest for the chat (empty without learning consent, on any failure, or when there is nothing yet). Reads only what the app stores
  * today: saved walks, their runs (when the walk_runs table exists) and the walker's own thumbs on named places.
  */
 export async function loadHistoryDigest(client: SupabaseClient, userId: string): Promise<string> {
   try {
+    // Only with learning consent on the server (any failure counts as no consent); nothing else is read without it.
+    if (!(await hasLearningConsent(client, userId))) return "";
     const walks = await listMyWalks(client, userId, WALKS_READ);
     const runs: WalkRun[] = await listRunsForWalks(client, walks.map((w) => w.id)).catch(() => []);
     const { data } = await client
