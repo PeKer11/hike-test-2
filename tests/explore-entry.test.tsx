@@ -59,10 +59,16 @@ describe("What's around entry (R6-5 E1)", () => {
     await act(async () => {});
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     expect(store["traike.layer.rated.v1"]).toBe("off");
+    // The old free "places" pill is gone; "all from Google" is now the one called "מקומות".
+    const toggles = screen.getByTestId("place-layer-toggles");
+    expect(toggles.textContent).not.toContain("הכל מגוגל");
+    expect(toggles.querySelectorAll("button[aria-label=\"שכבת מקומות\"]").length).toBe(1);
     const places = screen.getByRole("button", { name: "שכבת מקומות" });
-    expect(places.getAttribute("aria-pressed")).toBe("true");
+    expect(places.textContent).toBe("מקומות");
+    expect(places.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(places);
-    expect(store["traike.layer.places.v1"]).toBe("off");
+    await act(async () => {});
+    expect(store["traike.layer.googleAll.v1"]).toBe("on");
   });
 });
 

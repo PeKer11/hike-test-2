@@ -156,11 +156,11 @@ describe("map mode around the sheet", () => {
 describe("the saved layer choices", () => {
   const store = (values: Record<string, string>) => vi.stubGlobal("localStorage", { getItem: (k: string) => values[k] ?? null, setItem: (k: string, v: string) => void (values[k] = v) });
 
-  it("both are on by default; the old switch counts for the rated layer until a new choice is made", () => {
+  it("rated is on by default, \"all\" off; the old switch counts for the rated layer until a new choice is made", () => {
     store({});
-    expect([loadLayer("places"), loadLayer("rated")]).toEqual([true, true]);
+    expect([loadLayer("all"), loadLayer("rated")]).toEqual([false, true]);
     store({ "traike.topRated.v1": "off" });
-    expect([loadLayer("places"), loadLayer("rated")]).toEqual([true, false]);
+    expect([loadLayer("all"), loadLayer("rated")]).toEqual([false, false]);
     saveLayer("rated", true);
     expect(loadLayer("rated")).toBe(true);
   });
