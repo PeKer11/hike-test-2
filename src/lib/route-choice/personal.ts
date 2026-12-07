@@ -84,14 +84,32 @@ const words = (name: string, up: boolean): string | null => {
   if (name.startsWith("share_")) return `${up ? "more" : "fewer"} ${name.slice(6)} places`;
   return WORDS[name]?.[up ? 0 : 1] ?? null;
 };
+const WORDS_HE: Record<string, [string, string]> = {
+  logStops: ["יותר עצירות", "פחות עצירות"],
+  km: ["הליכות ארוכות יותר", "הליכות קצרות יותר"],
+  timeRatio: ["לנצל את כל הזמן", "לסיים מוקדם"],
+  loop: ["מסלולים מעגליים", "מסלולים בכיוון אחד"],
+  kindsDistinct: ["שילוב של סוגי מקומות", "סוג מקום אחד"],
+  foodStops: ["עצירות אוכל", "פחות עצירות אוכל"],
+  walkedBeforeShare: ["מקומות שאתם מכירים", "מקומות חדשים"],
+  interest: ["מקומות מפורסמים", "מקומות פחות מוכרים"],
+};
+const KINDS_HE: Record<string, string> = {
+  landmark: "ציוני דרך", museum: "מוזיאונים", park: "פארקים", food: "מקומות אוכל", viewpoint: "תצפיות",
+  religious: "מקומות דת", shopping: "קניות", entertainment: "בילוי", nature: "טבע",
+};
+const wordsHe = (name: string, up: boolean): string | null => {
+  if (name.startsWith("share_")) return KINDS_HE[name.slice(6)] ? `${up ? "יותר" : "פחות"} ${KINDS_HE[name.slice(6)]}` : null;
+  return WORDS_HE[name]?.[up ? 0 : 1] ?? null;
+};
 
 /** The three strongest learned preferences in plain words, for the "What the app learned" settings section. */
-export function topLearned(p: Posterior): Array<{ feature: string; text: string }> {
+export function topLearned(p: Posterior): Array<{ feature: string; text: string; he: string }> {
   if (p.n < LEARNED_AFTER) return [];
   return p.mean
     .map((m, i) => ({ m, name: FEATURE_NAMES[i] }))
     .filter(({ m, name }) => Math.abs(m) > 0.05 && words(name, m > 0))
     .sort((a, b) => Math.abs(b.m) - Math.abs(a.m))
     .slice(0, 3)
-    .map(({ m, name }) => ({ feature: name, text: words(name, m > 0)! }));
+    .map(({ m, name }) => ({ feature: name, text: words(name, m > 0)!, he: wordsHe(name, m > 0) ?? words(name, m > 0)! }));
 }

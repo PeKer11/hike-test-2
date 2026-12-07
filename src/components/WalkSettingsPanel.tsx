@@ -3,6 +3,7 @@
 import { clearLocalLearning } from "@/lib/preferences/forget-client";
 import { useId, useState, type ChangeEvent, type ReactNode } from "react";
 
+import { RouteTasteSection } from "@/components/RouteTasteSection";
 import { Toggle } from "@/components/ui/Toggle";
 import { syncOptIn } from "@/lib/social/client";
 import { socialEnabled } from "@/lib/social/flag";
@@ -425,6 +426,8 @@ export function WalkSettingsPanel({
               </div>
             </SettingsSection>
           ) : null}
+
+          <RouteTasteSection lang={lang} />
 
           <SettingsSection title={tx("Your data", HE.data)}>
             <div className="space-y-1">
