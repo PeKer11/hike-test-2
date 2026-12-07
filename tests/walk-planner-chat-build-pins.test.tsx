@@ -1,5 +1,5 @@
 /** Stability B5: a fresh chat build pins the stops the chat promised, so the planner cannot drop one for its own time estimate. */
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Attraction, Coordinates, WalkPlan, WalkSegment } from "@/lib/types";
@@ -30,16 +30,18 @@ const STOPS = [stop("a1", "City Museum", 32.09), stop("a2", "Old Cathedral", 32.
 const segmentTo = (to: Attraction): WalkSegment => ({ from: { name: "origin", coordinates: ORIGIN }, to, distanceMeters: 900, walkingMinutes: 13 });
 const PLAN: WalkPlan = { orderedAttractions: STOPS, segments: STOPS.map(segmentTo), totalDistanceMeters: 4000, totalMinutes: 99, feasible: true, droppedAttractions: [], geometry: [ORIGIN, { lat: 32.116, lng: 34.78 }] };
 
+let answer: WalkPlan;
 let walkPlanBodies: Array<Record<string, unknown>>;
 beforeEach(() => {
   walkPlanBodies = [];
+  answer = PLAN;
   chat = null;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       if (typeof url === "string" && url.startsWith("/api/walk-plan")) {
         walkPlanBodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-        return { ok: true, json: async () => PLAN };
+        return { ok: true, json: async () => answer };
       }
       if (url === "/api/nearby") return { ok: true, json: async () => ({ places: [] }) };
       return { ok: false, status: 404, json: async () => ({ error: "not stubbed here" }) };
@@ -60,5 +62,23 @@ describe("a fresh chat build", () => {
     });
     const body = walkPlanBodies[walkPlanBodies.length - 1];
     expect(body.pinnedAttractionIds).toEqual(expect.arrayContaining(["a1", "a2"]));
+  });
+
+  const build = async () => {
+    render(<WalkPlannerApp />);
+    await waitFor(() => expect(chat).not.toBeNull());
+    await act(async () => {
+      await chat!.onBuild({ origin: ORIGIN, availableMinutes: 90, walkingPaceMinPerKm: 15, radiusMeters: 3000, stops: STOPS });
+    });
+  };
+  it("shows no over-budget warning when the planner's own estimate is over but no pinned stop was dropped", async () => {
+    answer = { ...PLAN, feasible: false };
+    await build();
+    expect(screen.queryByText(/pinned stop/)).toBeNull();
+  });
+  it("still warns when a pinned stop really was dropped", async () => {
+    answer = { ...PLAN, feasible: false, orderedAttractions: [STOPS[0]], droppedAttractions: [STOPS[1]] };
+    await build();
+    expect(await screen.findByText(/pinned stop/)).toBeTruthy();
   });
 });

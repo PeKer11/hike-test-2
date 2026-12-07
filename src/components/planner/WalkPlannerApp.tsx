@@ -1826,6 +1826,8 @@ export function WalkPlannerApp({
       /** Route rules from the assistant; remembered so automatic rebuilds keep them. */
       routeRules?: AssistantBuild["routeRules"];
       pinnedIds?: string[];
+      /** The pins are the chat's checked stops (a fresh chat build): only a stop really dropped is worth the over-budget warning. */
+      chatPins?: boolean;
       fillRemainingTime?: boolean;
       heading?: number;
       /** Walk again: this build is another run of an existing saved walk, not a new history entry. */
@@ -2132,7 +2134,7 @@ export function WalkPlannerApp({
           const droppedPins = data.droppedAttractions.filter((a) =>
             activePinnedIds.includes(a.id),
           );
-          if (!data.feasible || droppedPins.length > 0) {
+          if ((!data.feasible && !options?.chatPins) || droppedPins.length > 0) {
             setPinnedTimeWarning(
               walkCopy.rebuild[uiLang === "he" ? "he" : "en"].pinnedWarning(Math.round(input.availableMinutes)),
             );
@@ -5387,7 +5389,7 @@ export function WalkPlannerApp({
                       },
                       // Only the stops Sol checked: the queued saved places were shown to it every turn, so one it left out
                       // did not fit (or was refused); adding it back here would build a walk nobody checked.
-                      { keepAttractions: stops, pinnedIds: stops.map((s) => s.id), fixedOrder: build.fixedOrder, presetGeometry: build.geometry, presetAccess: build.routeRules?.access, aiDecided: true, fillRemainingTime: false, routeRules: build.routeRules, autoResume: walkPhaseRef.current === "walking" },
+                      { keepAttractions: stops, pinnedIds: stops.map((s) => s.id), chatPins: true, fixedOrder: build.fixedOrder, presetGeometry: build.geometry, presetAccess: build.routeRules?.access, aiDecided: true, fillRemainingTime: false, routeRules: build.routeRules, autoResume: walkPhaseRef.current === "walking" },
                     ).then((p) => p !== null);
                   }}
                   getCurrentWalk={() => {
