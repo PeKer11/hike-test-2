@@ -165,6 +165,7 @@ const COPY = {
     dictLang: "Dictation language",
     prefsAndWalk: "Preferences and walk settings",
     chats: (n: number) => `Chats (${n})`,
+    pastChats: "Past chats",
     newChat: "New chat",
     newMessages: "New messages",
     clear: "Clear",
@@ -220,6 +221,7 @@ const COPY = {
     dictLang: "שפת הכתבה",
     prefsAndWalk: "העדפות והגדרות הליכה",
     chats: (n: number) => `שיחות (${n})`,
+    pastChats: "שיחות קודמות",
     newChat: "שיחה חדשה",
     newMessages: "הודעות חדשות",
     clear: "ניקוי",
@@ -476,7 +478,7 @@ const REMOVE_ACCESS = { he: "לכבות מצב נגישות", en: "Turn off the 
 const FULL_HEAD = { he: { back: "חזרה", start: "המיקום שלי", chosen: "נקודת התחלה", menu: "עוד אפשרויות" }, en: { back: "Back", start: "My location", chosen: "Start point", menu: "More" } } as const;
 
 /** The theme chips. `type` is what the server is told, as data; `id` is the English label (what a picked chip is remembered by); `message` is what the assistant is sent. */
-const THEMES = [
+export const THEMES = [
   { id: "Must-see Places", type: "must_see" as FocusType, label: { en: "Must-see Places", he: "אתרי חובה" }, message: { en: "Show me the must-see places", he: "הראו לי את אתרי החובה" }, image: "/images/assistant/must-see.jpg" },
   { id: "Food & Markets", type: "food_markets" as FocusType, label: { en: "Food & Markets", he: "אוכל ושווקים" }, message: { en: "I want good food and markets", he: "אני רוצה אוכל טוב ושווקים" }, image: "/images/assistant/food.jpg" },
   { id: "Viewpoints & Scenery", type: "viewpoints" as FocusType, label: { en: "Viewpoints & Scenery", he: "תצפיות ונוף" }, message: { en: "I want viewpoints and scenery", he: "אני רוצה תצפיות ונוף" }, image: "/images/assistant/viewpoints.jpg" },
@@ -666,7 +668,10 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
   useEffect(() => {
     if (!presetTheme || presetTheme.tick === presetTickRef.current) return;
     presetTickRef.current = presetTheme.tick;
+    // The tiles only show in an empty chat, so a vibe from Home starts a new one (the old one stays under past chats).
+    if (messages.length > 0) newChat();
     setThemes([presetTheme.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetTheme]);
   const answerIdx = messages[messages.length - 1]?.role === "assistant" ? messages.length - 1 : -1;
   const closeMore = () => setMoreOpen(false);
@@ -1453,7 +1458,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
           <MoreSheet open={moreOpen} onClose={closeMore} title={t.more} closeLabel={t.moreClose} dir={lang === "he" ? "rtl" : "ltr"}>
             <MoreGroup title={t.groupChat}>
               <MoreRow icon={<PlusIcon />} label={t.newChat} onClick={() => { newChat(); closeMore(); }} />
-              <MoreRow icon={<ChatIcon />} label={t.chats(chats.length).replace(/\s*\(\d+\)$/, "")} value={chats.length} chevron={!pastOpen} expanded={pastOpen} onClick={() => setPastOpen((v) => !v)} />
+              <MoreRow icon={<ChatIcon />} label={t.pastChats} value={chats.length} chevron={!pastOpen} expanded={pastOpen} onClick={() => setPastOpen((v) => !v)} />
               {pastOpen ? (
                 <div className="tk-more-panel">
                   {chats.length === 0 ? <p className="text-[14px] text-tk-sage">{t.noChats}</p> : null}

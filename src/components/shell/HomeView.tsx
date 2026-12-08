@@ -5,8 +5,9 @@ import { useEffect, useState } from "react";
 
 import { LocationChip } from "@/components/shell/LocationChip";
 import { BTN, BTN_ALT_SM } from "@/components/ui/panel-style";
-import { ArrowIcon } from "@/components/ui/icons";
+import { ArrowIcon, PlanIcon } from "@/components/ui/icons";
 import { TraikeLockup } from "@/components/ui/TraikeMark";
+import { THEMES } from "@/components/assistant/AssistantChat";
 import { RouteSketch } from "@/components/walks/RouteSketch";
 import { routeOf } from "@/lib/walks/walk-again";
 import type { PlannerBridge, AppView } from "@/lib/shell/planner-bridge";
@@ -43,6 +44,8 @@ const COPY = {
     newRoute: "New route",
     newRouteCta: "How much time do you have?",
     planMyWalk: "Plan my walk",
+    own: "My own walk",
+    noWalks: "No walks yet",
     myWalks: "My walks",
     myWalksLine: "Walked and saved",
     invite: "Invite a friend",
@@ -79,6 +82,8 @@ const COPY = {
     newRoute: "מסלול חדש",
     newRouteCta: "כמה זמן יש לכם?",
     planMyWalk: "תכנן לי הליכה",
+    own: "הליכה משלי",
+    noWalks: "עוד אין הליכות",
     myWalks: "ההליכות שלי",
     myWalksLine: "מה שהלכתם ושמרתם",
     invite: "הזמנת חבר",
@@ -150,6 +155,7 @@ export function HomeView({
   const t = COPY[lang];
   const [snapshot, setSnapshot] = useState<ActiveWalkSnapshot | null>(null);
   const [recent, setRecent] = useState<SavedWalk[]>([]);
+  const [recentReady, setRecentReady] = useState(false);
   const [hour, setHour] = useState(12);
   const [homeBg, setHomeBg] = useState<"city" | "forest" | "forward">("forest");
   const [socialName, setSocialName] = useState<string | null>(null);
@@ -176,6 +182,7 @@ export function HomeView({
       return saved.listMyWalks(client, userId, 3);
     }).then((rows) => {
       if (live && rows) setRecent(rows);
+      if (live) setRecentReady(true);
     });
     return () => {
       live = false;
@@ -240,7 +247,7 @@ export function HomeView({
 
   return (
     <div className="font-app-sans fixed inset-0 z-[900] overflow-y-auto bg-cream text-charcoal lg:start-[72px]">
-      <header className={`relative isolate overflow-hidden bg-cream${wide ? " md:flex md:min-h-[clamp(26rem,34vw,34rem)] md:flex-col" : ""}`}>
+      <header className={`relative isolate overflow-hidden bg-cream max-md:min-h-[270px]${wide ? " md:flex md:min-h-[clamp(26rem,34vw,34rem)] md:flex-col" : ""}`}>
         <Image src={homeBg === "city" ? "/images/traike/home-city.jpg" : homeBg === "forward" ? HERO_FORWARD : HERO_PHONE} alt="" fill priority sizes="100vw" aria-hidden className={`-z-20 object-cover object-[50%_38%] dark:hidden${wide ? " md:hidden" : ""}`} />
         <Image src={homeBg === "city" ? "/images/traike/home-city-night.jpg" : homeBg === "forward" ? HERO_FORWARD : HERO_PHONE} alt="" fill sizes="100vw" aria-hidden className={`-z-20 hidden object-cover object-[50%_38%] ${wide ? "max-md:dark:block" : "dark:block"}`} />
         {wide && (
@@ -249,10 +256,11 @@ export function HomeView({
           // The traveler is on the start side, so Hebrew mirrors the picture to keep him on the reading side.
           <Image src={HERO_WIDE} alt="" fill sizes="(min-width: 1024px) calc(100vw - 72px), 1000px" aria-hidden className="-z-20 hidden object-cover object-[0%_62%] md:block rtl:-scale-x-100" />
         )}
+        <div aria-hidden className="tk-art-wash absolute inset-0 -z-10" />
         <div
           aria-hidden
           className={`absolute inset-0 -z-10${wide ? " md:hidden" : ""}`}
-          style={{ background: "linear-gradient(180deg, rgba(14,22,16,.5) 0%, rgba(14,22,16,.12) 38%, rgba(14,22,16,0) 62%, color-mix(in srgb, var(--tk-paper) 55%, transparent) 88%, var(--tk-paper) 100%)" }}
+          style={{ background: "linear-gradient(180deg, rgba(14,22,16,.12) 0%, rgba(14,22,16,.04) 38%, rgba(14,22,16,0) 62%, color-mix(in srgb, var(--tk-paper) 55%, transparent) 88%, var(--tk-paper) 100%)" }}
         />
         {wide && (
           <div
@@ -303,7 +311,7 @@ export function HomeView({
                   onNavigate("walk");
                 } else onNavigate("plan");
               }}
-              className={`${BTN} mt-[14px] !min-h-12 w-full`}
+              className={`${BTN} mt-[14px] !min-h-12 w-full max-md:me-[104px] max-md:!w-[calc(100%-104px)]`}
             >
               {inProgress ? (walkLive ? t.backToWalk : t.continueWalk) : t.planMyWalk}
               <ArrowIcon />
@@ -315,7 +323,40 @@ export function HomeView({
             ) : null}
           </div>
         </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/images/traike/guide-cut.png"
+          alt=""
+          aria-hidden
+          className="pointer-events-none absolute bottom-0 end-3 h-[150px] w-auto object-contain object-bottom md:hidden ltr:-scale-x-100 [filter:drop-shadow(0_6px_10px_rgba(60,20,5,.35))]"
+        />
       </header>
+
+      {signedIn ? (
+        <div className="tk-page px-4">
+          <div className="tk-tiles is-pictures" role="group" aria-label={lang === "he" ? "אווירת המסלול" : "Walk vibe"} data-testid="home-vibes">
+            {THEMES.map((th) => (
+              <button
+                key={th.id}
+                type="button"
+                onClick={() => {
+                  bridge.actions?.planWithTheme(th.id);
+                  onNavigate("plan");
+                }}
+                className="tk-tile"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={th.image} alt="" aria-hidden />
+                <span>{th.label[lang]}</span>
+              </button>
+            ))}
+            <button type="button" onClick={() => onNavigate("plan")} className="tk-tile is-own">
+              <PlanIcon className="h-5 w-5 shrink-0" />
+              <span>{t.own}</span>
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {/* Phone: one 560px column. md and up: the page column; with a timeline, the walk is one column and the context row and
           recent walks the other (the wrapper is `contents` on a phone, so nothing moves there). */}
@@ -373,6 +414,13 @@ export function HomeView({
                   </button>
                 </div>
               ))}
+              {recentReady && recent.length === 0 ? (
+                <div className="tk-empty md:col-span-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/images/traike/accessories/footprints.png" alt="" aria-hidden />
+                  <span>{t.noWalks}</span>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </section>

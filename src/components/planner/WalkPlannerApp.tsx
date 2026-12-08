@@ -1295,7 +1295,7 @@ export function WalkPlannerApp({
         requestsAvailable: inbox.available,
       },
       setWalkSettings,
-      { walkAgain: walkAgainFromSaved, resumeWalk: resumeActiveWalk, planSharedWalk, refreshInbox: inbox.refresh, meetingChoices, addMeetingToWalk },
+      { walkAgain: walkAgainFromSaved, resumeWalk: resumeActiveWalk, planSharedWalk, refreshInbox: inbox.refresh, meetingChoices, addMeetingToWalk, planWithTheme },
     );
     // The actions are rebuilt every render and always read the latest state; publishing them each render is the point.
   });
@@ -1811,6 +1811,7 @@ export function WalkPlannerApp({
     if (near) add(near.attraction);
     return choices;
   };
+  const planWithTheme = (id: string) => setThemePreset((p) => ({ id, tick: (p?.tick ?? 0) + 1 }));
   const addMeetingToWalk = (place: MeetPlace) => {
     void (async () => {
       if (place.kind === "osm") {

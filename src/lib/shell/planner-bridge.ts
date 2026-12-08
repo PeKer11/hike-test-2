@@ -29,6 +29,8 @@ export interface PlannerActions {
   meetingChoices: () => MeetChoice[];
   /** Add an agreed meeting place to the live walk (looks a Google place up first). */
   addMeetingToWalk: (place: MeetPlace) => void;
+  /** Home's vibe tile: the plan chat starts with that vibe picked (the same as tapping the tile on the plan screen). */
+  planWithTheme: (themeId: string) => void;
 }
 
 interface BridgeState {
