@@ -12,6 +12,8 @@ import {
   SLOW_PACE_RATIO,
   type ReplanReason,
 } from "@/lib/walk/replan-trigger";
+import { isDayOnly } from "@/lib/walk/night-fit";
+import { chooseShortenStop, type ShortenTaste } from "@/lib/walk/shorten-choice";
 import type { SimulatedWalkTracker } from "@/lib/walk/simulated-walk-tracker";
 import {
   angleDifference,
@@ -721,12 +723,31 @@ export type ShortenPick =
 export const SHORTEN_REPLACE_SHARE = 0.6;
 const SHORTEN_REPLACE_MIN_MINUTES = 8;
 
+/** Walking metres saved by dropping each stop (its detour plus the time spent there at the walker's pace). */
+export function stopSavingsM(
+  stops: Attraction[],
+  origin: Coordinates,
+  end: Coordinates | undefined,
+  paceMinPerKm: number,
+): Record<string, number> {
+  const legM = (a: Coordinates, b: Coordinates | undefined) => (b ? haversineDistance(a, b) : 0);
+  const out: Record<string, number> = {};
+  stops.forEach((s, i) => {
+    const prev = i === 0 ? origin : stops[i - 1].coordinates;
+    const next = i === stops.length - 1 ? end : stops[i + 1].coordinates;
+    out[s.id] = legM(prev, s.coordinates) + legM(s.coordinates, next) - legM(prev, next) + (s.avgVisitMinutes / paceMinPerKm) * 1000;
+  });
+  return out;
+}
+
 export function pickShortenStop(
   stops: Attraction[],
   origin: Coordinates,
   end: Coordinates | undefined,
   pinnedIds: string[],
   paceMinPerKm: number,
+  /** Order of choice: day-only stops reached after sunset, then a repeated kind, then kinds the walker does not like, then cost. */
+  taste?: Omit<ShortenTaste, "allowPinnedFallback"> & { arriveMinById?: Record<string, number | null | undefined> },
 ): ShortenPick {
   if (stops.length === 0) return null;
   const legM = (a: Coordinates, b: Coordinates | undefined) => (b ? haversineDistance(a, b) : 0);
@@ -737,33 +758,20 @@ export function pickShortenStop(
     return { kind: "replace", stop, targetMinutes: Math.max(SHORTEN_REPLACE_MIN_MINUTES, Math.round(costMin * SHORTEN_REPLACE_SHARE)) };
   }
   const pinned = new Set(pinnedIds);
-  const unpinned = stops.filter((s) => !pinned.has(s.id));
-  const candidates = new Set((unpinned.length > 0 ? unpinned : stops).map((s) => s.id));
-
-  // A second stop of a kind already on the walk: the later one goes.
-  const seen = new Set<string>();
-  let repeat: Attraction | null = null;
-  for (const s of stops) {
-    if (seen.has(s.category) && candidates.has(s.id)) repeat = s;
-    seen.add(s.category);
-  }
-  if (repeat) return { kind: "drop", stop: repeat };
-
-  // Otherwise the detour that costs the most.
-  let best: Attraction | null = null;
-  let bestSaved = -Infinity;
-  stops.forEach((s, i) => {
-    if (!candidates.has(s.id)) return;
-    const prev = i === 0 ? origin : stops[i - 1].coordinates;
-    const next = i === stops.length - 1 ? end : stops[i + 1].coordinates;
-    const saved =
-      legM(prev, s.coordinates) + legM(s.coordinates, next) - legM(prev, next) + (s.avgVisitMinutes / paceMinPerKm) * 1000;
-    if (saved > bestSaved) {
-      bestSaved = saved;
-      best = s;
-    }
-  });
-  return best ? { kind: "drop", stop: best } : null;
+  const saved = stopSavingsM(stops, origin, end, paceMinPerKm);
+  const id = chooseShortenStop(
+    stops.map((s) => ({
+      id: s.id,
+      category: s.category,
+      pinned: pinned.has(s.id),
+      dayOnly: isDayOnly(s),
+      arriveMin: taste?.arriveMinById?.[s.id] ?? null,
+      savedM: saved[s.id],
+    })),
+    { ...taste, allowPinnedFallback: true },
+  );
+  const stop = stops.find((s) => s.id === id);
+  return stop ? { kind: "drop", stop } : null;
 }
 
 /**
