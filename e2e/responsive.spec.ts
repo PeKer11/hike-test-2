@@ -116,8 +116,10 @@ for (const vp of WIDTHS) {
         expect(map.x).toBeGreaterThanOrEqual(form.x + form.width - 1);
         expect(map.height).toBeGreaterThan(vp.height * 0.6);
       } else {
-        // A block above the chat and the form: 35 to 45 percent of the screen, and the form starts under it.
-        expect(map.y).toBeCloseTo(0, 0);
+        // Under the sunset header (round 14), a block above the chat and the form: 25 to 45 percent of the screen, and the form starts under it.
+        const header = await box(page, "[data-testid=plan-header]");
+        expect(header.y).toBeCloseTo(0, 0);
+        expect(Math.abs(map.y - (header.y + header.height))).toBeLessThanOrEqual(1);
         expect(map.height).toBeGreaterThan(vp.height * 0.25);
         expect(map.height).toBeLessThan(vp.height * 0.45);
         expect(form.y).toBeGreaterThanOrEqual(map.y + map.height - 1);

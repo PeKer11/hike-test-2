@@ -5482,7 +5482,7 @@ export function WalkPlannerApp({
         />
       ) : null}
       <div className={`flex h-full w-full flex-col ${walkMode ? "@4xl:flex-row" : "@3xl:flex-row"}`}>
-      {!walkMode && !hubTab && !mapFull ? <div className="order-none shrink-0 @3xl:hidden">{planHeader}</div> : null}
+      {!walkMode && !hubTab && !mapFull ? <div data-testid="plan-header" className="order-none shrink-0 @3xl:hidden">{planHeader}</div> : null}
       {/* The aside stays mounted through a walk (form state survives). On a
           narrow frame it is hidden until "Details" lifts it as a bottom sheet;
           from @4xl up it is simply the sidebar it always was. */}
@@ -6784,7 +6784,7 @@ export function WalkPlannerApp({
             type="button"
             onClick={() => setMapFull((v) => !v)}
             aria-pressed={mapFull}
-            className="tk-champagne tk-mappill absolute bottom-3 start-3 z-[700] @3xl:hidden"
+            className="tk-champagne tk-mappill absolute bottom-3 start-3 z-[700] @3xl:!hidden"
           >
             {mapFull ? <CollapseIcon className="h-4 w-4" /> : <ExpandIcon className="h-4 w-4" />}
             {PLAN_COPY[uiLang === "he" ? "he" : "en"][mapFull ? "backToPlan" : "fullMap"]}
