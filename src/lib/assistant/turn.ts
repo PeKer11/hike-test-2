@@ -121,6 +121,10 @@ export async function runAssistantTurn(
     loadWalks?: LoadWalks;
     /** Makes and saves a variant of one of those walks for the make_variant tool. */
     makeVariantFn?: MakeVariantFn;
+    /** Output cap per tool-round call (default 2000; deep thinking needs more because it counts toward it). */
+    maxOutputTokens?: number;
+    /** The turn's clock (default 75s). */
+    timeoutMs?: number;
     /** Most one turn may spend, in micro-dollars (default ASSISTANT_TURN_CEILING_USD, $0.25). */
     costCeilingMicros?: number;
     /** Per-walker Google Places budget for this turn. */
@@ -129,6 +133,7 @@ export async function runAssistantTurn(
   deps: TurnDeps = {},
 ): Promise<TurnResult> {
   const call = deps.call ?? toolCallFor(input.choice.provider);
+  const maxOutput = input.maxOutputTokens ?? MAX_OUTPUT_TOKENS;
   let state = input.state;
   let action: BuildAction | undefined;
   let askLimits = false;
@@ -230,7 +235,7 @@ export async function runAssistantTurn(
     ...input.history.map((m) => ({ role: m.role, content: m.content, ...(m.images?.length ? { images: m.images } : {}) }) as ChatMessage),
   ];
 
-  const timeout = AbortSignal.timeout(TURN_TIMEOUT_MS);
+  const timeout = AbortSignal.timeout(input.timeoutMs ?? TURN_TIMEOUT_MS);
   const signal = input.cancel ? AbortSignal.any([timeout, input.cancel]) : timeout;
   const cancelled = () => input.cancel?.aborted === true;
   const budget = makeBudget(TURN_ROUTING_CALLS, signal);
@@ -254,14 +259,14 @@ export async function runAssistantTurn(
   // What the model wrote next to its latest tool calls: often the real answer (the question above the chips it just offered).
   let roundText = "";
   for (let i = 0; i < MAX_MODEL_CALLS && !signal.aborted; i += 1) {
-    if (!fits(messages, ASSISTANT_TOOLS, MAX_OUTPUT_TOKENS)) break;
+    if (!fits(messages, ASSISTANT_TOOLS, maxOutput)) break;
     let response;
     try {
       response = await call({
         model: input.choice.model,
         messages,
         tools: ASSISTANT_TOOLS,
-        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        maxOutputTokens: maxOutput,
         signal,
         reasoningEffort: input.effort,
       });
