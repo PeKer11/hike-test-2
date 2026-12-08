@@ -22,6 +22,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// The Clear button lives in the full-screen chat's menu; on the plan screen "Start over" is a row under More.
+const openMenu = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
 const props = {
   origin: { lat: 32.08, lng: 34.78 },
   isBuilding: false,
@@ -41,11 +44,12 @@ describe("clear button", () => {
 
   it("empties the thread and tells the planner to clear the walk", async () => {
     const onClear = vi.fn();
-    render(<AssistantChat {...props} onClear={onClear} />);
+    render(<AssistantChat {...props} fullScreen onFullScreenChange={vi.fn()} onClear={onClear} />);
     fireEvent.change(screen.getByPlaceholderText(/Habima/), { target: { value: "cafe near the sea" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await screen.findByText("Here is an idea");
 
+    openMenu("More");
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
 
     expect(screen.queryByText("Here is an idea")).toBeNull();
@@ -54,7 +58,8 @@ describe("clear button", () => {
   });
 
   it("is offered for a built route alone, in Hebrew, and not during a walk", () => {
-    const { rerender } = render(<AssistantChat {...props} lang="he" walkReady onClear={vi.fn()} />);
+    const { rerender } = render(<AssistantChat {...props} lang="he" walkReady fullScreen onFullScreenChange={vi.fn()} onClear={vi.fn()} />);
+    openMenu("עוד אפשרויות");
     expect(screen.getByRole("button", { name: "ניקוי" })).toBeTruthy();
     // Mid-walk, clearing would end the walk: End walk is the way to do that.
     rerender(<AssistantChat {...props} lang="he" walkReady walking onClear={vi.fn()} />);

@@ -32,19 +32,21 @@ const props = {
 };
 
 describe("the assistant chat icons", () => {
-  it("shows the standing defaults as a sliders icon with a visible Preferences label (no gear)", () => {
+  it("shows the standing defaults as a sliders icon with a visible Preferences label (no gear)", async () => {
     render(<AssistantChat {...props} />);
-    const button = screen.getByRole("button", { name: "Assistant preferences" });
-    expect(button.textContent).toBe("Preferences");
+    fireEvent.click(screen.getByTestId("more-open"));
+    const button = (await screen.findByRole("button", { name: "Preferences and walk settings" }));
+    expect(button.textContent).toBe("Preferences and walk settings");
     expect(button.querySelector("svg circle")).not.toBeNull(); // the slider knobs are Rings
     expect(button.querySelector("svg[fill=currentColor]")).toBeNull(); // the old gear was a filled polygon
     fireEvent.click(button);
     expect(button.getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("says Preferences in Hebrew too", () => {
+  it("says Preferences in Hebrew too", async () => {
     render(<AssistantChat {...props} lang="he" />);
-    expect(screen.getByRole("button", { name: "העדפות העוזר" }).textContent).toBe("העדפות");
+    fireEvent.click(screen.getByTestId("more-open"));
+    expect((await screen.findByRole("button", { name: "העדפות והגדרות הליכה" })).textContent).toBe("העדפות והגדרות הליכה");
   });
 
   it("draws Add image and Custom Walk with icons from the set, not emoji", () => {

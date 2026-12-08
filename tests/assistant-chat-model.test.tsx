@@ -71,7 +71,8 @@ describe("the model choice by the message box", () => {
   it("Preferences no longer repeats the model chips", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ types: [], strict: false, available: false }), { status: 200 })));
     render(<AssistantChat {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: "Assistant preferences" }));
+    fireEvent.click(screen.getByTestId("more-open"));
+    fireEvent.click((await screen.findByRole("button", { name: "Preferences and walk settings" })));
     await screen.findByTestId("street-settings");
     expect(screen.queryByTestId("model-settings")).toBeNull();
   });

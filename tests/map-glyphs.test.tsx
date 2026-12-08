@@ -55,8 +55,9 @@ describe("MapGlyphs", () => {
   it("is 44 px and in the same column as the others", () => {
     render(<MapGlyphs showFollow following onFollow={vi.fn()} onFitRoute={vi.fn()} onLayers={vi.fn()} />);
     const fit = screen.getByLabelText("Show whole route");
-    expect(fit.className).toContain("h-11");
-    expect(fit.className).toContain("w-11");
+    // The champagne round button; its 44 px size is the .tk-mapbtn rule.
+    expect(fit.className).toContain("tk-champagne");
+    expect(fit.className).toContain("tk-mapbtn");
     expect(fit.parentElement).toBe(screen.getByLabelText("Re-centre on me").parentElement);
   });
 

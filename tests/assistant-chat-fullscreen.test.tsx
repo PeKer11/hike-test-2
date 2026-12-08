@@ -38,8 +38,9 @@ describe("full-screen chat", () => {
     const box = screen.getByTestId("assistant-chat-box");
     const input = box.querySelector("textarea")!;
     fireEvent.change(input, { target: { value: "טיוטה" } });
-    fireEvent.click(screen.getByRole("button", { name: "צ׳אט במסך מלא" }));
-    const dialog = screen.getByRole("dialog");
+    fireEvent.click(screen.getByTestId("more-open"));
+    fireEvent.click((await screen.findByRole("button", { name: "צ׳אט במסך מלא" })));
+    const dialog = screen.getAllByRole("dialog").find((d) => d.classList.contains("tk-chat-full"))!;
     expect(dialog.classList.contains("tk-chat-full")).toBe(true);
     expect(screen.getByTestId("assistant-chat-box")).toBe(box);
     expect(push).toHaveBeenCalledWith(expect.objectContaining({ traikeChatFull: true }), "");
@@ -48,7 +49,7 @@ describe("full-screen chat", () => {
     expect(screen.getByTestId("chat-full-header").contains(exit)).toBe(true);
     expect(box.contains(exit)).toBe(false);
     fireEvent.click(exit);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryAllByRole("dialog").some((d) => d.classList.contains("tk-chat-full"))).toBe(false);
     expect(screen.getByTestId("assistant-chat-box")).toBe(box);
     expect(input.value).toBe("טיוטה");
   });
@@ -57,9 +58,10 @@ describe("full-screen chat", () => {
     render(<Host />);
     await act(async () => {});
     for (const close of [pressBack, () => fireEvent.keyDown(window, { key: "Escape" })]) {
-      fireEvent.click(screen.getByRole("button", { name: "צ׳אט במסך מלא" }));
+      fireEvent.click(screen.getByTestId("more-open"));
+      fireEvent.click((await screen.findByRole("button", { name: "צ׳אט במסך מלא" })));
       await act(async () => void close());
-      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryAllByRole("dialog").some((d) => d.classList.contains("tk-chat-full"))).toBe(false);
     }
   });
 });

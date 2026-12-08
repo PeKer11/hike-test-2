@@ -105,7 +105,8 @@ describe("the remembered attraction types", () => {
 
   it("saves the switch and the choice from the preferences", async () => {
     const { puts } = await render_({ types: ["viewpoints"], strict: false });
-    fireEvent.click(screen.getByRole("button", { name: "העדפות העוזר" }));
+    fireEvent.click(screen.getByTestId("more-open"));
+    fireEvent.click((await screen.findByRole("button", { name: "העדפות והגדרות הליכה" })));
     await act(async () => {
       fireEvent.click(screen.getByRole("switch"));
     });

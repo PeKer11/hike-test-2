@@ -57,6 +57,9 @@ const props = {
   onStart: vi.fn(),
   onSetOrigin: vi.fn(),
   lang: "he" as const,
+  // The plan screen shows only the latest answer; the scrolling conversation is the full-screen chat.
+  fullScreen: true,
+  onFullScreenChange: vi.fn(),
 };
 
 /** jsdom has no layout: a list 900 tall with 288 visible and a settable scrollTop. */
@@ -104,6 +107,7 @@ describe("planner chat scrolling (R6-3)", () => {
     render(<AssistantChat {...props} onClear={vi.fn()} />);
     await screen.findByText("היי, לאן הולכים?");
     expect(queried.some((q) => q.table === "assistant_messages" && q.eq.some(([k, v]) => k === "chat_id" && v === "c1"))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "עוד אפשרויות" }));
     fireEvent.click(screen.getByRole("button", { name: "ניקוי" }));
     expect(store.has("traike-assistant-chat")).toBe(false);
   });
