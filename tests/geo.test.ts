@@ -4,6 +4,9 @@ import {
   toOrsCoord,
   fromOrsCoord,
   formatDistance,
+  formatShortDistance,
+  paceUnitLabel,
+  convertPace,
 } from "@/lib/utils/geo";
 
 describe("haversineDistance", () => {
@@ -63,5 +66,35 @@ describe("formatDistance", () => {
 
   it("shows one decimal for km", () => {
     expect(formatDistance(15340)).toBe("15.3 km");
+  });
+});
+
+describe("formatDistance in miles", () => {
+  it("keeps the km strings when units is km", () => {
+    expect(formatDistance(450, "en", "km")).toBe("450 m");
+    expect(formatDistance(2500, "he", "km")).toBe("2.5 ק״מ");
+  });
+
+  it("shows feet under a tenth of a mile", () => {
+    expect(formatDistance(30, "en", "miles")).toBe("100 ft");
+    expect(formatDistance(2, "en", "miles")).toBe("10 ft");
+    expect(formatDistance(150, "en", "miles")).toBe("500 ft");
+    expect(formatDistance(150, "he", "miles")).toBe("500 רגל");
+  });
+
+  it("shows miles with one decimal from a tenth of a mile", () => {
+    expect(formatDistance(1609.344, "en", "miles")).toBe("1.0 mi");
+    expect(formatDistance(2500, "en", "miles")).toBe("1.6 mi");
+    expect(formatDistance(2500, "he", "miles")).toBe("1.6 מייל");
+  });
+
+  it("converts pace and short distances", () => {
+    expect(paceUnitLabel("en", "miles")).toBe("min/mi");
+    expect(paceUnitLabel("he", "miles")).toBe("דק׳/מייל");
+    expect(paceUnitLabel("he")).toBe("דק׳/ק״מ");
+    expect(convertPace(10, "miles")).toBeCloseTo(16.09, 2);
+    expect(convertPace(10)).toBe(10);
+    expect(formatShortDistance(120, "en")).toBe("120 m");
+    expect(formatShortDistance(120, "en", "miles")).toBe("400 ft");
   });
 });

@@ -14,6 +14,8 @@ import { WalkSettingsPanel } from "@/components/WalkSettingsPanel";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { BTN, BTN_ALT, SEC_BAR } from "@/components/ui/panel-style";
 import type { PlannerBridge } from "@/lib/shell/planner-bridge";
+import { convertPace, paceUnitLabel } from "@/lib/utils/geo";
+import { setUnits, useUnits } from "@/lib/utils/units";
 import { withWalkClient } from "@/lib/walks/walk-history";
 import type { WalkSettings } from "@/lib/types/walk-settings";
 
@@ -26,12 +28,12 @@ const COPY = {
     pace: "Default pace",
     paceLine: "Learned from your walks",
     units: "Distance units",
+    unitsKm: "km",
+    unitsMiles: "miles",
     account: "Account",
     changePassword: "Change password",
     display: "Display",
     dayNight: "Appearance",
-    minKm: "min/km",
-    unitsValue: "km / m",
     themeLabels: { light: "Day", dark: "Night" },
     remembers: "What Traike remembers",
     refresh: "Refresh the app",
@@ -50,12 +52,12 @@ const COPY = {
     pace: "קצב הליכה קבוע",
     paceLine: "נלמד מההליכות שלכם",
     units: "יחידות מרחק",
+    unitsKm: "ק״מ",
+    unitsMiles: "מיילים",
     account: "חשבון",
     changePassword: "החלפת סיסמה",
     display: "תצוגה",
     dayNight: "מצב תצוגה",
-    minKm: "דק׳/ק״מ",
-    unitsValue: "ק״מ / מ׳",
     themeLabels: { light: "יום", dark: "לילה" },
     remembers: "מה Traike זוכר",
     refresh: "רענון האפליקציה",
@@ -89,6 +91,7 @@ export function MeView({
   suggestedPace?: number | null;
 }) {
   const t = COPY[lang];
+  const units = useUnits();
   const [email, setEmail] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -187,13 +190,23 @@ export function MeView({
                 <span className="block text-[14px] font-normal text-tk-sage">{t.paceLine}</span>
               </span>
               <span className="font-semibold">
-                <bdi>{Number(suggestedPace.toFixed(1))}</bdi> {t.minKm}
+                <bdi>{Number(convertPace(suggestedPace, units).toFixed(1))}</bdi> {paceUnitLabel(lang, units)}
               </span>
             </div>
           ) : null}
           <div className={ROW}>
             <span className="font-semibold">{t.units}</span>
-            <span className="font-semibold">{t.unitsValue}</span>
+            <div className="w-[170px]">
+              <SegRow
+                label={t.units}
+                value={units}
+                onChange={setUnits}
+                items={[
+                  { id: "km", label: t.unitsKm },
+                  { id: "miles", label: t.unitsMiles },
+                ]}
+              />
+            </div>
           </div>
         </section>
 

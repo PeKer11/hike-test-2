@@ -1,4 +1,5 @@
 import type { Coordinates, OrsCoordinate } from "@/lib/types";
+import type { Units } from "@/lib/utils/units";
 
 const EARTH_RADIUS_METERS = 6371000;
 
@@ -101,10 +102,25 @@ export function routeDistanceBetween(
   return Math.max(0, toPos - fromPos);
 }
 
-export function formatDistance(meters: number, lang: "en" | "he" = "en"): string {
+const FEET_PER_METER = 3.28084;
+const METERS_PER_MILE = 1609.344;
+
+/** Feet for a short way: nearest 10 under 100, nearest 50 above, never "0 ft". */
+function feetText(meters: number): string {
+  const ft = meters * FEET_PER_METER;
+  return String(ft < 100 ? Math.max(10, Math.round(ft / 10) * 10) : Math.round(ft / 50) * 50);
+}
+
+export function formatDistance(meters: number, lang: "en" | "he" = "en", units: Units = "km"): string {
   const he = lang === "he";
   if (!Number.isFinite(meters)) {
     return he ? "מרחק לא ידוע" : "Unknown distance";
+  }
+
+  if (units === "miles") {
+    // Under 0.1 mi (528 ft) is feet; the rounding to 50 never reaches 550, so 0.1 mi starts at 530 ft.
+    if (meters * FEET_PER_METER < 530) return `${feetText(meters)} ${he ? "רגל" : "ft"}`;
+    return `${(meters / METERS_PER_MILE).toFixed(1)} ${he ? "מייל" : "mi"}`;
   }
 
   if (meters < 1000) {
@@ -112,6 +128,40 @@ export function formatDistance(meters: number, lang: "en" | "he" = "en"): string
   }
 
   return `${(meters / 1000).toFixed(1)} ${he ? "ק״מ" : "km"}`;
+}
+
+/** A short way as a walker hears it ("120 m", "400 ft"): metres stay metres however far, feet switch to miles. */
+export function formatShortDistance(meters: number, lang: "en" | "he" = "en", units: Units = "km"): string {
+  if (units === "miles") return formatDistance(meters, lang, units);
+  return `${Math.round(meters)} ${lang === "he" ? "מ׳" : "m"}`;
+}
+
+/** The unit word alone for a distance or a speed label. */
+export function distanceUnitLabel(lang: "en" | "he", units: Units = "km"): string {
+  if (units === "miles") return lang === "he" ? "מייל" : "mi";
+  return lang === "he" ? "ק״מ" : "km";
+}
+
+/** Pace per distance: min/km or min/mi. */
+export function paceUnitLabel(lang: "en" | "he", units: Units = "km"): string {
+  if (units === "miles") return lang === "he" ? "דק׳/מייל" : "min/mi";
+  return lang === "he" ? "דק׳/ק״מ" : "min/km";
+}
+
+/** A pace in minutes per km, shown per the chosen unit. */
+export function convertPace(minPerKm: number, units: Units = "km"): number {
+  return units === "miles" ? minPerKm * (METERS_PER_MILE / 1000) : minPerKm;
+}
+
+/** Kilometres as a number in the chosen unit. */
+export function convertKm(km: number, units: Units = "km"): number {
+  return units === "miles" ? km / (METERS_PER_MILE / 1000) : km;
+}
+
+/** Speed in km/h shown per the chosen unit (km/h or mph). */
+export function speedUnitLabel(lang: "en" | "he", units: Units = "km"): string {
+  if (units === "miles") return lang === "he" ? "מייל/ש׳" : "mph";
+  return lang === "he" ? "קמ״ש" : "km/h";
 }
 
 /** North/south/east/west box around a path (Google's LatLngBoundsLiteral), or null when it has fewer than 2 points. */
