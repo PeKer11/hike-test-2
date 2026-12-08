@@ -42,4 +42,13 @@ describe("the chat sends the saved model choice", () => {
     const call = fetchFn.mock.calls.find((c) => String((c as unknown[])[0]).endsWith("/api/assistant")) as unknown as [string, { body: string }];
     expect(JSON.parse(call[1].body)).toMatchObject({ model: "advanced", depth: "deep" });
   });
+
+  // The live database had no focus column, so the focus endpoint said "not available" and the chips never showed.
+  it("the model chips show even when the remembered-focus endpoint is not available", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ types: [], strict: false, available: false }), { status: 200 })));
+    render(<AssistantChat {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Assistant preferences" }));
+    expect(await screen.findByTestId("model-settings")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Advanced" })).toBeTruthy();
+  });
 });

@@ -997,7 +997,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
         </div>
         {settingsOpen && (
           <div className="mx-[17px] mt-[8px]">
-            <AssistantSettings defaults={defaults} onChange={setDefaults} lang={lang} focus={focusMemory.memory} onFocusSave={saveFocus} modelChoice={Boolean(focusMemory.memory)} />
+            <AssistantSettings defaults={defaults} onChange={setDefaults} lang={lang} focus={focusMemory.memory} onFocusSave={saveFocus} modelChoice />
           </div>
         )}
 
