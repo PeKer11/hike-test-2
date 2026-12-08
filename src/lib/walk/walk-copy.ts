@@ -169,17 +169,21 @@ export const walkCopy = {
     distanceToFinish: 'ק"מ לסיום',
     distanceUnit: 'ק"מ',
   },
-  // After "Continue on lit streets" moved the rest of the walk to lit streets.
+  // "Continue, avoid alleys" at sunset. The check reads alleys, closed ways and house steps, not street lights: never promise light.
   lit: {
     en: {
-      title: (extraMin: number) => `Moved to lit streets (+${extraMin} min)`,
+      title: (extraMin: number) => `Moved to a way with fewer alleys${extraMin > 0 ? ` (+${extraMin} min)` : ""}`,
       keep: "Keep",
-      restore: "Back to the shorter way",
+      restore: "Back to the previous way",
+      none: "Found no way with fewer alleys. Staying on this one.",
+      unchecked: "Couldn't check the streets ahead for alleys. Staying on this route.",
     },
     he: {
-      title: (extraMin: number) => `עברנו לרחובות מוארים (‎+${extraMin} דק׳)`,
+      title: (extraMin: number) => `עברנו לדרך עם פחות סמטאות${extraMin > 0 ? ` (‎+${extraMin} דק׳)` : ""}`,
       keep: "להישאר",
-      restore: "חזרה לדרך הקצרה",
+      restore: "חזרה לדרך הקודמת",
+      none: "לא מצאנו דרך עם פחות סמטאות. ממשיכים במסלול הזה.",
+      unchecked: "לא הצלחנו לבדוק אם יש סמטאות בהמשך. ממשיכים במסלול הזה.",
     },
   },
   pace: {

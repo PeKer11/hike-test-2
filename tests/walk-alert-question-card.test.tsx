@@ -114,3 +114,14 @@ describe("a question with 2-3 places to choose between", () => {
     expect(screen.getByText("Answer 1").parentElement!.className).not.toContain("flex-col");
   });
 });
+
+describe("the plain card with named places", () => {
+  it("gives each place its own full row, and leaves the short answers side by side under them", () => {
+    const { alert } = question(4, { variant: undefined, optionCount: 2 });
+    render(<WalkAlertCard alert={alert} />);
+    expect(screen.getByText("Answer 1").className).toContain("basis-full");
+    expect(screen.getByText("Answer 2").className).toContain("basis-full");
+    expect(screen.getByText("Answer 3").className).not.toContain("basis-full");
+    expect(screen.getByText("Answer 4").className).not.toContain("basis-full");
+  });
+});

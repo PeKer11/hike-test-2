@@ -86,7 +86,7 @@ describe("the sunset question names what it drops", () => {
   });
 });
 
-describe("the new answer: continue on lit streets", () => {
+describe("the new answer: continue, avoid alleys", () => {
   it("is on the sunset question with the same selection, in he + en, and resolves to the lit rebuild", () => {
     const c = sunsetCandidate({
       nowMs: NOW, position: TLV, remainingWalkMin: 70,
@@ -95,14 +95,24 @@ describe("the new answer: continue on lit streets", () => {
     const lit = c.answers.find((a) => a.id === "lit")!;
     expect(lit.operator).toEqual({ op: "lit-streets", dropStopIds: ["park"] });
     expect(resolveOperator(lit.operator)).toEqual({ run: "lit-streets-rebuild", dropStopIds: ["park"] });
-    expect(questionCard(c, "en", 1).answers.map((a) => a.label)).toContain("Continue on lit streets");
-    expect(questionCard(c, "he", 1).answers.map((a) => a.label)).toContain("להמשיך ברחובות מוארים");
+    expect(questionCard(c, "en", 1).answers.map((a) => a.label)).toContain("Continue, avoid alleys");
+    expect(questionCard(c, "he", 1).answers.map((a) => a.label)).toContain("להמשיך ולעקוף סמטאות");
     expect(c.answers.length).toBe(3);
   });
 
   it("with nothing to drop it still rebuilds from here (no stops dropped)", () => {
     const c = sunsetCandidate({ nowMs: NOW, position: TLV, remainingWalkMin: 70 })!;
     expect(resolveOperator(c.answers.find((a) => a.id === "lit")!.operator)).toEqual({ run: "lit-streets-rebuild", dropStopIds: [] });
+  });
+
+  it("is not offered with no stop ahead: an empty list would make the planner look for new ones", () => {
+    const c = sunsetCandidate({ nowMs: NOW, position: TLV, remainingWalkMin: 70, remainingStops: [] })!;
+    expect(c.answers.map((a) => a.id)).toEqual(["shorten", "continue"]);
+  });
+
+  it("promises only what the check reads: alleys, never street lights", () => {
+    expect(companionCopy.en["answer.lit"]).not.toMatch(/\blit\b|light/i);
+    expect(companionCopy.he["answer.lit"]).not.toMatch(/מואר/);
   });
 
   it("all day-only: the first stays", () => {

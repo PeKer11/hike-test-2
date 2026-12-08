@@ -63,7 +63,8 @@ export function sunsetCandidate(input: SunsetProducerInput): Candidate | null {
                 capMin,
               },
       },
-      { id: "lit", label: "answer.lit", operator: { op: "lit-streets", dropStopIds: dark } },
+      // Not with every stop behind the walker: an empty list makes the planner look for new ones.
+      ...(input.remainingStops?.length === 0 ? [] : [{ id: "lit", label: "answer.lit", operator: { op: "lit-streets" as const, dropStopIds: dark } }]),
       { id: "continue", label: "answer.continue", operator: { op: "dismiss" } },
     ],
     expiresAtMs: input.nowMs + (input.ttlMs ?? SUNSET_QUESTION_TTL_MS),

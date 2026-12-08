@@ -51,8 +51,8 @@ export interface WalkAlert {
   dismissLabel?: string;
   moreLabel?: string;
   /**
-   * A question only: the first this-many actions are choices between places (2 or 3). They are all shown, one under the
-   * other with their text wrapping (a place name does not fit three across on a phone); the rest wait behind "More".
+   * The first this-many actions name a place, which does not fit side by side on a phone. A question with 2 or 3 shows them
+   * all, one under the other, and the rest wait behind "More". The plain card gives each a full row, the rest under them.
    */
   optionCount?: number;
 }
@@ -179,16 +179,16 @@ export function WalkAlertCard({ alert }: { alert: WalkAlert }) {
         <div
           className="mt-2 flex flex-wrap gap-2"
         >
-          {alert.actions.map((action) => (
+          {alert.actions.map((action, i) => (
             <button
               key={action.label}
               type="button"
               onClick={action.onClick}
-              className={
+              className={`${i < (alert.optionCount ?? 0) ? "grow basis-full" : "flex-1"} ${
                 action.primary
-                  ? "flex-1 rounded-lg bg-terra px-3 py-2 text-[13px] font-semibold text-on-accent transition hover:bg-terra/90"
-                  : "flex-1 rounded-lg border border-forest/25 px-3 py-2 text-[13px] font-semibold text-forest transition hover:bg-forest/10"
-              }
+                  ? "rounded-lg bg-terra px-3 py-2 text-[13px] font-semibold text-on-accent transition hover:bg-terra/90"
+                  : "rounded-lg border border-forest/25 px-3 py-2 text-[13px] font-semibold text-forest transition hover:bg-forest/10"
+              }`}
             >
               {action.label}
             </button>

@@ -1,12 +1,13 @@
 /**
  * Getting dark, and a fast walker with a choice: the sunset question names the daylight stop it would drop, its
- * "Continue on lit streets" answer rebuilds the rest and runs the lit-street check with the night forced, and the
+ * "Continue, avoid alleys" answer rebuilds the rest and runs the back-alley check with the night forced, and the
  * fast-pace card shows close places as options. Same harness as `walk-fast-pace-add.test.tsx`: a real simulated walk,
  * `fetch` the only fake, and a list of every URL asked so that no paid endpoint can slip in.
  */
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ASSISTANT_DEFAULTS_STORAGE_KEY } from "@/lib/assistant/defaults";
 import type { Attraction, Coordinates, WalkPlan } from "@/lib/types";
 import { DEFAULT_WALK_SETTINGS } from "@/lib/types/walk-settings";
 
@@ -88,6 +89,8 @@ type Body = Record<string, unknown>;
 let urls: string[];
 let walkPlanCalls: Body[];
 let comfortCalls: Body[];
+/** What the alley check answers: a better way, none, or a failure. */
+let comfortAnswer: "better" | "none" | "fail";
 let nearby: Attraction[];
 let settingsStore: Record<string, string>;
 const LIT_LINE: Coordinates[] = [ORIGIN, { lat: 32.0905, lng: 34.7803 }, { lat: 32.107, lng: 34.78 }];
@@ -96,6 +99,7 @@ function installFetch() {
   urls = [];
   walkPlanCalls = [];
   comfortCalls = [];
+  comfortAnswer = "better";
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -107,6 +111,8 @@ function installFetch() {
       }
       if (url === "/api/route-comfort") {
         comfortCalls.push(JSON.parse(String(init?.body)) as Body);
+        if (comfortAnswer === "fail") return { ok: false, status: 502, json: async () => ({}) };
+        if (comfortAnswer === "none") return { ok: true, json: async () => ({ routeM: 3000, backWayM: 400, share: 0.13, runs: 2, strictM: 0 }) };
         return {
           ok: true,
           json: async () => ({
@@ -202,26 +208,54 @@ describe("getting dark", () => {
     expectNoPaidEndpoint();
   });
 
-  it("Continue on lit streets: the rest without the park, then the lit check forced to night, with a way back", async () => {
+  it("Continue, avoid alleys: the rest without the park, then the alley check forced to night, with a way back", async () => {
     await startWalk();
     // The first tick of the companion (every 15 s) puts the question up; the next one takes it down.
     await advance(13_000);
     const before = walkPlanCalls.length;
     const comfortBefore = comfortCalls.length;
-    fireEvent.click(screen.getByRole("button", { name: "Continue on lit streets" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue, avoid alleys" }));
     await flush();
     await flush();
     expect(walkPlanCalls.length).toBe(before + 1);
     expect((walkPlanCalls.at(-1)!.explicitAttractions as Attraction[]).map((a) => a.id)).toEqual(["a1"]);
     expect(comfortCalls.length).toBe(comfortBefore + 1);
     expect(comfortCalls.at(-1)!.night).toBe(true);
-    expect(screen.getByText(/Moved to lit streets \(\+\d+ min\)/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Back to the shorter way" }));
+    expect(screen.getByText(/Moved to a way with fewer alleys/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to the previous way" }));
     await flush();
-    expect(screen.queryByText(/Moved to lit streets/)).toBeNull();
+    expect(screen.queryByText(/Moved to a way with fewer alleys/)).toBeNull();
     // Only the free router, the free check and the places already loaded: nothing paid was asked.
     expect(urls.filter((u) => !/^\/api\/(walk-plan|route-comfort|nearby|conditions|trail-intelligence)/.test(u))).toEqual([]);
     expectNoPaidEndpoint();
+  });
+
+  async function tapAvoidAlleys() {
+    await startWalk();
+    await advance(13_000);
+    fireEvent.click(screen.getByRole("button", { name: "Continue, avoid alleys" }));
+    await flush();
+    await flush();
+  }
+
+  it("says so when there is no way with fewer alleys", async () => {
+    comfortAnswer = "none";
+    await tapAvoidAlleys();
+    expect(screen.getByText("Found no way with fewer alleys. Staying on this one.")).toBeTruthy();
+    expect(screen.queryByText(/Moved to a way/)).toBeNull();
+  });
+
+  it("says so when the streets could not be checked", async () => {
+    comfortAnswer = "fail";
+    await tapAvoidAlleys();
+    expect(screen.getByText("Couldn't check the streets ahead for alleys. Staying on this route.")).toBeTruthy();
+  });
+
+  it("a walker whose setting is the shortest way still gets the detour they asked for here", async () => {
+    settingsStore[ASSISTANT_DEFAULTS_STORAGE_KEY] = JSON.stringify({ streetLevel: "shortest" });
+    await tapAvoidAlleys();
+    expect(comfortCalls.at(-1)!.level).toBe("balanced");
+    expect(screen.getByText(/Moved to a way with fewer alleys/)).toBeTruthy();
   });
 });
 
@@ -240,6 +274,7 @@ describe("a fast walker with a choice", () => {
     const first = screen.getByRole("button", { name: /^Bistro Ahead · food · \+\d+ min$/ });
     const second = screen.getByRole("button", { name: /^Cafe Ahead · food · \+\d+ min$/ });
     expect(first.className).toContain("bg-terra");
+    expect(first.className).toContain("basis-full");
     expect(second.className).not.toContain("bg-terra");
     expect(screen.getByRole("button", { name: "Extend the hike" })).toBeTruthy();
     const before = walkPlanCalls.length;

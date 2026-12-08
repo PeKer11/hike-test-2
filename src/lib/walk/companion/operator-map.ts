@@ -13,7 +13,7 @@ export type OperatorAction =
   | { run: "pace-rebuild"; reason: ReplanReason; capMin?: number } // runPaceTriggeredRebuild / buildPaceRebuildRequest
   | { run: "add-place"; placeId: string } // addPlaceToLiveWalk / buildAddPlaceRebuildRequest
   | { run: "drop-stops"; dropStopIds: string[]; capMin?: number } // buildDropStopsRebuildRequest (new)
-  | { run: "lit-streets-rebuild"; dropStopIds: string[] } // runDropStopsRebuild, then the lit-street check with night forced
+  | { run: "lit-streets-rebuild"; dropStopIds: string[] } // runDropStopsRebuild, then the back-alley check with night forced
   | { run: "extended-time-rebuild" } // runExtendedTimeRebuild / buildExtendedTimeRebuildRequest
   | { run: "walk-options-roundtrip"; theme: "nature" } // /api/walk-options roundtrip
   | { run: "amenity-detour"; kind: AmenityKind } // amenity-detour.ts -> /api/reroute -> spliceRoute

@@ -90,7 +90,7 @@ export async function checkComfort(a: {
   nowMs: number;
   fetchFn?: typeof fetch;
   timeoutMs?: number;
-  /** The walker asked for lit streets: judge the line as at night, whatever the clock and the saved setting say. */
+  /** The walker asked to avoid alleys at dusk: judge the line as at night, whatever the clock and the saved setting say. */
   forceNight?: boolean;
 }): Promise<ComfortOutcome | null> {
   const { plan, geometry, prefs } = a;

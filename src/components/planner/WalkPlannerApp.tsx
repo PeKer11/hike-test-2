@@ -43,7 +43,7 @@ import { WalkFeedbackCard } from "@/components/walk/WalkFeedbackCard";
 import { googlePlaceId } from "@/lib/preferences/memory-proposal";
 import { AssistantChat, type AssistantBuild } from "@/components/assistant/AssistantChat";
 import type { WalkCompanionInput } from "@/lib/types/walk-companion";
-import { canSwapNow } from "@/lib/walk/route-comfort";
+import { canSwapNow, DEFAULT_STREET_LEVEL } from "@/lib/walk/route-comfort";
 import { checkComfort, comfortApplies, readStreetPrefs } from "@/lib/walk/route-comfort-client";
 import { readTastes } from "@/lib/assistant/defaults";
 import { sendTasteEvent } from "@/lib/route-choice/learn-client";
@@ -268,9 +268,9 @@ import {
 } from "@/lib/walk/options-request";
 import { readTtsOptIn, ttsSupported, writeTtsOptIn } from "@/lib/walk/tts";
 
-/** A GPS fix older than this is stale: nothing re-routes automatically from it. */
-/** How long "back to the shorter way" stays after the walk moves to lit streets. */
+/** How long "back to the previous way" stays after the walk moves to a way with fewer alleys. */
 const LIT_RESTORE_WINDOW_MS = 60_000;
+/** A GPS fix older than this is stale: nothing re-routes automatically from it. */
 const STALE_FIX_MS = 20_000;
 /** Real 1 Hz GPS arrives 1000 +- 40 ms (late fixes bunch up); a 1000 ms gate dropped a third of the fixes and a 900 ms one still dropped 4-16 %. 500 ms caps a fast simulator at 2 Hz. */
 const POSITION_PUBLISH_MS = 500;
@@ -3092,8 +3092,8 @@ export function WalkPlannerApp({
     });
   };
 
-  // "Continue on lit streets" (the sunset question): the rest of the walk from here without the daylight stops, then the
-  // lit-street check on the new line with the night forced, because the walker asked for it. The check is the free one
+  // "Continue, avoid alleys" (the sunset question): the rest of the walk from here without the daylight stops, then the
+  // back-alley check on the new line with the night forced, because the walker asked for it. The check is the free one
   // (`/api/route-comfort`: Overpass and the router); the rebuild is `/api/walk-plan`. No model, no Google.
   const [litSwap, setLitSwap] = useState<{ plan: WalkPlan; extraMin: number; original: { plan: WalkPlan; geometry: Coordinates[] } } | null>(null);
   useEffect(() => {
@@ -3116,17 +3116,24 @@ export function WalkPlannerApp({
     void rebuilt.then(async (plan) => {
       if (!plan || isUnmountedRef.current) return;
       const input = walkInputRef.current;
+      const prefs = readStreetPrefs();
       const out = await checkComfort({
         plan,
         geometry: plan.geometry ?? [],
-        prefs: readStreetPrefs(),
+        // "Shortest" never detours, and this tap asks for a detour.
+        prefs: prefs.level === "shortest" ? { ...prefs, level: DEFAULT_STREET_LEVEL } : prefs,
         availableMinutes: input?.availableMinutes ?? state.originalInput.availableMinutes,
         paceMinPerKm: input?.walkingPaceMinPerKm ?? state.originalInput.walkingPaceMinPerKm,
         nowMs: latestPaceUpdateRef.current?.timestamp ?? Date.now(),
         forceNight: true,
       });
       // Still the walk it was asked for, and still being walked.
-      if (!out?.swap || isUnmountedRef.current || walkPlanRef.current !== plan || walkTrackerRef.current === null) return;
+      if (isUnmountedRef.current || walkPlanRef.current !== plan || walkTrackerRef.current === null) return;
+      if (!out?.swap) {
+        const lc = walkCopy.lit[uiLang === "he" ? "he" : "en"];
+        showWalkNotice(out ? lc.none : lc.unchecked, "warn");
+        return;
+      }
       const original = { plan, geometry: plan.geometry ?? [] };
       applyLine(out.swap.plan, out.swap.geometry);
       setLitSwap({ plan: out.swap.plan, extraMin: out.swap.extraMin, original });
@@ -5036,6 +5043,7 @@ export function WalkPlannerApp({
         tone: "info",
         icon: "pace",
         title: slow ? pc.slowTitle : pc.fastTitle,
+        optionCount: offers.length,
         actions: [
           ...offers.map((o, i) => ({
             label:
