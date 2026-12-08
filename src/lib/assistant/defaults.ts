@@ -13,6 +13,10 @@ export interface AssistantDefaults extends WalkParams {
   streetLevel?: "shortest" | "balanced" | "main";
   /** At night prefer lit streets. Absent = on. */
   nightLit?: boolean;
+  /** Which model answers in the planning chat; absent = regular. Signed-in only; the server checks it again. */
+  model?: "regular" | "advanced";
+  /** How long it thinks; absent = auto. */
+  depth?: "auto" | "fast" | "deep" | "deepest";
 }
 
 const KINDS = ["food", "nature", "park", "museum", "landmark", "viewpoint", "religious", "shopping", "entertainment"];

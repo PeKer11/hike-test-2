@@ -1,4 +1,5 @@
-import { needsDeepThinking } from "@/lib/assistant/effort";
+import { DEFAULT_CHAT_CHOICE, effortForTurn, FALLBACK_LINE, isDefaultChoice, modelFor, parseChatChoice, turnSetup, type TurnSetup } from "@/lib/assistant/model-choice";
+import { resolveLlmConfig } from "@/lib/llm/config";
 import { activeFocus, ALLOW_OTHERS, asksOutside, FOCUS_SAVED_LINE, focusFromPrimary, focusFromText, isAllowOthers, memorySignature, type WalkFocus } from "@/lib/assistant/focus";
 import { THEME_KINDS, themeFromText } from "@/lib/assistant/theme";
 import { readFocusMemory, saveFocusMemory } from "@/lib/preferences/attraction-focus";
@@ -30,7 +31,6 @@ import { noRetraceFromText, planningBudgetFromText, planningExclusionsFromText, 
 import { loadHistoryDigest } from "@/lib/history/digest-load";
 import { buildMemoryNote } from "@/lib/preferences/memory-note";
 import { runMeteredTurn } from "@/lib/llm/llm-client";
-import { ceilingMicros } from "@/lib/llm/pricing";
 import { coarseCoords } from "@/lib/llm/sanitize";
 import { defaultTurnLock, TurnBusyError } from "@/lib/llm/turn-lock";
 import { LlmBudgetExceededError } from "@/lib/llm/types";
@@ -71,6 +71,9 @@ interface AssistantRequest {
   /** True while a walk is in progress: origin is the walker's live position and replaces the chat's start. */
   walking?: unknown;
   defaults?: unknown;
+  /** The walker's model choice ("regular" | "advanced") and thinking depth ("auto" | "fast" | "deep" | "deepest"); anything else is the default. */
+  model?: unknown;
+  depth?: unknown;
   /** Screenshots/photos the walker attached, as data URLs. Seen by the model only, never stored. */
   images?: unknown;
   /** The walker's own words asked to discover (surprise me, what is around, ideas). */
@@ -418,7 +421,11 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
   }
 
-  const turnCeiling = ceilingMicros("ASSISTANT_TURN_CEILING_USD", 0.25);
+  // The walker's choices count only when the chat runs on Anthropic; otherwise the defaults (today's request) apply.
+  const primaryProvider = resolveLlmConfig(3).primary.provider;
+  const wanted = turnSetup(parseChatChoice(body.model, body.depth), primaryProvider);
+  let used: TurnSetup = wanted;
+  let modelCalled = false;
   const owners = (process.env.LLM_OWNER_USER_IDS ?? "").split(",").map((o) => o.trim());
   // Each walker's own daily gate, and the whole app's on top of it.
   const places = bothGates(
@@ -427,17 +434,20 @@ export async function POST(request: Request): Promise<NextResponse> {
   );
 
   try {
-    const result = shapeTurn ? { turn: shapeTurn, newSummary: summary, newSummarized: summarizedCount } : await runMeteredTurn(
+    const meter = (setup: TurnSetup) => runMeteredTurn(
       { userId: user.id, ip: callerKey(request) },
       3,
-      async (choice, effort) => {
+      async (baseChoice, baseEffort) => {
+        modelCalled = true;
+        const choice = modelFor(setup, baseChoice);
+        const effort = effortForTurn(setup.depth, { provider: baseChoice.provider, resolved: baseEffort, message, state });
         // Stop reaches this turn even when the browser's disconnect does not: the cancel endpoint flags the lock, and we poll it.
         const stop = new AbortController();
         const watch = setInterval(() => {
           void defaultTurnLock().isCancelled(`assistant:${user.id}`).then((c) => c && stop.abort()).catch(() => undefined);
         }, 1500);
         try {
-        const turn = await runAssistantTurn({ summary, history, state, choice, effort: choice.provider === "anthropic" && !process.env.LLM_REASONING_EFFORT_T3 && needsDeepThinking(message, state) ? "high" : effort, tasteNote: taste, memoryNote, historyNote, turnNote: shapeNote + focusNote + handoffNote + accessNote, cancel: AbortSignal.any([request.signal, stop.signal]), loadWalks: () => listMyWalks(supabase, user.id, 50), makeVariantFn: variantMaker(supabase, user.id), costCeilingMicros: turnCeiling, places });
+        const turn = await runAssistantTurn({ summary, history, state, choice, effort, maxOutputTokens: setup.maxOutputTokens, timeoutMs: setup.timeoutMs, tasteNote: taste, memoryNote, historyNote, turnNote: shapeNote + focusNote + handoffNote + accessNote, cancel: AbortSignal.any([request.signal, stop.signal]), loadWalks: () => listMyWalks(supabase, user.id, 50), makeVariantFn: variantMaker(supabase, user.id), costCeilingMicros: setup.ceilingMicros, places });
         let billed = turn.billedMicros;
         let newSummary = summary;
         let newSummarized = summarizedCount;
@@ -446,7 +456,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           const fold = [...history, { role: "assistant" as const, content: turn.reply }];
           const old = fold.slice(0, fold.length - KEEP_RECENT);
           try {
-            const s = await summarizeConversation(summary, old, choice, effort);
+            const s = await summarizeConversation(summary, old, baseChoice, baseEffort);
             billed += s.billedMicros;
             if (s.summary) {
               newSummary = s.summary;
@@ -463,8 +473,21 @@ export async function POST(request: Request): Promise<NextResponse> {
       },
       {},
       // The turn's worst case (plus the summarizer) is held up front; one turn at a time per walker.
-      { reserveMicros: turnCeiling + 30_000, lockKey: `assistant:${user.id}`, lockTtlMs: TURN_LOCK_TTL_MS },
+      { reserveMicros: setup.ceilingMicros + 30_000, lockKey: `assistant:${user.id}`, lockTtlMs: TURN_LOCK_TTL_MS },
     );
+    // A refused reservation (before any model call) is answered once on the regular model; a cap is never raised.
+    const metered = async () => {
+      try {
+        return await meter(wanted);
+      } catch (err) {
+        if (!(err instanceof LlmBudgetExceededError) || modelCalled || isDefaultChoice(wanted)) throw err;
+        used = turnSetup(DEFAULT_CHAT_CHOICE, primaryProvider);
+        return meter(used);
+      }
+    };
+    const result = shapeTurn ? { turn: shapeTurn, newSummary: summary, newSummarized: summarizedCount } : await metered();
+    const downgraded = used !== wanted;
+    console.info(`[assistant] tier model=${used.model} depth=${used.depth}${downgraded ? " fallback=regular" : ""}`);
 
     // The walker undid the send: nothing is saved.
     if (request.signal.aborted) return NextResponse.json({ error: "cancelled" }, { status: 499 });
@@ -496,7 +519,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
 
     const hebrewReply = /[\u0590-\u05FF]/.test(message);
-    const reply = [result.turn.reply || "…", firstFocusSave ? FOCUS_SAVED_LINE[hebrewReply ? "he" : "en"] : ""].filter(Boolean).join("\n\n");
+    const reply = [result.turn.reply || "…", downgraded ? FALLBACK_LINE[wanted.model === "advanced" ? "advanced" : "deepest"][hebrewReply ? "he" : "en"] : "", firstFocusSave ? FOCUS_SAVED_LINE[hebrewReply ? "he" : "en"] : ""].filter(Boolean).join("\n\n");
     // "Only my types" left the walk short: one tap lets other kinds in for this chat.
     const leftShort = Boolean(result.turn.state.focusShort && activeFocus(result.turn.state.params)?.strict);
     const choices = leftShort ? [...(result.turn.choices ?? []), ALLOW_OTHERS[hebrewReply ? "he" : "en"]] : (result.turn.choices ?? null);

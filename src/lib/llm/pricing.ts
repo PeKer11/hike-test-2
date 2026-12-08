@@ -17,6 +17,8 @@ const PRICES: Record<string, [number, number]> = {
   "gpt-5.4-mini": [0.75, 4.5],
   "claude-haiku-4-5-20251001": [1, 5],
   "claude-sonnet-5-5": [2, 10],
+  // Official list price (cache read $0.20, 5-minute cache write $5 per 1M).
+  "claude-opus-5-5": [4, 20],
   "gpt-6.1-sol": [2, 10],
   // Third-party figure, unverified; judge model. Gemini bills thinking tokens as output.
   "gemini-3.1-pro": [2, 12],

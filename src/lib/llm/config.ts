@@ -107,7 +107,7 @@ export function resolveLlmConfig(
   };
 }
 
-const EFFORTS: ReasoningEffort[] = ["none", "minimal", "low", "medium", "high"];
+const EFFORTS: ReasoningEffort[] = ["none", "minimal", "low", "medium", "high", "xhigh"];
 
 /**
  * `LLM_REASONING_EFFORT_T2` wins over `LLM_REASONING_EFFORT`. Unknown values are
