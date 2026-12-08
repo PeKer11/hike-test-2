@@ -259,6 +259,8 @@ export default function GoogleMapView({
   previewPlaces,
   pinnedIds,
   onTogglePin,
+  onRemoveStop,
+  visitedIds,
   hudInset = false,
   mapType = "map",
   nextStopId,
@@ -342,7 +344,7 @@ export default function GoogleMapView({
             <Line key={r.id} path={r.geometry} color={r.highlighted ? "#c15f3c" : "#1e3d2f"} weight={r.highlighted ? 5 : 3} opacity={r.highlighted ? 0.95 : 0.55} zIndex={3} dashed arrows />
           ))}
           <GoogleEndMarkers ends={ends} />
-          <GoogleStopMarkers finishStopId={ends.finishStopId} waypoints={waypoints} pinnedIds={pinnedIds} onTogglePin={onTogglePin} nextStopId={nextStopId} lang={lang} />
+          <GoogleStopMarkers finishStopId={ends.finishStopId} waypoints={waypoints} pinnedIds={pinnedIds} onTogglePin={onTogglePin} onRemoveStop={onRemoveStop} visitedIds={visitedIds} nextStopId={nextStopId} lang={lang} />
           <GooglePreviewMarkers places={previewPlaces ?? []} />
           <QuietBoundary name="rated-layer"><GoogleRecommendedLayer enabled={topRated} showAll={googleAll} onNote={onTopRatedNote} onAddToWalk={onAddRated} addedIds={addedIds} lang={lang === "he" ? "he" : "en"} tapTick={topRatedTap} paused={mapCovered} cameraPlaced={cameraPlaced} searchSlot={ratedSearchSlot} onSpots={setRatedSpots} /></QuietBoundary>
           <QuietBoundary name="places-layer"><RoutePlacesLayer enabled={placesLayer} routePlaces={routePlaces} ratedSpots={topRated ? ratedSpots : []} onAddToWalk={onAddPlace} addedIds={addedIds} lang={lang === "he" ? "he" : "en"} paused={mapCovered} cameraPlaced={cameraPlaced} hint={hudInset} /></QuietBoundary>

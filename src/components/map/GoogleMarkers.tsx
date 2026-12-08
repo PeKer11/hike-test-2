@@ -3,7 +3,7 @@
 import { AdvancedMarker, InfoWindow, useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
 import { useEffect, useRef, useState } from "react";
 
-import { pinHint } from "@/components/map/pin-hint";
+import { canRemoveStop, pinHint, removeStopLabel } from "@/components/map/pin-hint";
 import { isGpsDebugOn } from "@/lib/geo/gps-debug";
 import { calloutHtml } from "@/components/map/PoiCallouts";
 import { pinHtml, START_SIZE, startHtml, endMarkers } from "@/components/map/pins";
@@ -20,6 +20,8 @@ export function GoogleStopMarkers({
   waypoints,
   pinnedIds = [],
   onTogglePin,
+  onRemoveStop,
+  visitedIds,
   nextStopId,
   lang = "en",
   finishStopId,
@@ -29,6 +31,9 @@ export function GoogleStopMarkers({
   waypoints: Waypoint[];
   pinnedIds?: string[];
   onTogglePin?: (waypointId: string) => void;
+  /** Present: the stop's info window offers "Remove from walk" (not for the finish or a visited stop). */
+  onRemoveStop?: (waypointId: string) => void;
+  visitedIds?: string[];
   /** Walking: only this stop shows its name (null = none). Undefined = every stop is labelled. */
   nextStopId?: string | null;
   lang?: string;
@@ -76,6 +81,19 @@ export function GoogleStopMarkers({
               <div data-testid="pin-hint" className="text-[13px] text-amber-700">
                 {pinHint(lang, pinnedIds.includes(open.id))}
               </div>
+            ) : null}
+            {onRemoveStop && canRemoveStop(open, visitedIds, finishStopId) ? (
+              <button
+                type="button"
+                data-testid="remove-stop"
+                className="rounded border border-charcoal/30 px-2 py-1 text-[13px] font-semibold"
+                onClick={() => {
+                  setOpenId(null);
+                  onRemoveStop(open.id);
+                }}
+              >
+                {removeStopLabel(lang)}
+              </button>
             ) : null}
             {isGpsDebugOn() ? (
               <div className="text-[13px] text-charcoal/80">

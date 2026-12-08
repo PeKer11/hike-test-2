@@ -3,7 +3,7 @@
 import L from "leaflet";
 import { Marker, Popup, Tooltip } from "react-leaflet";
 
-import { pinHint } from "@/components/map/pin-hint";
+import { canRemoveStop, pinHint, removeStopLabel } from "@/components/map/pin-hint";
 import { isGpsDebugOn } from "@/lib/geo/gps-debug";
 import type { Waypoint } from "@/lib/types";
 import { pinHtml, pinSize } from "@/components/map/pins";
@@ -21,6 +21,9 @@ interface MapMarkersProps {
    * on a marker toggles that stop's pin.
    */
   onTogglePin?: (waypointId: string) => void;
+  /** Present: the popup offers "Remove from walk" (not for the finish or a visited stop). */
+  onRemoveStop?: (waypointId: string) => void;
+  visitedIds?: string[];
   /** The walker's language for the pin hint; English when absent. */
   lang?: string;
 }
@@ -39,6 +42,8 @@ export function MapMarkers({
   waypoints,
   pinnedIds = [],
   onTogglePin,
+  onRemoveStop,
+  visitedIds,
   lang = "en",
 }: MapMarkersProps) {
   return (
@@ -74,6 +79,16 @@ export function MapMarkers({
                   <div data-testid="pin-hint" className="text-[13px] text-amber-700">
                     {pinHint(lang, isPinned)}
                   </div>
+                )}
+                {onRemoveStop && canRemoveStop(waypoint, visitedIds) && (
+                  <button
+                    type="button"
+                    data-testid="remove-stop"
+                    className="rounded border border-charcoal/30 px-2 py-1 text-[13px] font-semibold"
+                    onClick={() => onRemoveStop(waypoint.id)}
+                  >
+                    {removeStopLabel(lang)}
+                  </button>
                 )}
                 {isGpsDebugOn() && (
                   <div className="text-[13px] text-charcoal/80">

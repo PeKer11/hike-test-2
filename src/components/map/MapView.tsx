@@ -57,6 +57,10 @@ export interface MapViewProps {
   pinnedIds?: string[];
   /** Present only while the markers on screen are a walk's own stops. */
   onTogglePin?: (waypointId: string) => void;
+  /** Present: a stop's popup offers "Remove from walk". */
+  onRemoveStop?: (waypointId: string) => void;
+  /** Stops already visited: they cannot be removed. */
+  visitedIds?: string[];
   /** A walk HUD covers the map's bottom edge: keep the attribution above it. */
   hudInset?: boolean;
   /** Base map: our own Details control drives this (Google map only). */
@@ -280,6 +284,8 @@ export default function MapView({
   previewPlaces,
   pinnedIds,
   onTogglePin,
+  onRemoveStop,
+  visitedIds,
   hudInset = false,
   onOpenDetails,
   mapFull,
@@ -338,6 +344,8 @@ export default function MapView({
         waypoints={waypoints}
         pinnedIds={pinnedIds}
         onTogglePin={onTogglePin}
+        onRemoveStop={onRemoveStop}
+        visitedIds={visitedIds}
         lang={lang}
       />
       <PreviewMarkers places={previewPlaces ?? []} />
