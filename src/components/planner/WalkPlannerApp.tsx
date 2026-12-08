@@ -165,6 +165,9 @@ import {
 } from "@/lib/walk/rejoin";
 import { walkCopy } from "@/lib/walk/walk-copy";
 import { routeNoStopWalk, stopsAfterRemoval } from "@/lib/walk/remove-stop";
+import { orsViaRouter, spliceStopIntoWalk } from "@/lib/walk/add-stop-splice";
+import { emptyVersions, recordVersion, selectVersion, showsVersionBar, versionKey, type PlanVersions } from "@/lib/walk/plan-versions";
+import { PlanVersionsBar } from "@/components/planner/PlanVersionsBar";
 import { WalkRecorder } from "@/lib/walk/walk-recorder";
 import { gpsDebug } from "@/lib/geo/gps-debug";
 import type { LocateState } from "@/lib/geo/locate";
@@ -473,6 +476,9 @@ export function WalkPlannerApp({
   const pinnedAttractionIdsRef = useRef<string[]>([]);
   const [pinnedAttractionIds, setPinnedAttractionIds] = useState<string[]>([]);
   const [previousPlan, setPreviousPlan] = useState<PlanSnapshot | null>(null);
+  // The walks built in this Plan visit (before the walk starts), so the walker can go back to any of them.
+  const [versions, setVersions] = useState<PlanVersions<{ snap: PlanSnapshot; pins: string[]; saved: Promise<string | null> | null }>>(emptyVersions);
+  const spliceChainRef = useRef<Promise<void>>(Promise.resolve());
   const [pinnedTimeWarning, setPinnedTimeWarning] = useState<string | null>(null);
   // What the mid-walk rebuilds have taken off this walk so far, and haven't
   // given back. A running total for the whole walk, not the last rebuild's —
@@ -1558,6 +1564,22 @@ export function WalkPlannerApp({
 
   showPlanRef.current = showPlan;
 
+  // Keeps the walk on screen as a version (a pre-walk build, splice, removal or restore) and marks it current.
+  const noteVersion = () => {
+    const plan = walkPlanRef.current;
+    const input = walkInputRef.current;
+    if (!plan || !input) return;
+    const snap: PlanSnapshot = { plan, input, geometry: walkGeometryRef.current, startTime: walkStartTimeRef.current, routeRules: routeRulesRef.current, banked: { ...walkLegsBeforeRef.current } };
+    const data = { snap, pins: pinnedAttractionIdsRef.current, saved: savedWalkIdRef.current };
+    setVersions((cur) =>
+      recordVersion(cur, { key: versionKey(plan.orderedAttractions.map((a) => a.id), snap.geometry), stops: plan.orderedAttractions.length, minutes: plan.totalMinutes, data }),
+    );
+  };
+  // A new Plan visit starts from nothing: the list lives only while a walk is planned.
+  useEffect(() => {
+    if (walkPhase !== "planned") setVersions(emptyVersions());
+  }, [walkPhase]);
+
   // One background look at a freshly built walk: how much of it runs on back-alleys, and (when the walker's level
   // allows and it is worth it) one alternative around them. Any failure leaves the original exactly as it is. The swap
   // happens only for this very plan, before the walk starts.
@@ -2131,6 +2153,7 @@ export function WalkPlannerApp({
                 return id;
               });
         }
+        if (!snapshot && !options?.autoResume) noteVersion();
         applyCompanionMemory((data as { companionMemory?: unknown }).companionMemory);
         setHabitHints(Array.isArray(data.habitHints) ? data.habitHints : []);
 
@@ -4250,17 +4273,63 @@ export function WalkPlannerApp({
     void handleBuildWalk(input, options);
   };
 
-  // "Add to walk" on a map popup. A planned walk is rebuilt with the place; with no walk yet it waits in the wishlist.
+  // "Add to walk" on a map popup. A planned walk with a route line keeps its line: only the stretch around the place is
+  // re-routed (free router, no model) and the place joins the stops where it falls. No line to keep, a far place or a
+  // router failure rebuild the walk with the place, as before. With no walk yet it waits in the wishlist.
   const addMapPlaceToWalk = (place: Attraction) => {
     const plan = walkPlanRef.current;
     const input = walkInputRef.current;
     if (plan && input && walkPhase === "planned") {
       if (plan.orderedAttractions.some((a) => a.id === place.id)) return;
       setWishlist((current) => [...current, place]);
-      void handleBuildWalk(input, { keepAttractions: [...plan.orderedAttractions, place], fillRemainingTime: false });
+      // One at a time: a second add starts from the walk the first one made.
+      spliceChainRef.current = spliceChainRef.current.then(() => addPlaceKeepingRoute(place));
       return;
     }
     setWishlist((current) => (current.some((a) => a.id === place.id) ? current : [...current, place]));
+  };
+
+  const addPlaceKeepingRoute = async (place: Attraction) => {
+    const plan = walkPlanRef.current;
+    const input = walkInputRef.current;
+    const before = captureChatEditSnapshot();
+    if (!plan || !input || !before || walkPhaseRef.current !== "planned" || cancelBuildRef.current !== null) return;
+    if (plan.orderedAttractions.some((a) => a.id === place.id)) return;
+    const pinsBefore = pinnedAttractionIdsRef.current;
+    const savedBefore = savedWalkIdRef.current;
+    const spliced = await spliceStopIntoWalk(plan, place, input.walkingPaceMinPerKm, orsViaRouter());
+    // The walk on screen changed while that was being routed: leave it alone.
+    if (walkPlanRef.current !== plan || walkPhaseRef.current !== "planned") return;
+    if (!spliced) {
+      await handleBuildWalk(input, { keepAttractions: [...plan.orderedAttractions, place], fillRemainingTime: false });
+      return;
+    }
+    const next = { ...input, availableMinutes: Math.max(input.availableMinutes, Math.ceil(spliced.plan.totalMinutes)) };
+    walkInputRef.current = next;
+    setLastWalkInput(next);
+    setWalkBookmarked(false);
+    showPlan(spliced.plan, spliced.geometry, true);
+    // Saved as a planned walk, as a rebuild is.
+    if (isSignedIn) {
+      savedWalkIdRef.current = saveBuiltWalk(
+        newWalkFromPlan(next, spliced.plan.orderedAttractions, spliced.plan.totalMinutes, spliced.plan.totalDistanceMeters, routeRulesRef.current as Record<string, unknown> | undefined, spliced.geometry),
+      ).then((id) => {
+        setWalksVersion((v) => v + 1);
+        return id;
+      });
+    }
+    noteVersion();
+    const t = walkCopy.notice[uiLang === "he" ? "he" : "en"];
+    noticeSeqRef.current += 1;
+    setPlanNotice({
+      id: noticeSeqRef.current,
+      text: t.added(place.name, Math.round(spliced.plan.totalMinutes - plan.totalMinutes)),
+      tone: "ok",
+      onUndo: () => {
+        restorePlannedWalk(before, pinsBefore, savedBefore);
+        setPlanNotice(null);
+      },
+    });
   };
 
   // The planned walk exactly as a snapshot had it (Undo of a removal, or a removal that could not be built).
@@ -4274,6 +4343,18 @@ export function WalkPlannerApp({
     showPlan(snap.plan, snap.geometry, true);
     pinnedAttractionIdsRef.current = pins;
     setPinnedAttractionIds(pins);
+    noteVersion();
+  };
+
+  // Back to a walk built earlier in this Plan visit: exactly as it was (line, stops, order). No model, no build, and
+  // its saved-walk record is reused, not re-created.
+  const switchToVersion = (id: number) => {
+    const v = versions.items.find((x) => x.id === id);
+    if (!v || id === versions.currentId || walkPhaseRef.current !== "planned" || cancelBuildRef.current !== null) return;
+    setVersions((cur) => selectVersion(cur, id));
+    setWalkBookmarked(false);
+    restorePlannedWalk(v.data.snap, v.data.pins, v.data.saved);
+    setPlanNotice(null);
   };
 
   // "Remove from walk" on a stop's map popup, before the walk starts: the same walk without that stop (other stops,
@@ -4312,6 +4393,7 @@ export function WalkPlannerApp({
       showPlan(shortWalk, pick.geometry, true);
       pinnedAttractionIdsRef.current = [];
       setPinnedAttractionIds([]);
+      noteVersion();
       say(t.removedNoStops(removed.name), "ok", true);
       return;
     }
@@ -5413,6 +5495,15 @@ export function WalkPlannerApp({
                 /></ScreenBoundary>}
               {/* "contents" keeps the plan column's layout; hidden keeps the chat and form mounted. */}
               <div className={sideTab === "plan" || !isSignedIn || walkMode ? "contents" : "hidden"}>
+              {!walkMode && walkPhase === "planned" && showsVersionBar(versions) && (
+                <PlanVersionsBar
+                  items={versions.items}
+                  currentId={versions.currentId}
+                  lang={uiLang === "he" ? "he" : "en"}
+                  disabled={isWalkPlanLoading}
+                  onSelect={switchToVersion}
+                />
+              )}
               {isSignedIn && (
                 // Stays mounted while walking so the conversation continues; collapsed then, so it never pushes End Walk down.
                 <WalkSlot walking={walkMode} order={15}>
