@@ -167,7 +167,8 @@ import {
   withOutcomeTag,
   type RejoinOutcome,
 } from "@/lib/walk/rejoin";
-import { walkCopy } from "@/lib/walk/walk-copy";
+import { spd, walkCopy } from "@/lib/walk/walk-copy";
+import { useUnits } from "@/lib/utils/units";
 import { routeNoStopWalk, stopsAfterRemoval } from "@/lib/walk/remove-stop";
 import { orsViaRouter, spliceStopIntoWalk } from "@/lib/walk/add-stop-splice";
 import { emptyVersions, recordVersion, replaceCurrentVersion, selectVersion, showsVersionBar, versionKey, type PlanVersions } from "@/lib/walk/plan-versions";
@@ -382,6 +383,8 @@ export function WalkPlannerApp({
 }: WalkPlannerAppProps) {
   // Google may still reject the key in this page (a preview address it does not allow): then the Leaflet map is shown.
   const googleKeyRejected = useGoogleKeyRejected();
+  // Re-render the whole walk screen when the walker flips km / miles on Me (the copy tables read it as they render).
+  const units = useUnits();
   const googleMap = usesGoogleMap && !googleKeyRejected;
   // Small-frame density. Never gates functionality — only padding and type size.
   const compact = !isExpanded;
@@ -3284,7 +3287,7 @@ export function WalkPlannerApp({
     setPaceAdvisory(null);
     const kmh = Math.round((60 / minPerKm) * 10) / 10;
     showWalkNotice(
-      uiLang === "he" ? `מתכננים לפי ${kmh} קמ״ש מכאן` : `Planning at ${kmh} km/h from here`,
+      uiLang === "he" ? `מתכננים לפי ${spd(kmh, "he")} מכאן` : `Planning at ${spd(kmh, "en")} from here`,
       "ok",
     );
   };
@@ -5407,7 +5410,7 @@ export function WalkPlannerApp({
               <span className="text-[20px] font-semibold">{planCopy.minShort}</span>
             </p>
             <p className="mt-1 text-[16px] font-semibold tabular-nums">
-              {planCopy.meta(formatDistance(readyPlan.totalDistanceMeters, planLang), readyPlan.orderedAttractions.length, Math.round(readyPlan.segments.reduce((sum, seg) => sum + seg.walkingMinutes, 0)))}
+              {planCopy.meta(formatDistance(readyPlan.totalDistanceMeters, planLang, units), readyPlan.orderedAttractions.length, Math.round(readyPlan.segments.reduce((sum, seg) => sum + seg.walkingMinutes, 0)))}
             </p>
           </div>
         ) : (

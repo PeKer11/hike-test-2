@@ -1,5 +1,7 @@
 "use client";
 
+import { formatDistance } from "@/lib/utils/geo";
+import { useUnits } from "@/lib/utils/units";
 import { useEffect, useRef, useState } from "react";
 
 import { ChevronDownIcon } from "@/components/ui/icons";
@@ -53,6 +55,12 @@ export function OffRouteCard({ mode, lang, distanceM, hint, busy, countdown, sig
   const restoringRef = useRef(false);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const titleId = "off-route-title";
+  const units = useUnits();
+  const away = (() => {
+    if (units === "km") return { n: String(distanceM), label: t.meters };
+    const [n, u] = formatDistance(distanceM, lang, units).split(" ");
+    return { n, label: `${u} ${t.from}` };
+  })();
   const hintText = busy ? t.finding : hint ? t.hint(hint.kind, roundTo10(hint.distanceM), hint.bearing) : "";
 
   // One buzz and one focus per episode: this card mounts once per episode (it is never re-keyed).
@@ -184,8 +192,8 @@ export function OffRouteCard({ mode, lang, distanceM, hint, busy, countdown, sig
             <img src="/images/traike/accessories/signpost.png" alt="" aria-hidden className="pointer-events-none absolute end-3 top-3 h-14 w-14 object-contain drop-shadow-lg" />
           )}
           <div className={`flex items-baseline gap-2 ${compact ? "ps-10" : "mt-8"}`}>
-            <span className={`${compact ? "text-[32px]" : "text-[48px]"} font-light leading-none tabular-nums text-tk-ink`}>{distanceM}</span>
-            <span className="text-[17px] text-charcoal/70">{t.meters}</span>
+            <span className={`${compact ? "text-[32px]" : "text-[48px]"} font-light leading-none tabular-nums text-tk-ink`}>{away.n}</span>
+            <span className="text-[17px] text-charcoal/70">{away.label}</span>
           </div>
           <h2 id={titleId} dir="auto" className={`${compact ? "mt-1 text-[20px] leading-6" : "mt-2 text-[26px] leading-8"} font-display text-forest`}>
             {mode === "ask" ? t.askTitle : t.title}

@@ -4,6 +4,8 @@
  * components. Strings that carry a value are small functions, not templates.
  */
 import type { AttractionCategory } from "@/lib/types";
+import { convertKm, formatDistance, formatShortDistance, speedUnitLabel } from "@/lib/utils/geo";
+import { getUnits } from "@/lib/utils/units";
 import { discoveryCopy, discoveryText } from "@/lib/walk/discovery-copy";
 import type { Relation } from "@/lib/walk/poi-relation";
 
@@ -20,7 +22,20 @@ const COMPASS_POINTS = [
 
 /** Nearest 10 m, never "0 m": a walker cannot act on finer than that. */
 function roundedMeters(meters: number): string {
+  if (getUnits() === "miles") return formatDistance(meters, "en", "miles");
   return `${Math.max(10, Math.round(meters / 10) * 10)} m`;
+}
+
+/** A short way in the walker's unit ("120 m" or "400 ft"). */
+function near(meters: number, lang: "en" | "he"): string {
+  if (!Number.isFinite(meters)) return `${meters} ${lang === "he" ? "מ׳" : "m"}`;
+  return formatShortDistance(meters, lang, getUnits());
+}
+
+/** A walking speed, given in km/h, in the walker's unit. */
+export function spd(kmh: number, lang: "en" | "he"): string {
+  const units = getUnits();
+  return `${units === "miles" ? Number(convertKm(kmh, units).toFixed(1)) : kmh} ${speedUnitLabel(lang, units)}`;
 }
 
 export const walkCopy = {
@@ -112,8 +127,8 @@ export const walkCopy = {
       noShorter: "Couldn't find a shorter way back from here.",
       stillUpdating: "Still updating your route. Try again in a moment.",
       // "Back to my route": every way a tap can end says so on the sheet (rejoin.ts, RejoinOutcome).
-      wayBackDrawn: (m: number) => `Way back drawn. Follow the green line (${m} m).`,
-      wayBackDrawnFar: (m: number) => `Way back drawn (${m} m). Walk to the road first, then follow the green line.`,
+      wayBackDrawn: (m: number) => `Way back drawn. Follow the green line (${near(m, "en")}).`,
+      wayBackDrawnFar: (m: number) => `Way back drawn (${near(m, "en")}). Walk to the road first, then follow the green line.`,
       wayBackBusy: "Still finding the way back…",
       wayBackStale: "Waiting for a fresh GPS fix. Tap again in a moment.",
       wayBackFailedOptions: "No street way back found. Finding other ways for you…",
@@ -139,8 +154,8 @@ export const walkCopy = {
       manualResume: "התאמנו את ההליכה לקצב שלכם. הציצו, ולחצו על התחלה.",
       noShorter: "לא מצאנו דרך קצרה יותר חזרה מכאן.",
       stillUpdating: "המסלול עדיין מתעדכן. נסו שוב בעוד רגע.",
-      wayBackDrawn: (m: number) => `סימנו את הדרך חזרה. לכו לפי הקו הירוק (${m} מ׳).`,
-      wayBackDrawnFar: (m: number) => `סימנו את הדרך חזרה (${m} מ׳). קודם לכו אל הכביש, ואז לפי הקו הירוק.`,
+      wayBackDrawn: (m: number) => `סימנו את הדרך חזרה. לכו לפי הקו הירוק (${near(m, "he")}).`,
+      wayBackDrawnFar: (m: number) => `סימנו את הדרך חזרה (${near(m, "he")}). קודם לכו אל הכביש, ואז לפי הקו הירוק.`,
       wayBackBusy: "עדיין מחפשים דרך חזרה…",
       wayBackStale: "ממתינים לקליטת GPS עדכנית. נסו שוב בעוד רגע.",
       wayBackFailedOptions: "לא נמצאה דרך חזרה ברחובות. מחפשים לכם דרכים אחרות…",
@@ -286,20 +301,20 @@ export const walkCopy = {
   /** The plan assumes a much slower pace than the walker is really walking: offer to plan at the real one. */
   paceMismatch: {
     en: {
-      title: (kmh: number) => `You're walking about ${kmh} km/h`,
-      body: (plannedKmh: number) => `Your plan assumes ${plannedKmh} km/h.`,
-      update: (kmh: number) => `Plan at ${kmh} km/h`,
-      updateAndLengthen: (kmh: number) => `Plan at ${kmh} km/h and lengthen the walk`,
+      title: (kmh: number) => `You're walking about ${spd(kmh, "en")}`,
+      body: (plannedKmh: number) => `Your plan assumes ${spd(plannedKmh, "en")}.`,
+      update: (kmh: number) => `Plan at ${spd(kmh, "en")}`,
+      updateAndLengthen: (kmh: number) => `Plan at ${spd(kmh, "en")} and lengthen the walk`,
       spare: (min: number) => `About ${min} min to spare at that pace.`,
-      keep: (plannedKmh: number) => `Keep ${plannedKmh} km/h`,
+      keep: (plannedKmh: number) => `Keep ${spd(plannedKmh, "en")}`,
     },
     he: {
-      title: (kmh: number) => `אתם הולכים כ-${kmh} קמ״ש`,
-      body: (plannedKmh: number) => `התוכנית מניחה ${plannedKmh} קמ״ש.`,
-      update: (kmh: number) => `לתכנן לפי ${kmh} קמ״ש`,
-      updateAndLengthen: (kmh: number) => `לתכנן לפי ${kmh} קמ״ש ולהאריך את ההליכה`,
+      title: (kmh: number) => `אתם הולכים כ-${spd(kmh, "he")}`,
+      body: (plannedKmh: number) => `התוכנית מניחה ${spd(plannedKmh, "he")}.`,
+      update: (kmh: number) => `לתכנן לפי ${spd(kmh, "he")}`,
+      updateAndLengthen: (kmh: number) => `לתכנן לפי ${spd(kmh, "he")} ולהאריך את ההליכה`,
       spare: (min: number) => `נשארו כ-${min} דק׳ פנויות בקצב הזה.`,
-      keep: (plannedKmh: number) => `להישאר ב-${plannedKmh} קמ״ש`,
+      keep: (plannedKmh: number) => `להישאר ב-${spd(plannedKmh, "he")}`,
     },
   },
   turn: {
@@ -318,6 +333,7 @@ export const walkCopy = {
       askTitle: "You've gone off the planned route",
       title: "You're off the route",
       meters: "m from the route",
+      from: "from the route",
       back: "Back to my route",
       best: "Best route from here",
       talk: "Tell me what you want",
@@ -326,14 +342,14 @@ export const walkCopy = {
       autoReturn: "Returns to your route automatically if you do nothing",
       minimise: "Minimise",
       rebuildPill: "Rebuild route from here",
-      pill: (m: number) => `Off route · ${m} m`,
+      pill: (m: number) => `Off route · ${near(m, "en")}`,
       hint: (kind: string, m: number, bearing: number) => {
         switch (kind) {
-          case "straight": return `Keep straight, ${m} m`;
-          case "left": return `Turn left, ${m} m`;
-          case "right": return `Turn right, ${m} m`;
-          case "around": return `Turn around, ${m} m`;
-          default: return `Head ${COMPASS_POINTS[Math.round((((bearing % 360) + 360) % 360) / 45) % 8]}, ${m} m`;
+          case "straight": return `Keep straight, ${near(m, "en")}`;
+          case "left": return `Turn left, ${near(m, "en")}`;
+          case "right": return `Turn right, ${near(m, "en")}`;
+          case "around": return `Turn around, ${near(m, "en")}`;
+          default: return `Head ${COMPASS_POINTS[Math.round((((bearing % 360) + 360) % 360) / 45) % 8]}, ${near(m, "en")}`;
         }
       },
     },
@@ -341,6 +357,7 @@ export const walkCopy = {
       askTitle: "סטיתם מהמסלול",
       title: "אתם מחוץ למסלול",
       meters: "מ׳ מהמסלול",
+      from: "מהמסלול",
       back: "חזרה למסלול",
       best: "המסלול הכי טוב מכאן",
       talk: "ספרו לי מה אתם רוצים",
@@ -349,15 +366,15 @@ export const walkCopy = {
       autoReturn: "אם לא תבחרו, תחזרו למסלול אוטומטית",
       minimise: "הקטנה",
       rebuildPill: "בנו מסלול מחדש מכאן",
-      pill: (m: number) => `מחוץ למסלול · ${m} מ׳`,
+      pill: (m: number) => `מחוץ למסלול · ${near(m, "he")}`,
       hint: (kind: string, m: number, bearing: number) => {
         const north = ["צפונה", "צפון-מזרחה", "מזרחה", "דרום-מזרחה", "דרומה", "דרום-מערבה", "מערבה", "צפון-מערבה"];
         switch (kind) {
-          case "straight": return `המשיכו ישר, ${m} מ׳`;
-          case "left": return `פנו שמאלה, ${m} מ׳`;
-          case "right": return `פנו ימינה, ${m} מ׳`;
-          case "around": return `הסתובבו, ${m} מ׳`;
-          default: return `לכו ${north[Math.round((((bearing % 360) + 360) % 360) / 45) % 8]}, ${m} מ׳`;
+          case "straight": return `המשיכו ישר, ${near(m, "he")}`;
+          case "left": return `פנו שמאלה, ${near(m, "he")}`;
+          case "right": return `פנו ימינה, ${near(m, "he")}`;
+          case "around": return `הסתובבו, ${near(m, "he")}`;
+          default: return `לכו ${north[Math.round((((bearing % 360) + 360) % 360) / 45) % 8]}, ${near(m, "he")}`;
         }
       },
     },
@@ -381,7 +398,7 @@ export const walkCopy = {
       }
     },
     line: (categoryLabel: string, relationLabel: string, meters: number) =>
-      `${categoryLabel} · ${relationLabel} · ${Math.round(meters)} m`,
+      `${categoryLabel} · ${relationLabel} · ${formatShortDistance(meters, "en", getUnits())}`,
     dismiss: "Dismiss",
   },
   visit: {

@@ -1,4 +1,6 @@
 import { paceBarTone, type PaceTone } from "@/lib/walk/walk-stats";
+import { convertKm, distanceUnitLabel, speedUnitLabel } from "@/lib/utils/geo";
+import { useUnits } from "@/lib/utils/units";
 import { walkCopy } from "@/lib/walk/walk-copy";
 import { locateCopy } from "@/lib/geo/locate-copy";
 import type { SpeedState } from "@/lib/walk/speed-estimator";
@@ -68,11 +70,12 @@ function Stat({
  */
 export function WalkStatsBar({ stats, lang = "en" }: { stats: WalkStatsData; lang?: "he" | "en" }) {
   const t = lang === "he" ? walkCopy.statsHe : walkCopy.stats;
+  const units = useUnits();
   const sheet = walkCopy.hud.sheet[lang];
   const tone = paceBarTone(stats.kmh, stats.plannedPaceMinPerKm);
   const approx = stats.lowAccuracy || stats.speedApprox ? "≈" : "";
   const paceValue =
-    stats.speedState === "paused" ? t.paused : stats.kmh === null ? t.unknown : approx + stats.kmh.toFixed(1);
+    stats.speedState === "paused" ? t.paused : stats.kmh === null ? t.unknown : approx + convertKm(stats.kmh, units).toFixed(1);
   const showPaceUnit = stats.speedState === "moving" && stats.kmh !== null;
   const totalM = stats.walkedM + stats.remainingM;
   const pct = totalM > 0 ? Math.round(Math.min(1, Math.max(0, stats.walkedM / totalM)) * 100) : 0;
@@ -88,8 +91,8 @@ export function WalkStatsBar({ stats, lang = "en" }: { stats: WalkStatsData; lan
       <div className="flex divide-x divide-charcoal/10 rtl:divide-x-reverse">
         <Stat
           label={t.distanceToFinish}
-          value={stats.distanceToFinishKm === null ? t.unknown : stats.distanceToFinishKm.toFixed(1)}
-          unit={stats.distanceToFinishKm === null ? undefined : t.distanceUnit}
+          value={stats.distanceToFinishKm === null ? t.unknown : convertKm(stats.distanceToFinishKm, units).toFixed(1)}
+          unit={stats.distanceToFinishKm === null ? undefined : units === "miles" ? distanceUnitLabel(lang, units) : t.distanceUnit}
         />
         <Stat
           label={t.timeToFinish}
@@ -97,7 +100,7 @@ export function WalkStatsBar({ stats, lang = "en" }: { stats: WalkStatsData; lan
           unit={stats.timeToFinishMin === null ? undefined : t.timeUnit}
           tone={stats.overBudget ? "text-terra" : undefined}
         />
-        <Stat label={t.pace} value={paceValue} unit={showPaceUnit ? t.paceUnit : undefined} dot={stats.speedState === "paused" ? STOPPED_DOT : TONE_DOT[tone]} />
+        <Stat label={t.pace} value={paceValue} unit={showPaceUnit ? (units === "miles" ? speedUnitLabel(lang, units) : t.paceUnit) : undefined} dot={stats.speedState === "paused" ? STOPPED_DOT : TONE_DOT[tone]} />
       </div>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-charcoal/10" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
         <div className="h-full rounded-full bg-forest" style={{ width: `${pct}%` }} />
