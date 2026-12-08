@@ -3,7 +3,7 @@ import type { z } from "zod";
 
 export type LlmTier = 1 | 2 | 3;
 
-export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high";
+export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh";
 
 export type LlmTaskName =
   | "extract-places"
