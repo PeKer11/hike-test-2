@@ -176,6 +176,8 @@ export function useWalkCompanion(options: UseWalkCompanionOptions) {
     dismiss,
     /** Open-Meteo credit, once weather has been read. */
     attribution,
+    /** The weather as last read (null before the first answer): what a card outside the companion's own questions may lean on. */
+    getConditions: (): ConditionsSnapshot | null => conditions.current,
     /** This walk's asks so far (for the walk-end write). */
     records: (): AskRecord[] => engine.current.records,
     /** Seed cross-walk answer stats (the arbiter's p(act) prior). */

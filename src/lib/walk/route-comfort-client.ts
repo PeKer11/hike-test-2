@@ -90,10 +90,12 @@ export async function checkComfort(a: {
   nowMs: number;
   fetchFn?: typeof fetch;
   timeoutMs?: number;
+  /** The walker asked for lit streets: judge the line as at night, whatever the clock and the saved setting say. */
+  forceNight?: boolean;
 }): Promise<ComfortOutcome | null> {
   const { plan, geometry, prefs } = a;
   if (geometry.length < 2 || plan.orderedAttractions.length === 0) return null;
-  const night = prefs.nightLit && isNight(a.nowMs, geometry[0].lat, geometry[0].lng);
+  const night = a.forceNight === true || (prefs.nightLit && isNight(a.nowMs, geometry[0].lat, geometry[0].lng));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), a.timeoutMs ?? COMFORT_CLIENT_TIMEOUT_MS);
   try {

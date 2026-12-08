@@ -13,6 +13,7 @@ export type OperatorAction =
   | { run: "pace-rebuild"; reason: ReplanReason; capMin?: number } // runPaceTriggeredRebuild / buildPaceRebuildRequest
   | { run: "add-place"; placeId: string } // addPlaceToLiveWalk / buildAddPlaceRebuildRequest
   | { run: "drop-stops"; dropStopIds: string[]; capMin?: number } // buildDropStopsRebuildRequest (new)
+  | { run: "lit-streets-rebuild"; dropStopIds: string[] } // runDropStopsRebuild, then the lit-street check with night forced
   | { run: "extended-time-rebuild" } // runExtendedTimeRebuild / buildExtendedTimeRebuildRequest
   | { run: "walk-options-roundtrip"; theme: "nature" } // /api/walk-options roundtrip
   | { run: "amenity-detour"; kind: AmenityKind } // amenity-detour.ts -> /api/reroute -> spliceRoute
@@ -35,6 +36,8 @@ export function resolveOperator(op: PlanOperator | null): OperatorAction {
             // Cap the rebuild's remaining time (e.g. at minutes-to-sunset).
             ...(op.capMin !== undefined ? { capMin: op.capMin } : {}),
           };
+    case "lit-streets":
+      return { run: "lit-streets-rebuild", dropStopIds: op.dropStopIds ?? [] };
     case "keep-all-extend":
       return { run: "extended-time-rebuild" };
     case "lengthen":

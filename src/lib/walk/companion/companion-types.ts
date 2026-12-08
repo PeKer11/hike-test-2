@@ -22,6 +22,7 @@ export type AmenityKind = "drinking_water" | "toilets" | "bench" | "shade" | "ca
  */
 export type PlanOperator =
   | { op: "shorten"; dropStopIds?: string[]; capMin?: number }
+  | { op: "lit-streets"; dropStopIds?: string[] }
   | { op: "keep-all-extend" }
   | { op: "lengthen" }
   | { op: "add-place"; placeId: string }

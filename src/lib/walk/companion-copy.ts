@@ -13,6 +13,8 @@ const en = {
   "q.pace-fast.noplace": "You're about {n} min ahead of time. Lengthen the walk?",
   "q.toward-green": "You're heading toward {park}. Build a loop from here?",
   "q.sunset": "Sunset in {m} min, {r} min of walking left. Shorten to finish in daylight?",
+  "q.sunset.drop": "Sunset in {m} min. Skip {stop}? It will be dark when we get there.",
+  "q.pace-fast.options": "You're ahead of time. Add a stop?",
   "q.heat-water": "It's {t}°C now. Water at {place}, {d} m away?",
   "q.rest": "Bench in the shade {d} m ahead. Stop for 5 min?",
   "q.stop-closing": "{stop} closes at {hhmm}. Skip this stop?",
@@ -28,6 +30,11 @@ const en = {
   "ui.voiceOff": "Spoken questions: off",
   "answer.ok": "OK",
   "answer.shorten": "Shorten",
+  "answer.lit": "Continue on lit streets",
+  "answer.addNamed": "Add {place} · +{n} min",
+  "answer.option1": "{place} · {kind} · +{n} min",
+  "answer.option2": "{place2} · {kind2} · +{n2} min",
+  "answer.option3": "{place3} · {kind3} · +{n3} min",
   "answer.keepAll": "Keep all, add {n} min",
   "answer.notNow": "Not now",
   "answer.add": "Add it",
@@ -56,6 +63,8 @@ const he: Record<CompanionCopyKey, string> = {
   "q.pace-fast.noplace": "אתם מקדימים בכ-{n} דק׳. להאריך את ההליכה?",
   "q.toward-green": "פניתם לכיוון {park}. לבנות לולאה מכאן?",
   "q.sunset": "השקיעה בעוד {m} דק׳ ונשארו {r} דק׳ הליכה. לקצר כדי לסיים לפני החשכה?",
+  "q.sunset.drop": "השקיעה בעוד {m} דק׳. לוותר על {stop}? כשנגיע כבר יהיה חושך",
+  "q.pace-fast.options": "אתם מקדימים. להוסיף עצירה?",
   "q.heat-water": "עכשיו {t}°. יש מים ב־{place}, במרחק {d} מ׳. לעצור?",
   "q.rest": "ספסל בצל בעוד {d} מ׳. לעצור ל־5 דקות?",
   "q.stop-closing": "שעת הסגירה של {stop}: {hhmm}. לדלג על העצירה?",
@@ -71,6 +80,11 @@ const he: Record<CompanionCopyKey, string> = {
   "ui.voiceOff": "שאלות בקול: כבוי",
   "answer.ok": "הבנתי",
   "answer.shorten": "לקצר",
+  "answer.lit": "להמשיך ברחובות מוארים",
+  "answer.addNamed": "להוסיף את {place} · ‎+{n} דק׳",
+  "answer.option1": "{place} · {kind} · ‎+{n} דק׳",
+  "answer.option2": "{place2} · {kind2} · ‎+{n2} דק׳",
+  "answer.option3": "{place3} · {kind3} · ‎+{n3} דק׳",
   "answer.keepAll": "לשמור הכול ולהוסיף {n} דק׳",
   "answer.notNow": "לא עכשיו",
   "answer.add": "להוסיף",
@@ -99,6 +113,12 @@ export function isCompanionCopyKey(key: string): key is CompanionCopyKey {
   return Object.hasOwn(en, key);
 }
 
+/** What a kind of place is called on an option button. */
+const KIND_NAMES: Record<CopyLang, Record<string, string>> = {
+  en: { landmark: "landmark", museum: "museum", park: "park", food: "food", viewpoint: "viewpoint", religious: "sacred site", shopping: "shopping", entertainment: "entertainment", nature: "nature", other: "place" },
+  he: { landmark: "אתר", museum: "מוזיאון", park: "פארק", food: "אוכל", viewpoint: "נקודת תצפית", religious: "אתר דתי", shopping: "קניות", entertainment: "בילוי", nature: "טבע", other: "מקום" },
+};
+
 /** Fill `{placeholders}`; an unknown key returns the key (never throws). */
 export function companionText(
   lang: CopyLang,
@@ -106,9 +126,12 @@ export function companionText(
   vars: Record<string, string | number> = {},
 ): string {
   const template = isCompanionCopyKey(key) ? companionCopy[lang][key] : key;
-  return template.replace(/\{(\w+)\}/g, (m, name: string) =>
-    Object.hasOwn(vars, name) ? String(vars[name]) : m,
-  );
+  return template.replace(/\{(\w+)\}/g, (m, name: string) => {
+    if (!Object.hasOwn(vars, name)) return m;
+    const v = String(vars[name]);
+    // `kind`, `kind2`, `kind3` carry a category; the card shows its name.
+    return /^kind\d?$/.test(name) ? (KIND_NAMES[lang][v] ?? v) : v;
+  });
 }
 
 /** The question text key for a candidate (pace-slow without a droppable stop has its own). */
@@ -117,7 +140,9 @@ export function questionKey(
   ctx: Record<string, string | number>,
 ): CompanionCopyKey {
   if (kind === "pace-slow" && !ctx.stop) return "q.pace-slow.nostop";
+  if (kind === "pace-fast" && ctx.place2) return "q.pace-fast.options";
   if (kind === "pace-fast" && !ctx.place) return "q.pace-fast.noplace";
+  if (kind === "sunset" && ctx.stop) return "q.sunset.drop";
   if (kind === "stop-closing" && ctx.info) return "q.stop-closing.info";
   return `q.${kind}` as CompanionCopyKey;
 }

@@ -20,9 +20,13 @@ import {
   type HabitTickExtras,
   type HabitTickFacts,
 } from "./habit-ticker";
-import { paceCandidate, type PaceStop } from "./producers/pace";
+import { paceCandidate, type AddOffer, type PaceStop } from "./producers/pace";
 import { towardGreenCandidate } from "./producers/places";
 import { sunsetCandidate } from "./producers/sunset";
+import { sunsetMs } from "./sun";
+import { isClosedNow, isDayOnly } from "../night-fit";
+import { chooseShortenStop } from "../shorten-choice";
+import { isNight } from "../sun";
 
 /**
  * Pure glue between the planner screen and the companion modules: what to feed
@@ -108,7 +112,12 @@ export interface TickInput {
   remainingStops: PaceStop[];
   pace: PaceAdviceInput | null;
   /** A collection place worth adding when the walker is ahead of time. */
-  addPlace: { id: string; name: string; detourMin: number } | null;
+  addPlace: AddOffer | null;
+  /** The next best places, when they are close in value to `addPlace` (see `pickAddOptions`). */
+  addMore?: AddOffer[];
+  /** The walker's liked kinds, best first, and the kinds they said no to: the pace question's dropped stop follows them. */
+  preferredCategories?: AttractionCategory[];
+  dislikedCategories?: AttractionCategory[];
   conditions: ConditionsSnapshot | null;
   amenities: AmenityItem[];
   walkerAlongM: number | null;
@@ -125,6 +134,16 @@ export function buildCandidates(i: TickInput): Candidate[] {
   const out: Candidate[] = [];
   const droppable = [...i.remainingStops].reverse().find((s) => !s.pinned);
 
+  // Slow: which stop to offer for dropping. Only when the app knows the stops' kinds; else the last unpinned one.
+  const informed = i.remainingStops.length > 1 && i.remainingStops.every((s) => s.category !== undefined);
+  const sunsetAt = sunsetMs(i.nowMs, i.position.lat, i.position.lng);
+  const tasteDrop = informed
+    ? chooseShortenStop(
+        i.remainingStops.map((s) => ({ id: s.id, category: s.category!, pinned: s.pinned, dayOnly: s.dayOnly, arriveMin: s.arriveMin, savedM: s.savedM ?? 0 })),
+        { nowMs: i.nowMs, sunsetMs: sunsetAt, preferred: i.preferredCategories, disliked: i.dislikedCategories },
+      )
+    : null;
+
   if (i.pace) {
     const c = paceCandidate({
       advice: i.pace.advice,
@@ -134,6 +153,8 @@ export function buildCandidates(i: TickInput): Candidate[] {
       spareMin: i.pace.spareMin ?? undefined,
       remainingStops: i.remainingStops,
       addPlace: i.addPlace ?? undefined,
+      addMore: i.addMore,
+      dropStopId: tasteDrop ?? undefined,
       nowMs: i.nowMs,
     });
     if (c) out.push(c);
@@ -145,6 +166,7 @@ export function buildCandidates(i: TickInput): Candidate[] {
     remainingWalkMin: i.remainingWalkMin,
     dropStopId: droppable?.id,
     remainingStopCount: i.remainingStops.length,
+    remainingStops: i.remainingStops,
   });
   if (sunset) out.push(sunset);
 
@@ -327,27 +349,42 @@ export function interactionsFromItems(items: DiscoveryItem[]): WalkEndInput["int
   return out;
 }
 
-/** Add-offer: the best collection place the walker can afford to add right now. */
-export function pickAddPlace(
-  items: DiscoveryItem[],
-  args: {
-    speedMpm: number;
-    remainingWalkMin: number;
-    environment: WalkEnvironment;
-    /** Places already on the walk: offering one of those as "add" would add nothing. */
-    excludeIds?: readonly string[];
-    /** A distance the walker asked for: places farther than this from them are not offered. */
-    within?: { position: Coordinates; radiusM: number };
-    /** Kinds of place the walker said no to. */
-    excludeCategories?: readonly AttractionCategory[];
-  },
-): { id: string; name: string; detourMin: number } | null {
-  let best: DiscoveryItem | null = null;
+/** Rain this likely (percent, next hour) and the offer leans to a roof over the walker's head. Lower than the rain question's own 70. */
+export const RAIN_PREFERS_INDOOR_PCT = 50;
+/** A second or third place is shown only when its score is within this share of the best one's. */
+export const ADD_OPTION_CLOSE_SHARE = 0.15;
+export const ADD_OPTION_MAX = 3;
+const INDOOR: readonly AttractionCategory[] = ["food", "museum", "shopping"];
+
+export interface AddPickArgs {
+  speedMpm: number;
+  remainingWalkMin: number;
+  environment: WalkEnvironment;
+  /** Places already on the walk: offering one of those as "add" would add nothing. */
+  excludeIds?: readonly string[];
+  /** A distance the walker asked for: places farther than this from them are not offered. */
+  within?: { position: Coordinates; radiusM: number };
+  /** Kinds of place the walker said no to. */
+  excludeCategories?: readonly AttractionCategory[];
+  /** The fix: after dark a day-only place (park, viewpoint ...) is not offered. */
+  now?: { ms: number; position: Coordinates };
+  /** Chance of rain in the next hour (percent): when likely, indoor kinds lead. */
+  precipProbabilityPct?: number | null;
+  /** Kinds already on the rest of the walk: left out unless nothing else is left. */
+  avoidCategories?: readonly AttractionCategory[];
+}
+
+/** The candidates in order of preference: best first. Closed and (after dark) day-only places never appear. */
+function rankAddCandidates(items: DiscoveryItem[], args: AddPickArgs): DiscoveryItem[] {
+  const dark = args.now ? isNight(args.now.ms, args.now.position.lat, args.now.position.lng) : false;
+  let list: DiscoveryItem[] = [];
   for (const item of items) {
     if (item.tier !== "registered" || item.state !== "new" || item.frame === null) continue;
     if (args.excludeIds?.includes(item.id)) continue;
     if (args.excludeCategories?.includes(item.attraction.category)) continue;
     if (args.within && haversineDistance(args.within.position, item.attraction.coordinates) > args.within.radiusM) continue;
+    if (isClosedNow(item.attraction)) continue;
+    if (dark && isDayOnly(item.attraction, item.kind === "scenery")) continue;
     if (
       !canOfferAdd({
         lateralM: item.frame.lateralM,
@@ -359,7 +396,44 @@ export function pickAddPlace(
     ) {
       continue;
     }
-    if (best === null || item.score > best.score) best = item;
+    list.push(item);
   }
-  return best ? { id: best.attraction.id, name: best.attraction.name, detourMin: best.detourMin } : null;
+  // Stable: equal scores keep the order they came in.
+  list = list.map((item, i) => ({ item, i })).sort((a, b) => b.item.score - a.item.score || a.i - b.i).map((x) => x.item);
+  const rain = args.precipProbabilityPct;
+  if (typeof rain === "number" && rain >= RAIN_PREFERS_INDOOR_PCT) {
+    const indoor = list.filter((x) => INDOOR.includes(x.attraction.category));
+    if (indoor.length > 0) list = indoor;
+  }
+  if (args.avoidCategories && args.avoidCategories.length > 0) {
+    const fresh = list.filter((x) => !args.avoidCategories!.includes(x.attraction.category));
+    if (fresh.length > 0) list = fresh;
+  }
+  return list;
+}
+
+const offerOf = (i: DiscoveryItem): AddOffer => ({
+  id: i.attraction.id,
+  name: i.attraction.name,
+  detourMin: i.detourMin,
+  costMin: i.detourMin + i.attraction.avgVisitMinutes,
+  category: i.attraction.category,
+});
+
+/** Add-offer: the best collection place the walker can afford to add right now. */
+export function pickAddPlace(items: DiscoveryItem[], args: AddPickArgs): AddOffer | null {
+  const best = rankAddCandidates(items, args)[0];
+  return best ? offerOf(best) : null;
+}
+
+/**
+ * The best place first, then (up to 3 in all) the ones whose score is within `ADD_OPTION_CLOSE_SHARE` of it: the
+ * walker is asked to choose only when the choice is real.
+ */
+export function pickAddOptions(items: DiscoveryItem[], args: AddPickArgs): AddOffer[] {
+  const ranked = rankAddCandidates(items, args);
+  if (ranked.length === 0) return [];
+  const top = ranked[0].score;
+  const close = ranked.slice(1).filter((x) => top - x.score <= Math.abs(top) * ADD_OPTION_CLOSE_SHARE);
+  return [ranked[0], ...close].slice(0, ADD_OPTION_MAX).map(offerOf);
 }

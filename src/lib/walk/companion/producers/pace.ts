@@ -1,9 +1,28 @@
+import type { AttractionCategory } from "@/lib/types";
+
 import type { Answer, Candidate } from "../companion-types";
 
 export interface PaceStop {
   id: string;
   name: string;
   pinned?: boolean;
+  /** What the app knows of the stop; absent in older callers. */
+  category?: AttractionCategory;
+  /** A park, viewpoint ...: not worth reaching in the dark. */
+  dayOnly?: boolean;
+  /** Minutes from now until the walker reaches it. */
+  arriveMin?: number | null;
+  /** Walking metres saved by dropping it. */
+  savedM?: number;
+}
+
+/** One place the fast walker may add. `costMin` is the place's own cost: detour plus the visit. */
+export interface AddOffer {
+  id: string;
+  name: string;
+  detourMin: number;
+  costMin?: number;
+  category?: AttractionCategory;
 }
 
 export interface PaceProducerInput {
@@ -22,8 +41,14 @@ export interface PaceProducerInput {
   spareMin?: number;
   /** Stops still ahead, in visit order. */
   remainingStops: PaceStop[];
+  /**
+   * Slow only: the stop to offer for dropping (chosen by taste, see `chooseShortenStop`); absent = the last unpinned one.
+   */
+  dropStopId?: string;
   /** Fast only: a collection place worth adding. */
-  addPlace?: { id: string; name: string; detourMin: number };
+  addPlace?: AddOffer;
+  /** Fast only: the next best places when they are close in value to `addPlace` (at most 2). */
+  addMore?: AddOffer[];
   nowMs: number;
   ttlMs?: number;
 }
@@ -52,7 +77,9 @@ export function paceCandidate(input: PaceProducerInput): Candidate | null {
     // Never offer to drop the only stop left: an empty list makes the planner rediscover.
     const droppable =
       input.remainingStops.length > 1
-        ? [...input.remainingStops].reverse().find((s) => !s.pinned)
+        ? input.dropStopId
+          ? input.remainingStops.find((s) => s.id === input.dropStopId && !s.pinned)
+          : [...input.remainingStops].reverse().find((s) => !s.pinned)
         : undefined;
     const extendMin = Math.max(1, Math.round(overrunMin));
     const shorten: Answer = {
@@ -89,16 +116,46 @@ export function paceCandidate(input: PaceProducerInput): Candidate | null {
       context: { n: Math.round(spareMin) },
     };
   }
+  const more = (input.addMore ?? []).slice(0, 2);
+  const cost = (o: AddOffer) => Math.max(1, Math.round(o.costMin ?? o.detourMin));
+  if (more.length === 0) {
+    return {
+      kind: "pace-fast",
+      urgency: 1,
+      value: Math.min(1, spareMin / 30),
+      answers: [
+        { id: "add", label: "answer.add", operator: { op: "add-place", placeId: input.addPlace.id } },
+        lengthen,
+        finishEarly,
+      ],
+      expiresAtMs,
+      context: { place: input.addPlace.name, d: cost(input.addPlace) },
+    };
+  }
+  // Close in value: the walker picks. Each answer names its place; the first is the best one.
+  const offers = [input.addPlace, ...more];
+  const context: Record<string, string | number> = {};
+  offers.forEach((o, i) => {
+    const n = i === 0 ? "" : String(i + 1);
+    context[`place${n}`] = o.name;
+    context[`kind${n}`] = o.category ?? "other";
+    context[`n${n}`] = cost(o);
+  });
+  context.d = cost(input.addPlace);
   return {
     kind: "pace-fast",
     urgency: 1,
     value: Math.min(1, spareMin / 30),
     answers: [
-      { id: "add", label: "answer.add", operator: { op: "add-place", placeId: input.addPlace.id } },
+      ...offers.map((o, i): Answer => ({
+        id: i === 0 ? "add" : `add${i + 1}`,
+        label: `answer.option${i + 1}`,
+        operator: { op: "add-place", placeId: o.id },
+      })),
       lengthen,
       finishEarly,
     ],
     expiresAtMs,
-    context: { place: input.addPlace.name, d: Math.max(1, Math.round(input.addPlace.detourMin)) },
+    context,
   };
 }
