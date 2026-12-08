@@ -164,6 +164,7 @@ import {
   type RejoinOutcome,
 } from "@/lib/walk/rejoin";
 import { walkCopy } from "@/lib/walk/walk-copy";
+import { routeNoStopWalk, stopsAfterRemoval } from "@/lib/walk/remove-stop";
 import { WalkRecorder } from "@/lib/walk/walk-recorder";
 import { gpsDebug } from "@/lib/geo/gps-debug";
 import type { LocateState } from "@/lib/geo/locate";
@@ -1805,6 +1806,13 @@ export function WalkPlannerApp({
   // The result line on the walk sheet (visible on a phone, unlike the Details log).
   const [walkNotice, setWalkNotice] = useState<(Omit<WalkNotice, "action"> & { undo?: boolean; onUndo?: () => void; placeIds?: string[]; dropIds?: string[]; snapshot?: PlanSnapshot | null }) | null>(null);
   const noticeSeqRef = useRef(0);
+  // The Plan screen's own line (before the walk starts): what a stop removal did, with Undo when it changed the walk.
+  const [planNotice, setPlanNotice] = useState<{ id: number; text: string; tone: "ok" | "warn"; onUndo?: () => void } | null>(null);
+  useEffect(() => {
+    if (!planNotice) return;
+    const timer = window.setTimeout(() => setPlanNotice(null), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [planNotice]);
   const showWalkNotice = (text: string, tone: "ok" | "warn", undo = false, placeIds?: string[], dropIds?: string[], snapshot?: PlanSnapshot | null) => {
     noticeSeqRef.current += 1;
     setWalkNotice({ id: noticeSeqRef.current, text, tone, undo, placeIds, dropIds, snapshot });
@@ -4255,6 +4263,103 @@ export function WalkPlannerApp({
     setWishlist((current) => (current.some((a) => a.id === place.id) ? current : [...current, place]));
   };
 
+  // The planned walk exactly as a snapshot had it (Undo of a removal, or a removal that could not be built).
+  const restorePlannedWalk = (snap: PlanSnapshot, pins: string[], saved: Promise<string | null> | null) => {
+    walkInputRef.current = snap.input;
+    setLastWalkInput(snap.input);
+    routeRulesRef.current = snap.routeRules;
+    setActiveAccess((snap.routeRules as { access?: unknown } | undefined)?.access);
+    savedWalkIdRef.current = saved;
+    setWalkPlanError(null);
+    showPlan(snap.plan, snap.geometry, true);
+    pinnedAttractionIdsRef.current = pins;
+    setPinnedAttractionIds(pins);
+  };
+
+  // "Remove from walk" on a stop's map popup, before the walk starts: the same walk without that stop (other stops,
+  // their order, start, end and route rules as they were). The last stop becomes a short walk with no stops.
+  const removeStopFromPlannedWalk = async (stopId: string) => {
+    const plan = walkPlanRef.current;
+    const input = walkInputRef.current;
+    const before = captureChatEditSnapshot();
+    const removed = plan?.orderedAttractions.find((a) => a.id === stopId);
+    if (!plan || !input || !before || !removed || removed.tags?.destination === "1" || walkPhaseRef.current !== "planned" || cancelBuildRef.current !== null) return;
+    const t = walkCopy.notice[uiLang === "he" ? "he" : "en"];
+    const pinsBefore = pinnedAttractionIdsRef.current;
+    const savedBefore = savedWalkIdRef.current;
+    const undo = () => {
+      restorePlannedWalk(before, pinsBefore, savedBefore);
+      setPlanNotice(null);
+    };
+    const say = (text: string, tone: "ok" | "warn", withUndo: boolean) => {
+      noticeSeqRef.current += 1;
+      setPlanNotice({ id: noticeSeqRef.current, text, tone, onUndo: withUndo ? undo : undefined });
+    };
+    const { kept, last } = stopsAfterRemoval(plan.orderedAttractions, stopId);
+    const pinsAfter = pinsBefore.filter((id) => id !== stopId);
+    if (last) {
+      const pick = await routeNoStopWalk({ origin: input.origin, endAnchor: input.endAnchor, walkingPaceMinPerKm: input.walkingPaceMinPerKm }, plan.totalMinutes);
+      // The walk on screen changed while that was being routed: leave it alone.
+      if (walkPlanRef.current !== plan || walkPhaseRef.current !== "planned") return;
+      if (!pick) {
+        say(t.removeFailed, "warn", false);
+        return;
+      }
+      const shortWalk: WalkPlan = { orderedAttractions: [], segments: [], totalDistanceMeters: pick.distanceM, totalMinutes: pick.minutes, feasible: true, droppedAttractions: [], geometry: pick.geometry };
+      const next = { ...input, availableMinutes: Math.max(1, Math.round(pick.minutes)) };
+      walkInputRef.current = next;
+      setLastWalkInput(next);
+      showPlan(shortWalk, pick.geometry, true);
+      pinnedAttractionIdsRef.current = [];
+      setPinnedAttractionIds([]);
+      say(t.removedNoStops(removed.name), "ok", true);
+      return;
+    }
+    const requestBefore = buildWalkRequestIdRef.current;
+    const built = await handleBuildWalk(input, { keepAttractions: kept, fixedOrder: true, aiDecided: true, fillRemainingTime: false });
+    if (built) {
+      keepPinned(pinsAfter, built);
+      say(t.removed(removed.name), "ok", true);
+    } else if (buildWalkRequestIdRef.current === requestBefore + 1) {
+      // Our build failed and nothing newer replaced it: the walk on screen goes back to what it was.
+      restorePlannedWalk(before, pinsBefore, savedBefore);
+      say(t.removeFailed, "warn", false);
+    }
+  };
+
+  // "Remove from walk" while walking: the chat's removal (notice with Undo); the last stop ahead takes the way back instead.
+  const removeStopMidWalk = async (stopId: string) => {
+    const state = midWalkRebuildState();
+    const stops = state?.currentAttractions ?? [];
+    const removed = stops.find((a) => a.id === stopId);
+    if (!state || !removed) return;
+    const t = walkCopy.notice[uiLang === "he" ? "he" : "en"];
+    if (midWalkRebuildInFlightRef.current) {
+      showWalkNotice(t.stillUpdating, "warn");
+      return;
+    }
+    if (!stopsAfterRemoval(stops, stopId).last) {
+      runDropStopsRebuild([stopId], undefined, true);
+      return;
+    }
+    const newlyDropped = !droppedStopIdsRef.current.has(stopId);
+    droppedStopIdsRef.current.add(stopId);
+    if (await runHeadBack()) showWalkNotice(t.removedNoStops(removed.name), "ok", true, undefined, newlyDropped ? [stopId] : undefined);
+    else if (newlyDropped) droppedStopIdsRef.current.delete(stopId);
+  };
+
+  // The stop popup's button. The tap that opened the popup just pinned the stop: take that pin off first.
+  const removeStopFromMap = (stopId: string) => {
+    if (walkPhaseRef.current === "walking") {
+      const pins = pinnedAttractionIdsRef.current.filter((id) => id !== stopId);
+      pinnedAttractionIdsRef.current = pins;
+      setPinnedAttractionIds(pins);
+      void removeStopMidWalk(stopId);
+    } else {
+      void removeStopFromPlannedWalk(stopId);
+    }
+  };
+
   // "From saved places": all picked places join the wishlist; a planned walk is rebuilt once with them.
   const addSavedPlacesToWalk = (places: Attraction[]) => {
     const plan = walkPlanRef.current;
@@ -5619,6 +5724,16 @@ export function WalkPlannerApp({
                   {uiLang === "he" ? (walkBookmarked ? "נשמר להמשך" : "שמירה להמשך") : walkBookmarked ? "Saved for later" : "Save for later"}
                 </Button>
               )}
+              {walkPhase === "planned" && planNotice && (
+                <Card className={`space-y-2 ${planNotice.tone === "warn" ? "border-amber-300! bg-amber-50!" : ""}`}>
+                  <p className="text-sm">{planNotice.text}</p>
+                  {planNotice.onUndo && (
+                    <Button variant="secondary" onClick={planNotice.onUndo}>
+                      {walkCopy.notice[uiLang === "he" ? "he" : "en"].undo}
+                    </Button>
+                  )}
+                </Card>
+              )}
               {/* Pinned stop no longer fits the remaining time — ask, don't drop it */}
               {pinnedTimeWarning && (
                 <Card className="space-y-2 border-amber-300! bg-amber-50!">
@@ -6259,6 +6374,8 @@ export function WalkPlannerApp({
           // exists at all, because until then the markers on screen may be
           // hand-drawn waypoints whose ids no pin means anything against.
           onTogglePin={walkPlan && !walkPreview ? toggleAttractionPin : undefined}
+          onRemoveStop={walkPlan && !walkPreview ? removeStopFromMap : undefined}
+          visitedIds={visitedAttractionIds}
           hudInset={walkMode}
           mapType={mapType}
           nextStopId={walkMode ? (stopsAhead(waypoints, visitedAttractionIds)[0]?.id ?? null) : undefined}
