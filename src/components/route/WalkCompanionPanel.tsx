@@ -586,14 +586,7 @@ export function WalkCompanionPanel({
         </>
       )}
 
-      {chatOnly && (
-        <>
-          {/* Signed in: the chat above builds the walk; the settings stay here. */}
-          <WalkSettingsPanel settings={walkSettings} onChange={onWalkSettingsChange} lang={lang} />
-          <StandingFactsPanel isSignedIn={isSignedIn} learnPreferences={walkSettings.preferenceLearningEnabled} lang={lang} />
-          {moreSlot}
-        </>
-      )}
+      {/* Signed in: the chat above builds the walk; the settings, the saved places and the display switches are under its "More". */}
 
       <div className="space-y-3 px-4 pb-4 pt-[14px] empty:hidden">
         {formError && <p className="rounded-[6px] bg-rose-50 px-3 py-2 text-[13px] text-rose-700">{formError}</p>}
@@ -622,7 +615,7 @@ export function WalkCompanionPanel({
           <Button onClick={() => onStopWalk?.()} variant="danger" fullWidth>
             {t.endWalk}
           </Button>
-        ) : walkPlanReady ? (
+        ) : walkPlanReady && !chatOnly ? (
           <Button onClick={() => onStartWalk?.()} disabled={isLoading} fullWidth>
             {t.startWalk}
           </Button>

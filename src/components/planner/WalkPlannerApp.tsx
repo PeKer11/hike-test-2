@@ -23,6 +23,9 @@ import { WORLDCOVER_ATTRIBUTION } from "@/lib/types/landcover";
 import { DisplaySection, MapOptionsCard } from "@/components/map/MapOptionsCard";
 import { WalkSectionTitle, WalkSlot } from "@/components/walk/WalkDetails";
 import { WalkSettingsPanel } from "@/components/WalkSettingsPanel";
+import { StandingFactsPanel } from "@/components/StandingFactsPanel";
+import { MoreRow, MoreSeg } from "@/components/ui/MoreSheet";
+import { BaseMapRow, DayNightRow, RowIcon } from "@/components/planner/MoreRows";
 import {
   HikeSearchPanel,
   PlacePromptPanel,
@@ -103,7 +106,7 @@ import {
 import type { Coordinates, Waypoint } from "@/lib/types";
 import { calculateViaDirections } from "@/lib/optimization/route-planner";
 import type { SavedStop, SavedWalk } from "@/lib/walks/saved-walks";
-import { haversineDistance } from "@/lib/utils/geo";
+import { formatDistance, haversineDistance } from "@/lib/utils/geo";
 import { DEFAULT_PACE_MIN_PER_KM } from "@/lib/walk/pace";
 import { visitMinutes } from "@/lib/assistant/state";
 import type { WalkSettings } from "@/lib/types/walk-settings";
@@ -167,7 +170,7 @@ import { walkCopy } from "@/lib/walk/walk-copy";
 import { routeNoStopWalk, stopsAfterRemoval } from "@/lib/walk/remove-stop";
 import { orsViaRouter, spliceStopIntoWalk } from "@/lib/walk/add-stop-splice";
 import { emptyVersions, recordVersion, replaceCurrentVersion, selectVersion, showsVersionBar, versionKey, type PlanVersions } from "@/lib/walk/plan-versions";
-import { PlanVersionsBar } from "@/components/planner/PlanVersionsBar";
+import { PlanVersionStepper, PlanVersionsBar } from "@/components/planner/PlanVersionsBar";
 import { WalkRecorder } from "@/lib/walk/walk-recorder";
 import { gpsDebug } from "@/lib/geo/gps-debug";
 import type { LocateState } from "@/lib/geo/locate";
@@ -390,6 +393,9 @@ export function WalkPlannerApp({
   const [promptText, setPromptText] = useState("");
   const findPromptRef = useRef<(() => Promise<void>) | null>(null);
   const [openMoreTick, setOpenMoreTick] = useState(0);
+  const [startTick, setStartTick] = useState(0);
+  const [moreBriefOpen, setMoreBriefOpen] = useState(false);
+  const [themePreset, setThemePreset] = useState<{ id: string; tick: number } | null>(null);
   const [hikeSearchOriginInput, setHikeSearchOriginInput] = useState({
     lat: "31.7683",
     lng: "35.2137",
@@ -5333,6 +5339,80 @@ export function WalkPlannerApp({
       lang={uiLang === "he" ? "he" : "en"}
     />
   );
+  const planLang = uiLang === "he" ? "he" : "en";
+  const planCopy = PLAN_COPY[planLang];
+  // Route ready: the header carries the totals once, the one Start and the Save.
+  const readyPlan = isSignedIn && !walkMode && !isAdvancedOpen && walkPlan && walkPlan.orderedAttractions.length > 0 ? walkPlan : null;
+  const planHeader = (
+    <div className="relative isolate overflow-hidden border-b-[1.5px] border-[var(--tk-lip)] bg-cream">
+      <div aria-hidden className="tk-art-city absolute inset-0 -z-10" />
+      <div className={`relative mx-auto max-w-[440px] px-4 pb-4 pt-[max(12px,env(safe-area-inset-top))] ${readyPlan ? "min-h-[196px]" : "min-h-[176px]"}`}>
+        {!compact && (
+          /* The mark stays on the left in Hebrew too; the start chip is the other end of the row. */
+          <div dir="ltr" className="flex h-11 items-center justify-between gap-2">
+            <Link href="/" className="w-fit text-[#FFF7EC] [text-shadow:0_1px_10px_rgba(60,20,6,0.55)]">
+              <TraikeLockup />
+            </Link>
+            <div className="flex min-w-0 max-w-[64%] justify-end">
+              <LocationChip
+                lang={planLang}
+                onClick={() => {
+                  setIsAdvancedOpen(false);
+                  setOpenMoreTick((n) => n + 1);
+                  setStartTick((n) => n + 1);
+                }}
+              />
+            </div>
+          </div>
+        )}
+        {readyPlan ? (
+          <div className="tk-arrive relative mt-2 text-[#FFF7EC] [text-shadow:0_1px_10px_rgba(60,20,6,0.55)]" data-testid="plan-header-totals">
+            <p className="flex items-baseline gap-2 leading-none">
+              <b className="font-display text-[64px] font-normal tabular-nums">{Math.round(readyPlan.totalMinutes)}</b>
+              <span className="text-[20px] font-semibold">{planCopy.minShort}</span>
+            </p>
+            <p className="mt-1 text-[16px] font-semibold tabular-nums">
+              {planCopy.meta(formatDistance(readyPlan.totalDistanceMeters, planLang), readyPlan.orderedAttractions.length, Math.round(readyPlan.segments.reduce((sum, seg) => sum + seg.walkingMinutes, 0)))}
+            </p>
+          </div>
+        ) : (
+          <h1 dir="auto" className="mt-3 whitespace-nowrap text-start font-display text-[26px] font-normal leading-[1.12] text-[#FFF7EC] [text-shadow:0_1px_10px_rgba(60,20,6,0.55)]">
+            {isAdvancedOpen ? planCopy.advanced : planCopy.where}
+          </h1>
+        )}
+        {readyPlan ? (
+          <div className="relative mt-3 flex gap-2 pe-[92px]">
+            <button type="button" onClick={() => handleStartWalk()} disabled={isWalkPlanLoading} className={`${BTN} min-w-0 flex-1`}>
+              {planCopy.startWalkShort}
+            </button>
+            {isSignedIn && savedWalkIdRef.current ? (
+              <button
+                type="button"
+                disabled={walkBookmarked}
+                onClick={() => {
+                  setWalkBookmarked(true);
+                  void savedWalkIdRef.current
+                    ?.then((id) => (id ? updateWalk(id, { status: "saved" }) : false))
+                    .then(() => setWalksVersion((v) => v + 1));
+                }}
+                className="tk-btn tk-btn-secondary shrink-0 !min-h-[52px]"
+              >
+                {walkBookmarked ? planCopy.saved : planCopy.save}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {!isAdvancedOpen && !compact ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src="/images/traike/guide-cut.png"
+            alt={uiLang === "he" ? "המדריך של Traike" : "Traike walking guide"}
+            className="pointer-events-none absolute bottom-0 end-3 h-[112px] w-[75px] object-cover object-bottom ltr:-scale-x-100 [filter:drop-shadow(0_6px_10px_rgba(60,20,5,.35))] [mask-image:linear-gradient(180deg,#000_82%,transparent_100%)]"
+          />
+        ) : null}
+      </div>
+    </div>
+  );
   const directionSheet = optionsOffer ? (
     <DirectionOptionsSheet
       options={optionsOffer.options.map((o) => ({
@@ -5367,6 +5447,7 @@ export function WalkPlannerApp({
         />
       ) : null}
       <div className={`flex h-full w-full flex-col ${walkMode ? "@4xl:flex-row" : "@3xl:flex-row"}`}>
+      {!walkMode && !hubTab && !mapFull ? <div className="order-none shrink-0 @3xl:hidden">{planHeader}</div> : null}
       {/* The aside stays mounted through a walk (form state survives). On a
           narrow frame it is hidden until "Details" lifts it as a bottom sheet;
           from @4xl up it is simply the sidebar it always was. */}
@@ -5407,53 +5488,8 @@ export function WalkPlannerApp({
             </button>
           </div>
         )}
-        <div className={`${walkMode || hubTab ? "hidden " : ""}relative isolate overflow-hidden bg-cream`}>
-          {/* Round 13 header: the terracotta-washed Jaffa photo, the mark, one title line, the guide and his chat card; it melts into the cream sheet. Shorter on a phone, where the map is above it and the chat must show below. */}
-          <div aria-hidden className="tk-art-city absolute inset-0 -z-10" />
-          <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-[34%] bg-gradient-to-b from-transparent to-cream" />
-          <div className={`relative mx-auto max-w-[440px] px-4 pt-[max(14px,env(safe-area-inset-top))] ${!isAdvancedOpen && !compact ? "h-[214px] @3xl:h-[330px]" : ""}`}>
-            {!compact && (
-              /* The mark stays on the left in Hebrew too; the start chip is the other end of the row. */
-              <div dir="ltr" className="flex h-9 items-center justify-between gap-2">
-                <Link href="/" className="w-fit text-[#FFF7EC] [text-shadow:0_1px_10px_rgba(60,20,6,0.55)]">
-                  <TraikeLockup />
-                </Link>
-                <div className="flex min-w-0 max-w-[64%] justify-end">
-                  <LocationChip
-                    lang={uiLang === "he" ? "he" : "en"}
-                    onClick={() => {
-                      setIsAdvancedOpen(false);
-                      setOpenMoreTick((n) => n + 1);
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-            <h1 dir="auto" className="mt-3 whitespace-nowrap text-start font-display text-[26px] font-normal leading-[1.12] text-[#FFF7EC] [text-shadow:0_1px_10px_rgba(60,20,6,0.55)]">
-              {isAdvancedOpen ? PLAN_COPY[uiLang === "he" ? "he" : "en"].advanced : PLAN_COPY[uiLang === "he" ? "he" : "en"].where}
-            </h1>
-            {!isAdvancedOpen && !compact ? (
-              <div dir="ltr" className="relative start-4 flex items-end gap-3">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/traike/guide-cut.png"
-                  alt={uiLang === "he" ? "המדריך של Traike" : "Traike walking guide"}
-                  className="pointer-events-none -mb-[14px] h-[118px] w-[79px] flex-none @3xl:h-[204px] @3xl:w-[136px] object-cover object-bottom [filter:drop-shadow(0_6px_10px_rgba(60,20,5,.35))] [mask-image:linear-gradient(180deg,#000_82%,transparent_100%)]"
-                />
-                <div dir={uiLang === "he" ? "rtl" : "ltr"} className="relative mb-3 flex-1 rounded-[6px] border border-tk-hair bg-cream px-[13px] py-[11px] shadow-[0_2px_0_var(--tk-lip)] before:absolute before:bottom-4 before:-left-[7px] before:h-3 before:w-3 before:rotate-45 before:border-b before:border-s before:border-tk-hair before:bg-cream before:content-['']">
-                  <h2 className="font-app-serif text-[18px] font-semibold leading-[1.18] text-tk-ink">
-                    {PLAN_COPY[uiLang === "he" ? "he" : "en"].chatTitle}
-                  </h2>
-                  <p className="mt-[2px] font-app-sans text-[16px] leading-[1.32] text-tk-sage">
-                    {PLAN_COPY[uiLang === "he" ? "he" : "en"].chatBody}
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="h-5" />
-            )}
-          </div>
-        </div>
+        {/* Round 14: from @3xl the header sits at the top of the sidebar; on a phone it is the screen's first row, above the map. */}
+        {!walkMode && !hubTab ? <div className="hidden @3xl:block">{planHeader}</div> : null}
 
         {walksScreen && <WalksBand lang={uiLang === "he" ? "he" : "en"} summary={walksSummary} />}
         {hubTab && !walksScreen && (
@@ -5651,7 +5687,7 @@ export function WalkPlannerApp({
                 /></ScreenBoundary>}
               {/* "contents" keeps the plan column's layout; hidden keeps the chat and form mounted. */}
               <div className={sideTab === "plan" || !isSignedIn || walkMode ? "contents" : "hidden"}>
-              {!walkMode && walkPhase === "planned" && showsVersionBar(versions) && (
+              {!walkMode && !isSignedIn && walkPhase === "planned" && showsVersionBar(versions) && (
                 <PlanVersionsBar
                   items={versions.items}
                   currentId={versions.currentId}
@@ -5660,157 +5696,6 @@ export function WalkPlannerApp({
                   onSelect={switchToVersion}
                 />
               )}
-              {isSignedIn && (
-                // Stays mounted while walking so the conversation continues; collapsed then, so it never pushes End Walk down.
-                <WalkSlot walking={walkMode} order={15}>
-                <details className={walkMode ? "rounded-tk-card bg-tk-card shadow-tk-card" : "[&>summary]:hidden"} open={!walkMode || chatOpen}
-                  onToggle={(e) => { if (walkMode) setChatOpen(e.currentTarget.open); }}>
-                <summary className="cursor-pointer px-4 py-2.5 font-brand text-sm font-semibold text-tk-ink">{uiLang === "he" ? "צ׳אט עם Traike · תכנון מחדש" : "Chat with Traike · re-plan"}</summary>
-                <ScreenBoundary name="assistant-chat" {...guard}><AssistantChat
-                  originIsHere={originIsHere}
-                  fullScreen={chatFull}
-                  onFullScreenChange={setChatFull}
-                  lang={uiLang === "he" ? "he" : "en"}
-                  prefill={chatPrefill}
-                  resetTick={chatResetTick}
-                  onEnableLearning={() => setWalkSettings({ learningConsent: "granted", preferenceLearningEnabled: true })}
-                  onClear={handleClearAll}
-                  origin={currentPosition ?? mapClickedCoords ?? null}
-                  isBuilding={isWalkPlanLoading}
-                  onPlacesChange={setPreviewPlaces}
-                  queuedPlaces={
-                    walkMode
-                      ? // Mid-walk Sol must see the walk it is changing: the stops still ahead, then any queued saved place.
-                        [
-                          ...(walkPlan?.orderedAttractions ?? []).filter((a) => !visitedAttractionIds.includes(a.id)),
-                          ...wishlist.filter((w) => !(walkPlan?.orderedAttractions ?? []).some((a) => a.id === w.id)),
-                        ].map((p) => ({ name: p.name, coordinates: p.coordinates }))
-                      : wishlist.map((w) => ({ name: w.name, coordinates: w.coordinates }))
-                  }
-                  walking={walkMode}
-                  onFocusPlace={(coordinates) => {
-                    // A tapped place is shown on the map, so full screen gets out of the way first.
-                    setChatFull(false);
-                    focusOn(coordinates, 17);
-                  }}
-                  walkReady={walkPhase === "planned"}
-                  onSetOrigin={(coordinates, source) => {
-                    setOriginIsHere(source === "here");
-                    setCurrentPosition(coordinates);
-                    focusOn(coordinates, 14);
-                  }}
-                  onFocusArea={(coordinates) => focusOn(coordinates, 12)}
-                  onStart={(simulate) => {
-                    if (!simulate) void requestCompassPermission(); // inside the tap: iOS only asks for the compass there
-                    setIsSimulating(simulate);
-                    setStartRequested(true);
-                  }}
-                  onBuild={(build: AssistantBuild) => {
-                    // The chat may have found a queued place under its own id and a different name; hand it
-                    // back the saved place's identity so the planner and the picker know it is that place.
-                    const savedFor = (s: Attraction) =>
-                      wishlistRef.current.find((w) => w.id === s.id || haversineDistance(s.coordinates, w.coordinates) <= 40);
-                    const stops = build.stops.map((s) => {
-                      const w = savedFor(s);
-                      return w ? { ...s, id: w.id } : s; // keep the chat's coordinates: its checked route passes through them
-                    });
-                    // Mid-walk: rebuild from where the walker is, with the time that is left — not from the chat's first start.
-                    const midWalk = walkPhaseRef.current === "walking" ? midWalkRebuildState() : null;
-                    if (midWalk) {
-                      // What the walker just stated to Sol is part of the walk's constraints too.
-                      applyPlanOps([
-                        ...(build.timeExplicit ? [{ op: "set_budget" as const, minutes: build.availableMinutes }] : []),
-                        ...(build.endExplicit && build.maxEndDistanceFromOriginMeters !== undefined ? [{ op: "set_loop" as const, on: build.maxEndDistanceFromOriginMeters === 0 }] : []),
-                        ...(build.excludedCategories ?? []).map((category) => ({ op: "exclude_category" as const, category })),
-                      ]);
-                      // Sol already holds the walk's stops (the queued saved places it was shown are in `stops` when it kept them):
-                      // adding the wishlist on top would bring back a place the walker just asked to drop.
-                      const { input, options } = buildOptionRebuildRequest(midWalk, stops, build.timeExplicit ? { minutesFromNow: build.availableMinutes } : undefined);
-                      // "I walk 2 km/h": Sol's stated pace re-times the walk. "End back where I started" (0) or "finish within N km" is
-                      // applied too (a loop also sends the real start as returnTo, see the build body).
-                      const sized: WalkCompanionInput = {
-                        ...input,
-                        // A loop the walker asked for (here or in the walk chat) stays a loop.
-                        ...(planStateRef.current?.hard.loop ? { maxEndDistanceFromOriginMeters: 0 } : {}),
-                        ...(build.paceExplicit ? { walkingPaceMinPerKm: build.walkingPaceMinPerKm } : {}),
-                        ...(build.endExplicit && build.maxEndDistanceFromOriginMeters !== undefined ? { maxEndDistanceFromOriginMeters: build.maxEndDistanceFromOriginMeters } : {}),
-                      };
-                      return handleBuildWalk(
-                        // Sol's stops are pinned so the optimizer cannot drop them.
-                        sized,
-                        {
-                          ...options,
-                          pinnedIds: Array.from(new Set([...(options.pinnedIds ?? []), ...stops.map((s) => s.id)])),
-                          fixedOrder: build.fixedOrder,
-                          aiDecided: true,
-                          routeRules: build.routeRules,
-                          validate: (p) => planRefusal(p),
-                        },
-                      ).then((p) => p !== null);
-                    }
-                    setOriginIsHere(false);
-                    setCurrentPosition(build.origin);
-                    focusOn(build.origin, 14);
-                    // A time the walker stated before the walk is its budget once it starts.
-                    if (build.timeExplicit) statedBudgetRef.current = build.availableMinutes;
-                    statedExcludedRef.current = build.excludedCategories ?? [];
-                    appLoopRef.current = build.appLoop === true;
-                    return handleBuildWalk(
-                      {
-                        origin: build.origin,
-                        availableMinutes: build.availableMinutes,
-                        walkingPaceMinPerKm: build.walkingPaceMinPerKm,
-                        radiusMeters: build.radiusMeters,
-                        maxEndDistanceFromOriginMeters: build.maxEndDistanceFromOriginMeters,
-                      },
-                      // Only the stops Sol checked: the queued saved places were shown to it every turn, so one it left out
-                      // did not fit (or was refused); adding it back here would build a walk nobody checked.
-                      { keepAttractions: stops, pinnedIds: stops.map((s) => s.id), chatPins: true, fixedOrder: build.fixedOrder, presetGeometry: build.geometry, presetAccess: build.routeRules?.access, aiDecided: true, fillRemainingTime: false, routeRules: build.routeRules, autoResume: walkPhaseRef.current === "walking" },
-                    ).then((p) => p !== null);
-                  }}
-                  getCurrentWalk={() => {
-                    const toStop = (a: Attraction) => {
-                      const placeId = googlePlaceId(a);
-                      return { name: a.name, coordinates: a.coordinates, category: a.category, ...(placeId ? { placeId } : {}) };
-                    };
-                    const saved = walkPreview?.walk;
-                    if (saved) {
-                      return { source: "saved", start: saved.start, stops: saved.stops.map((st) => ({ name: st.name, coordinates: { lat: st.lat, lng: st.lng }, category: st.category, ...(st.placeId ? { placeId: st.placeId } : {}) })), totalMin: saved.totalMin ?? undefined };
-                    }
-                    const plan = walkPlanRef.current;
-                    const input = walkInputRef.current;
-                    if (!plan || !input) return null;
-                    if (walkPhaseRef.current === "walking") {
-                      const elapsed = legElapsedMin();
-                      return {
-                        source: "walking",
-                        // Where the walk began: after a rebuild `input.origin` is only where it was rebuilt.
-                        start: walkStartPointRef.current ?? input.endAnchor ?? input.origin,
-                        stops: plan.orderedAttractions.filter((a) => !visitedAttractionIds.includes(a.id)).map(toStop),
-                        totalMin: Math.round(plan.totalMinutes),
-                        remainingMin: Math.max(0, Math.round(Math.min(input.availableMinutes, plan.totalMinutes) - elapsed)),
-                        pace: {
-                          plannedMinPerKm: input.walkingPaceMinPerKm,
-                          ...(sustainedKmh() != null ? { measuredKmh: sustainedKmh() as number } : {}),
-                          ...(walkStats?.timeToFinishMin != null && input.availableMinutes < 480 ? { spareMin: input.availableMinutes - (walkStats.elapsedMin + walkStats.timeToFinishMin) } : {}),
-                        },
-                        // What the walker asked of this walk: Sol keeps its changes inside it.
-                        ...(planStateRef.current
-                          ? (() => {
-                              const ps = planStateRef.current;
-                              const left = remainingBudgetMin(ps, Date.now());
-                              return { constraints: { ...(left !== undefined ? { budgetLeftMin: Math.round(left) } : {}), ...(ps.hard.loop ? { loop: true } : {}), excludedCategories: ps.hard.excludedCategories } };
-                            })()
-                          : {}),
-                      };
-                    }
-                    return { source: "plan", start: input.origin, stops: plan.orderedAttractions.map(toStop), totalMin: Math.round(plan.totalMinutes) };
-                  }}
-                /></ScreenBoundary>
-                </details>
-                </WalkSlot>
-              )}
-              {isSignedIn && !walkMode && <SavedPlacePicker addedIds={wishlist.map((w) => w.id)} inWalkIds={(walkPlan?.orderedAttractions ?? []).map((a) => a.id)} onAdd={addSavedPlacesToWalk} lang={uiLang === "he" ? "he" : "en"} />}
               {/* What the mid-walk rebuilds took, and one tap to get it back.
                   Walking only, like the stops list — recall is a rebuild, and
                   `midWalkRebuildState` only answers while a tracker is alive.
@@ -5956,22 +5841,17 @@ export function WalkPlannerApp({
               />
               </div>
               )}
-              {isSignedIn && walkPhase === "planned" && savedWalkIdRef.current && (
-                <Button
-                  variant="secondary"
-                  fullWidth
-                  disabled={walkBookmarked}
-                  onClick={() => {
-                    setWalkBookmarked(true);
-                    void savedWalkIdRef.current
-                      ?.then((id) => (id ? updateWalk(id, { status: "saved" }) : false))
-                      .then(() => setWalksVersion((v) => v + 1));
-                  }}
-                >
-                  {uiLang === "he" ? (walkBookmarked ? "נשמר להמשך" : "שמירה להמשך") : walkBookmarked ? "Saved for later" : "Save for later"}
-                </Button>
-              )}
               {walkPhase === "planned" && planNotice && (
+                isSignedIn ? (
+                  <div role="status" className="tk-note -mx-4">
+                    <span>{planNotice.text}</span>
+                    {planNotice.onUndo && (
+                      <button type="button" onClick={planNotice.onUndo} className="tk-btn tk-btn-secondary tk-btn-sm !w-auto shrink-0">
+                        {walkCopy.notice[uiLang === "he" ? "he" : "en"].undo}
+                      </button>
+                    )}
+                  </div>
+                ) : (
                 <Card className={`space-y-2 ${planNotice.tone === "warn" ? "border-amber-300! bg-amber-50!" : ""}`}>
                   <p className="text-sm">{planNotice.text}</p>
                   {planNotice.onUndo && (
@@ -5980,6 +5860,7 @@ export function WalkPlannerApp({
                     </Button>
                   )}
                 </Card>
+                )
               )}
               {/* Pinned stop no longer fits the remaining time — ask, don't drop it */}
               {pinnedTimeWarning && (
@@ -6152,9 +6033,20 @@ export function WalkPlannerApp({
                       : null
                   }
                   comfortDebug={comfortDebug}
+                  list={
+                    isSignedIn
+                      ? {
+                          onRemove: walkPlan && !walkPreview ? removeStopFromMap : undefined,
+                          versions:
+                            walkPhase === "planned" && showsVersionBar(versions) ? (
+                              <PlanVersionStepper items={versions.items} currentId={versions.currentId} lang={uiLang === "he" ? "he" : "en"} disabled={isWalkPlanLoading} onSelect={switchToVersion} />
+                            ) : undefined,
+                        }
+                      : undefined
+                  }
                 />
               </div>
-              {walkPhase !== "walking" && (walkPlan || isSimulating) && (
+              {walkPhase !== "walking" && !isSignedIn && (walkPlan || isSimulating) && (
                 <label className="@container relative flex h-[36px] cursor-pointer items-center gap-[9px] overflow-hidden rounded-[10px] border border-dashed border-[#dccdb9] bg-tk-card ps-[14px] pe-[12px] text-[13px] leading-none text-[#1d1712] shadow-tk-card">
                   <input
                     type="checkbox"
@@ -6262,7 +6154,7 @@ export function WalkPlannerApp({
                   </div>
                 </div>
               )}
-              {walkMode || walkPlan || trailBriefing || isTrailBriefingLoading || trailBriefingError ? (
+              {walkMode || (!isSignedIn && (walkPlan || trailBriefing || isTrailBriefingLoading || trailBriefingError)) ? (
                 <WalkSlot walking={walkMode} order={31}>
                   <TrailIntelligencePanel
                     report={trailBriefing}
@@ -6298,6 +6190,196 @@ export function WalkPlannerApp({
                   </Card>
                 </WalkSlot>
               ) : null}
+              {isSignedIn && (
+                // Stays mounted while walking so the conversation continues; collapsed then, so it never pushes End Walk down.
+                <WalkSlot walking={walkMode} order={15}>
+                <details className={walkMode ? "rounded-tk-card bg-tk-card shadow-tk-card" : "contents [&>summary]:hidden"} open={!walkMode || chatOpen}
+                  onToggle={(e) => { if (walkMode) setChatOpen(e.currentTarget.open); }}>
+                <summary className="cursor-pointer px-4 py-2.5 font-brand text-sm font-semibold text-tk-ink">{uiLang === "he" ? "צ׳אט עם Traike · תכנון מחדש" : "Chat with Traike · re-plan"}</summary>
+                <ScreenBoundary name="assistant-chat" {...guard}><AssistantChat
+                  startTick={startTick}
+                  presetTheme={themePreset}
+                  moreRoute={(close) => (
+                    <>
+                      <SavedPlacePicker variant="row" addedIds={wishlist.map((w) => w.id)} inWalkIds={(walkPlan?.orderedAttractions ?? []).map((a) => a.id)} onAdd={addSavedPlacesToWalk} lang={uiLang === "he" ? "he" : "en"} />
+                      {walkPlan || trailBriefing || isTrailBriefingLoading || trailBriefingError ? (
+                        <>
+                          <MoreRow icon={<RowIcon d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15.5 8.5l-2 5-5 2 2-5 5-2z" />} label={PLAN_COPY[uiLang === "he" ? "he" : "en"].routeBriefing} chevron={!moreBriefOpen} expanded={moreBriefOpen} onClick={() => setMoreBriefOpen((v) => !v)} />
+                          {moreBriefOpen ? (
+                            <div className="tk-more-panel">
+                              <TrailIntelligencePanel report={trailBriefing} isLoading={isTrailBriefingLoading} error={trailBriefingError} />
+                            </div>
+                          ) : null}
+                        </>
+                      ) : null}
+                      {walkPlan || previewPlaces.length > 0 || promptAttractions ? (
+                        <MoreRow icon={<RowIcon d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5" />} label={PLAN_COPY[uiLang === "he" ? "he" : "en"].startOver} onClick={() => { close(); handleClearAll(); }} />
+                      ) : null}
+                      <MoreRow icon={<RowIcon d="M4 7h2.5M11.5 7H20M4 12h8.5M17.5 12H20M4 17h2M11 17h9" />} label={PLAN_COPY[uiLang === "he" ? "he" : "en"].advanced} chevron onClick={() => { close(); setIsAdvancedOpen(true); }} />
+                    </>
+                  )}
+                  moreSettings={() => (
+                    <>
+                      {googleMap ? <BaseMapRow lang={uiLang === "he" ? "he" : "en"} mapType={mapType} onMapType={setMapType} /> : null}
+                      <DayNightRow lang={uiLang === "he" ? "he" : "en"} />
+                    </>
+                  )}
+                  moreSettingsTail={() =>
+                    walkPlan || isSimulating ? (
+                      <MoreRow icon={<RowIcon d="M9.5 3.5h5M10.5 3.5v5.5L5 19a1.3 1.3 0 0 0 1.2 2h11.6A1.3 1.3 0 0 0 19 19l-5.5-10V3.5M7.8 15h8.4" />} label={PLAN_COPY[uiLang === "he" ? "he" : "en"].simulateWalk} testId="simulate-row">
+                        <MoreSeg label={PLAN_COPY[uiLang === "he" ? "he" : "en"].simulateWalk} value={isSimulating ? "on" : "off"} onChange={(id) => setIsSimulating(id === "on")} items={[{ id: "off", label: PLAN_COPY[uiLang === "he" ? "he" : "en"].off }, { id: "on", label: PLAN_COPY[uiLang === "he" ? "he" : "en"].on }]} />
+                      </MoreRow>
+                    ) : null
+                  }
+                  morePrefs={
+                    <>
+                      <WalkSettingsPanel settings={walkSettings} onChange={setWalkSettings} lang={uiLang === "he" ? "he" : "en"} />
+                      <StandingFactsPanel isSignedIn={isSignedIn} learnPreferences={walkSettings.preferenceLearningEnabled} lang={uiLang === "he" ? "he" : "en"} />
+                    </>
+                  }
+                  originIsHere={originIsHere}
+                  fullScreen={chatFull}
+                  onFullScreenChange={setChatFull}
+                  lang={uiLang === "he" ? "he" : "en"}
+                  prefill={chatPrefill}
+                  resetTick={chatResetTick}
+                  onEnableLearning={() => setWalkSettings({ learningConsent: "granted", preferenceLearningEnabled: true })}
+                  onClear={handleClearAll}
+                  origin={currentPosition ?? mapClickedCoords ?? null}
+                  isBuilding={isWalkPlanLoading}
+                  onPlacesChange={setPreviewPlaces}
+                  queuedPlaces={
+                    walkMode
+                      ? // Mid-walk Sol must see the walk it is changing: the stops still ahead, then any queued saved place.
+                        [
+                          ...(walkPlan?.orderedAttractions ?? []).filter((a) => !visitedAttractionIds.includes(a.id)),
+                          ...wishlist.filter((w) => !(walkPlan?.orderedAttractions ?? []).some((a) => a.id === w.id)),
+                        ].map((p) => ({ name: p.name, coordinates: p.coordinates }))
+                      : wishlist.map((w) => ({ name: w.name, coordinates: w.coordinates }))
+                  }
+                  walking={walkMode}
+                  onFocusPlace={(coordinates) => {
+                    // A tapped place is shown on the map, so full screen gets out of the way first.
+                    setChatFull(false);
+                    focusOn(coordinates, 17);
+                  }}
+                  walkReady={walkPhase === "planned"}
+                  onSetOrigin={(coordinates, source) => {
+                    setOriginIsHere(source === "here");
+                    setCurrentPosition(coordinates);
+                    focusOn(coordinates, 14);
+                  }}
+                  onFocusArea={(coordinates) => focusOn(coordinates, 12)}
+                  onStart={(simulate) => {
+                    if (!simulate) void requestCompassPermission(); // inside the tap: iOS only asks for the compass there
+                    setIsSimulating(simulate);
+                    setStartRequested(true);
+                  }}
+                  onBuild={(build: AssistantBuild) => {
+                    // The chat may have found a queued place under its own id and a different name; hand it
+                    // back the saved place's identity so the planner and the picker know it is that place.
+                    const savedFor = (s: Attraction) =>
+                      wishlistRef.current.find((w) => w.id === s.id || haversineDistance(s.coordinates, w.coordinates) <= 40);
+                    const stops = build.stops.map((s) => {
+                      const w = savedFor(s);
+                      return w ? { ...s, id: w.id } : s; // keep the chat's coordinates: its checked route passes through them
+                    });
+                    // Mid-walk: rebuild from where the walker is, with the time that is left — not from the chat's first start.
+                    const midWalk = walkPhaseRef.current === "walking" ? midWalkRebuildState() : null;
+                    if (midWalk) {
+                      // What the walker just stated to Sol is part of the walk's constraints too.
+                      applyPlanOps([
+                        ...(build.timeExplicit ? [{ op: "set_budget" as const, minutes: build.availableMinutes }] : []),
+                        ...(build.endExplicit && build.maxEndDistanceFromOriginMeters !== undefined ? [{ op: "set_loop" as const, on: build.maxEndDistanceFromOriginMeters === 0 }] : []),
+                        ...(build.excludedCategories ?? []).map((category) => ({ op: "exclude_category" as const, category })),
+                      ]);
+                      // Sol already holds the walk's stops (the queued saved places it was shown are in `stops` when it kept them):
+                      // adding the wishlist on top would bring back a place the walker just asked to drop.
+                      const { input, options } = buildOptionRebuildRequest(midWalk, stops, build.timeExplicit ? { minutesFromNow: build.availableMinutes } : undefined);
+                      // "I walk 2 km/h": Sol's stated pace re-times the walk. "End back where I started" (0) or "finish within N km" is
+                      // applied too (a loop also sends the real start as returnTo, see the build body).
+                      const sized: WalkCompanionInput = {
+                        ...input,
+                        // A loop the walker asked for (here or in the walk chat) stays a loop.
+                        ...(planStateRef.current?.hard.loop ? { maxEndDistanceFromOriginMeters: 0 } : {}),
+                        ...(build.paceExplicit ? { walkingPaceMinPerKm: build.walkingPaceMinPerKm } : {}),
+                        ...(build.endExplicit && build.maxEndDistanceFromOriginMeters !== undefined ? { maxEndDistanceFromOriginMeters: build.maxEndDistanceFromOriginMeters } : {}),
+                      };
+                      return handleBuildWalk(
+                        // Sol's stops are pinned so the optimizer cannot drop them.
+                        sized,
+                        {
+                          ...options,
+                          pinnedIds: Array.from(new Set([...(options.pinnedIds ?? []), ...stops.map((s) => s.id)])),
+                          fixedOrder: build.fixedOrder,
+                          aiDecided: true,
+                          routeRules: build.routeRules,
+                          validate: (p) => planRefusal(p),
+                        },
+                      ).then((p) => p !== null);
+                    }
+                    setOriginIsHere(false);
+                    setCurrentPosition(build.origin);
+                    focusOn(build.origin, 14);
+                    // A time the walker stated before the walk is its budget once it starts.
+                    if (build.timeExplicit) statedBudgetRef.current = build.availableMinutes;
+                    statedExcludedRef.current = build.excludedCategories ?? [];
+                    appLoopRef.current = build.appLoop === true;
+                    return handleBuildWalk(
+                      {
+                        origin: build.origin,
+                        availableMinutes: build.availableMinutes,
+                        walkingPaceMinPerKm: build.walkingPaceMinPerKm,
+                        radiusMeters: build.radiusMeters,
+                        maxEndDistanceFromOriginMeters: build.maxEndDistanceFromOriginMeters,
+                      },
+                      // Only the stops Sol checked: the queued saved places were shown to it every turn, so one it left out
+                      // did not fit (or was refused); adding it back here would build a walk nobody checked.
+                      { keepAttractions: stops, pinnedIds: stops.map((s) => s.id), chatPins: true, fixedOrder: build.fixedOrder, presetGeometry: build.geometry, presetAccess: build.routeRules?.access, aiDecided: true, fillRemainingTime: false, routeRules: build.routeRules, autoResume: walkPhaseRef.current === "walking" },
+                    ).then((p) => p !== null);
+                  }}
+                  getCurrentWalk={() => {
+                    const toStop = (a: Attraction) => {
+                      const placeId = googlePlaceId(a);
+                      return { name: a.name, coordinates: a.coordinates, category: a.category, ...(placeId ? { placeId } : {}) };
+                    };
+                    const saved = walkPreview?.walk;
+                    if (saved) {
+                      return { source: "saved", start: saved.start, stops: saved.stops.map((st) => ({ name: st.name, coordinates: { lat: st.lat, lng: st.lng }, category: st.category, ...(st.placeId ? { placeId: st.placeId } : {}) })), totalMin: saved.totalMin ?? undefined };
+                    }
+                    const plan = walkPlanRef.current;
+                    const input = walkInputRef.current;
+                    if (!plan || !input) return null;
+                    if (walkPhaseRef.current === "walking") {
+                      const elapsed = legElapsedMin();
+                      return {
+                        source: "walking",
+                        // Where the walk began: after a rebuild `input.origin` is only where it was rebuilt.
+                        start: walkStartPointRef.current ?? input.endAnchor ?? input.origin,
+                        stops: plan.orderedAttractions.filter((a) => !visitedAttractionIds.includes(a.id)).map(toStop),
+                        totalMin: Math.round(plan.totalMinutes),
+                        remainingMin: Math.max(0, Math.round(Math.min(input.availableMinutes, plan.totalMinutes) - elapsed)),
+                        pace: {
+                          plannedMinPerKm: input.walkingPaceMinPerKm,
+                          ...(sustainedKmh() != null ? { measuredKmh: sustainedKmh() as number } : {}),
+                          ...(walkStats?.timeToFinishMin != null && input.availableMinutes < 480 ? { spareMin: input.availableMinutes - (walkStats.elapsedMin + walkStats.timeToFinishMin) } : {}),
+                        },
+                        // What the walker asked of this walk: Sol keeps its changes inside it.
+                        ...(planStateRef.current
+                          ? (() => {
+                              const ps = planStateRef.current;
+                              const left = remainingBudgetMin(ps, Date.now());
+                              return { constraints: { ...(left !== undefined ? { budgetLeftMin: Math.round(left) } : {}), ...(ps.hard.loop ? { loop: true } : {}), excludedCategories: ps.hard.excludedCategories } };
+                            })()
+                          : {}),
+                      };
+                    }
+                    return { source: "plan", start: input.origin, stops: plan.orderedAttractions.map(toStop), totalMin: Math.round(plan.totalMinutes) };
+                  }}
+                /></ScreenBoundary>
+                </details>
+                </WalkSlot>
+              )}
               </div>
             </>
           ) : (
@@ -6392,13 +6474,13 @@ export function WalkPlannerApp({
           ) : (
             <>
               {/* Only when there is something to clear. */}
-              {!walkMode && !walksScreen && (walkPlan || previewPlaces.length > 0 || promptAttractions) ? (
+              {!walkMode && !walksScreen && !isSignedIn && (walkPlan || previewPlaces.length > 0 || promptAttractions) ? (
                 <button type="button" onClick={handleClearAll} className="mx-auto flex min-h-11 items-center gap-[8px] text-[14px] font-semibold text-tk-body">
                   <RefreshIcon className="h-[15px] w-[15px]" />
                   {PLAN_COPY[uiLang === "he" ? "he" : "en"].startOver}
                 </button>
               ) : null}
-              {!walkMode && !hubTab ? (
+              {!walkMode && !hubTab && !isSignedIn ? (
                 <div className="-mx-4 border-t border-tk-hair">
                   <button
                     type="button"
@@ -6427,7 +6509,7 @@ export function WalkPlannerApp({
             </>
           ) : null}
         </div>
-        {!walkMode && !hubTab && ((isSignedIn && walkPhase === "idle") || (isAdvancedOpen && plannerMode !== "walk-companion")) && mapOptionsCard}
+        {!walkMode && !hubTab && (isAdvancedOpen && plannerMode !== "walk-companion") && mapOptionsCard}
         </div>
       </aside>
 
@@ -6545,7 +6627,7 @@ export function WalkPlannerApp({
             type="button"
             onClick={() => setMapFull((v) => !v)}
             aria-pressed={mapFull}
-            className="absolute bottom-3 start-3 z-[700] flex h-11 items-center gap-2 rounded-full border border-forest/20 bg-paper px-4 text-sm font-semibold text-forest shadow-tk-card @3xl:hidden"
+            className="tk-champagne tk-mappill absolute bottom-3 start-3 z-[700] @3xl:hidden"
           >
             {mapFull ? <CollapseIcon className="h-4 w-4" /> : <ExpandIcon className="h-4 w-4" />}
             {PLAN_COPY[uiLang === "he" ? "he" : "en"][mapFull ? "backToPlan" : "fullMap"]}
@@ -6565,8 +6647,9 @@ export function WalkPlannerApp({
               type="button"
               onClick={() => setExploreOpen("plan")}
               aria-label={uiLang === "he" ? "מה יש סביבי, מהמפה" : "What's around, from the map"}
-              className="pointer-events-auto flex h-11 items-center rounded-full bg-terra px-3 text-sm font-semibold text-on-accent shadow-tk-card"
+              className="pointer-events-auto tk-champagne tk-mappill"
             >
+              <span aria-hidden className="tk-champagne-ring" />
               {uiLang === "he" ? "מה יש סביבי" : "What's around"}
             </button>
             {topRatedNote ? <span role="status" className="rounded-full bg-paper px-3 py-1 text-[13px] text-forest shadow-tk-card">{topRatedNote}</span> : null}

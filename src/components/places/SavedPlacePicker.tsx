@@ -13,11 +13,13 @@ interface SavedPlacePickerProps {
   inWalkIds?: string[];
   onAdd: (places: Attraction[]) => void;
   lang?: "en" | "he";
+  /** "row": the "More" sheet's own row (icon, label, chevron) instead of the section bar. */
+  variant?: "bar" | "row";
 }
 
 const COPY = {
-  en: { from: "From saved places", loading: "Loading…", none: "No unvisited saved places. Add some in the Places tab.", list: "Saved places to add", inWalk: "in walk", queued: "queued for the next build", add: (n: number) => `Add ${n} to walk`, lookup: "Couldn't look up the Google places. Try again." },
-  he: { from: "ממקומות שמורים", loading: "טוען…", none: "אין מקומות שמורים שטרם ביקרתם בהם. אפשר להוסיף בלשונית מקומות.", list: "מקומות שמורים להוספה", inWalk: "במסלול", queued: "ממתין לבנייה הבאה", add: (n: number) => `הוספת ${n} למסלול`, lookup: "לא הצלחתי לאתר את המקומות מגוגל. נסו שוב." },
+  en: { from: "From saved places", loading: "Loading…", none: "No unvisited saved places. Add some in the Places tab.", list: "Saved places to add", inWalk: "in walk", row: "Add a saved place", queued: "queued for the next build", add: (n: number) => `Add ${n} to walk`, lookup: "Couldn't look up the Google places. Try again." },
+  he: { from: "ממקומות שמורים", loading: "טוען…", none: "אין מקומות שמורים שטרם ביקרתם בהם. אפשר להוסיף בלשונית מקומות.", list: "מקומות שמורים להוספה", inWalk: "במסלול", row: "הוספת מקום שמור", queued: "ממתין לבנייה הבאה", add: (n: number) => `הוספת ${n} למסלול`, lookup: "לא הצלחתי לאתר את המקומות מגוגל. נסו שוב." },
 } as const;
 
 const asAttraction = (id: string, name: string, category: string, coordinates: { lat: number; lng: number }): Attraction => ({
@@ -30,7 +32,7 @@ const asAttraction = (id: string, name: string, category: string, coordinates: {
 });
 
 /** "+ From saved places": pick unvisited saved places to put into the walk. */
-export function SavedPlacePicker({ addedIds, inWalkIds = [], onAdd, lang = "en" }: SavedPlacePickerProps) {
+export function SavedPlacePicker({ addedIds, inWalkIds = [], onAdd, lang = "en", variant = "bar" }: SavedPlacePickerProps) {
   const t = COPY[lang];
   const [open, setOpen] = useState(false);
   const [places, setPlaces] = useState<SavedPlace[]>([]);
@@ -80,12 +82,20 @@ export function SavedPlacePicker({ addedIds, inWalkIds = [], onAdd, lang = "en" 
   };
 
   return (
-    <section className="-mx-4 bg-cream font-app-sans">
+    <section className={variant === "row" ? "" : "-mx-4 bg-cream font-app-sans"}>
+      {variant === "row" ? (
+        <button type="button" aria-expanded={open} onClick={() => void toggleOpen()} className="tk-row">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 21s-6.5-5.7-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.3 12 21 12 21z" /><circle cx="12" cy="10.5" r="2.2" /></svg>
+          <span className="lbl">{t.row}</span>
+          {open ? null : <span className="chev" aria-hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 rtl:-scale-x-100"><path d="M9 5l7 7-7 7" /></svg></span>}
+        </button>
+      ) : (
       <button type="button" aria-expanded={open} onClick={() => void toggleOpen()} className="flex min-h-11 w-full cursor-pointer items-center border-y border-tk-hair bg-tk-bar px-4 text-start text-[15px] font-semibold text-tk-ink">
         {open ? "−" : "+"} {t.from}
       </button>
+      )}
       {open && (
-        <div className="space-y-2 px-4 py-3">
+        <div className={variant === "row" ? "tk-more-panel space-y-2" : "space-y-2 px-4 py-3"}>
           {loading && <p className="text-[13px] text-charcoal/70">{t.loading}</p>}
           {!loading && places.length === 0 && <p className="text-[13px] text-charcoal/70">{t.none}</p>}
           <ul aria-label={t.list} className="space-y-1">

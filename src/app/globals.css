@@ -573,3 +573,69 @@ body {
 @media (min-width: 1024px) { .tk-chat-full { inset-inline-start: 72px; } }
 /* A keyboard that shrinks the page: while typing, the map gives its room to the box. */
 @media (max-width: 767px) and (max-height: 500px) { .tk-planner:has(.tk-chat-box:focus-within) .tk-plan-map:not(.tk-walk-map) { display: none; } }
+
+/* Round 14: every button that floats over the map wears the champagne look of the "My location" chip (the map itself is untouched).
+   Text buttons are .tk-mappill, icon-only buttons .tk-mapbtn (44px circle). ON = dark brown fill with a darker inset ring. */
+.tk-mappill, .tk-mapbtn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; color: #4a3910; cursor: pointer; transition: background-color 150ms ease, color 150ms ease; }
+.tk-mappill { gap: 8px; padding-inline: 14px 16px; font-size: 15px; letter-spacing: 0.02em; white-space: nowrap; }
+.tk-mappill .tk-champagne-ring { width: 14px; height: 14px; }
+.tk-mapbtn { width: 44px; padding: 0; }
+.tk-mappill[aria-pressed="true"], .tk-mapbtn[aria-pressed="true"] { background: #4a3910; color: #f8f2e3; border-color: #eadcc0; box-shadow: inset 0 0 0 2px #2e2408, 0 8px 14px -9px rgba(80, 62, 25, 0.55); }
+.tk-mappill:focus-visible, .tk-mapbtn:focus-visible { outline: 2px solid #4a3910; outline-offset: 2px; }
+
+/* Round 14 "More" sheet: one bottom sheet of grouped rows (group bar, icon, label, trailing value / chevron / segmented control). */
+.tk-more-scrim { position: fixed; inset: 0; z-index: 1190; background: rgba(27, 20, 12, 0.42); opacity: 0; transition: opacity 200ms ease; }
+.tk-more-sheet { position: fixed; inset-inline: 0; bottom: 0; z-index: 1200; display: flex; flex-direction: column; max-height: 80dvh; margin-inline: auto; width: 100%; max-width: 560px; background: var(--tk-cream); border-top: 1.5px solid var(--tk-ctl); border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(27, 20, 12, 0.25); transform: translateY(100%); opacity: 0; transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 220ms ease; padding-bottom: env(safe-area-inset-bottom); }
+.tk-more-open .tk-more-scrim { opacity: 1; }
+.tk-more-open .tk-more-sheet { transform: none; opacity: 1; }
+.tk-more-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 16px; padding-inline: 16px 6px; }
+.tk-more-head h2 { font-family: var(--font-app-serif); font-size: 22px; font-weight: 700; line-height: 1.1; color: var(--tk-tk-ink); }
+.tk-more-close { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; background: none; border: 0; color: var(--tk-tk-ink); cursor: pointer; }
+.tk-more-close:focus-visible { outline: 2px solid var(--tk-ctl); }
+.tk-more-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; font-family: var(--font-app-sans); }
+.tk-more-body .tk-row { width: 100%; min-height: 48px; padding-block: 2px; border: 0; border-bottom: 1px solid var(--tk-hair); background: none; font-size: 16px; font-weight: 600; text-align: start; color: var(--tk-tk-ink); cursor: pointer; }
+.tk-more-body div.tk-row { cursor: default; padding-block: 4px; }
+.tk-more-body .tk-row > svg:first-child { flex: none; width: 20px; height: 20px; color: var(--tk-tk-sage); }
+.tk-more-body .tk-row .lbl { flex: 1 1 0; min-width: 0; }
+.tk-more-body .tk-row .val { color: var(--tk-tk-sage); font-size: 15px; font-weight: 600; }
+.tk-more-body .tk-row .chev { color: var(--tk-tk-sage); display: inline-flex; }
+.tk-more-body .tk-row .tk-seg { flex: none; }
+.tk-more-body .tk-row .tk-seg-cell { min-width: 52px; min-height: 44px; }
+.tk-more-body .tk-more-panel { padding: 8px 16px 12px; border-bottom: 1px solid var(--tk-hair); }
+
+/* Round 14 notes: undo, dropped stops, off-route, pace: one quiet style. */
+.tk-note { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 16px; border-bottom: 1px solid var(--tk-hair); border-inline-start: 4px solid var(--tk-warn); background: color-mix(in srgb, var(--tk-warn) 12%, var(--tk-cream)); font-size: 16px; font-weight: 600; color: var(--tk-tk-ink); }
+.tk-note > span { flex: 1 1 0; min-width: 0; }
+
+/* Round 14 motion (opacity and transform only, nothing loops): the route and the stops arriving. */
+@keyframes tk-arrive { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.tk-arrive { animation: tk-arrive 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--n, 0) * 50ms); }
+@media (prefers-reduced-motion: reduce) {
+  .tk-arrive { animation: none; }
+  .tk-more-scrim, .tk-more-sheet { transition: none; }
+}
+
+/* Round 14 plan chat: vibe tiles and the dock that stays above the tab bar. */
+.tk-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 0; }
+.tk-tile { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 60px; padding: 5px; padding-inline-end: 10px; border-radius: 6px; border: 1.5px solid var(--tk-ctl); background: var(--tk-cream); color: var(--tk-ctl); font-size: 16px; font-weight: 700; line-height: 1.15; text-align: start; cursor: pointer; }
+.tk-tile img { flex: none; width: 47px; height: 47px; border-radius: 3px; object-fit: cover; }
+.tk-tile .ph { flex: none; display: grid; place-items: center; width: 47px; height: 47px; border-radius: 3px; background: var(--tk-bar); }
+.tk-tile.is-own { border-style: dashed; }
+.tk-tile.is-on { background: var(--tk-sel); color: var(--tk-on-sel); }
+.tk-dock { display: grid; gap: 8px; padding: 8px 12px 10px; border-top: 1px solid var(--tk-hair); background: var(--tk-cream); }
+.tk-dock-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+
+/* Round 14 stops list: ring number, name, minutes, remove. A hairline joins the rings. */
+.tk-stop { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto auto; align-items: center; column-gap: 12px; min-height: 52px; padding-block: 4px; padding-inline: 16px 4px; border-bottom: 1px solid var(--tk-hair); font-family: var(--font-app-sans); font-size: 17px; font-weight: 600; line-height: 1.2; color: var(--tk-tk-ink); }
+.tk-stop.no-act { padding-inline-end: 16px; }
+.tk-stop .ring { position: relative; z-index: 1; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--tk-ctl); background: var(--tk-cream); color: var(--tk-ctl); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tk-stop::before { content: ""; position: absolute; inset-inline-start: 28px; top: 0; bottom: 0; width: 2px; background: var(--tk-hair); }
+.tk-stop:first-child::before { top: 50%; }
+.tk-stop:last-child::before { bottom: 50%; }
+.tk-stop:only-child::before { display: none; }
+.tk-stop .name { min-width: 0; overflow-wrap: anywhere; }
+.tk-stop .tag { color: var(--tk-tk-sage); font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tk-iconbtn { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 6px; background: none; color: var(--tk-tk-sage); cursor: pointer; }
+.tk-iconbtn:focus-visible { outline: 2px solid var(--tk-ctl); }
+/* The Plan chat's wrappers add no box: the dock inside it sticks to the bottom of the whole Plan column, not just of the chat. */
+.tk-plan-chat { display: contents; }

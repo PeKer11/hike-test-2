@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type CSSProperties, type ReactNode } from "react";
 
 import { useBackToClose } from "@/lib/hooks/useBackToClose";
 import { onAccessTurnedOff } from "@/lib/walk/active-access";
@@ -9,8 +9,9 @@ import { recognitionLang, textLang, useSpeechInput } from "@/lib/speech/recognit
 import { speak, stopSpeaking, ttsSupported } from "@/lib/walk/tts";
 
 import { ThinkingDots } from "@/components/ui/ThinkingDots";
+import { MoreGroup, MoreRow, MoreSeg, MoreSheet } from "@/components/ui/MoreSheet";
 import { Button } from "@/components/ui";
-import { ChevronDownIcon, CloseIcon, ImageIcon, MicIcon, PlanIcon, SlidersIcon, SpeakerIcon, StopIcon, WarnIcon, CollapseIcon, ExpandIcon } from "@/components/ui/icons";
+import { ChatIcon, PlusIcon, ChevronDownIcon, CloseIcon, ImageIcon, MicIcon, PlanIcon, SlidersIcon, SpeakerIcon, StopIcon, WarnIcon, CollapseIcon, ExpandIcon } from "@/components/ui/icons";
 import {
   DEFAULT_PACE_MIN_PER_KM,
   type AssistantState,
@@ -126,6 +127,26 @@ interface AssistantChatProps {
   onEnableLearning?: () => void;
   /** The words of the chat's own chrome (the planner's language). The assistant answers in the language it is written to. */
   lang?: AssistantLang;
+  /** A new `tick` opens the start-point chooser (the header's location chip). */
+  startTick?: number;
+  /** A vibe picked on Home: the same as tapping that tile here. A new `tick` applies it again. */
+  presetTheme?: { id: string; tick: number } | null;
+  /** The planner's rows for the "More" sheet: the Route group, and the Settings rows. `morePrefs` is what the preferences row opens besides the assistant's own. */
+  moreRoute?: (close: () => void) => ReactNode;
+  moreSettings?: (close: () => void) => ReactNode;
+  /** Settings rows that come after the dictation language (the simulated walk). */
+  moreSettingsTail?: (close: () => void) => ReactNode;
+  morePrefs?: ReactNode;
+}
+
+function MoreDotsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden className="h-5 w-5" fill="currentColor">
+      <circle cx="5.5" cy="12" r="1.5" />
+      <circle cx="12" cy="12" r="1.5" />
+      <circle cx="18.5" cy="12" r="1.5" />
+    </svg>
+  );
 }
 
 const CHAT_KEY = "traike-assistant-chat";
@@ -136,6 +157,13 @@ const FULL_LABEL = { he: { enter: "צ׳אט במסך מלא", short: "מסך מ�
 const COPY = {
   en: {
     title: "Plan with Traike",
+    more: "More",
+    moreClose: "Close",
+    groupChat: "Chat",
+    groupRoute: "Route",
+    groupSettings: "Settings",
+    dictLang: "Dictation language",
+    prefsAndWalk: "Preferences and walk settings",
     chats: (n: number) => `Chats (${n})`,
     newChat: "New chat",
     newMessages: "New messages",
@@ -184,6 +212,13 @@ const COPY = {
   },
   he: {
     title: "תכנון עם טרייק",
+    more: "עוד",
+    moreClose: "סגירה",
+    groupChat: "שיחה",
+    groupRoute: "מסלול",
+    groupSettings: "הגדרות",
+    dictLang: "שפת הכתבה",
+    prefsAndWalk: "העדפות והגדרות הליכה",
     chats: (n: number) => `שיחות (${n})`,
     newChat: "שיחה חדשה",
     newMessages: "הודעות חדשות",
@@ -464,7 +499,7 @@ function toAttraction(c: Candidate, params?: WalkParams): Attraction {
   };
 }
 
-export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, onClear, onEnableLearning, lang = "en", fullScreen = false, onFullScreenChange }: AssistantChatProps) {
+export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, onClear, onEnableLearning, lang = "en", fullScreen = false, onFullScreenChange, startTick = 0, presetTheme = null, moreRoute, moreSettings, moreSettingsTail, morePrefs }: AssistantChatProps) {
   const t = COPY[lang];
   const getCurrentWalkRef = useRef(getCurrentWalk);
   getCurrentWalkRef.current = getCurrentWalk;
@@ -613,6 +648,28 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
   }, [messages.length, lastRole, pending, walkReady, isBuilding]);
 
   const boxRef = useRef<HTMLDivElement>(null);
+
+  // Round 14: on the Plan screen the chat is only the latest answer, the vibe tiles and the dock; the rest is under "More".
+  const planMode = !fullScreen && !walking;
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [pastOpen, setPastOpen] = useState(false);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const startPanelRef = useRef<HTMLDivElement>(null);
+  const startTickRef = useRef(startTick);
+  useEffect(() => {
+    if (startTick === startTickRef.current) return;
+    startTickRef.current = startTick;
+    setStartOpen(true);
+    window.setTimeout(() => startPanelRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }), 60);
+  }, [startTick]);
+  const presetTickRef = useRef(presetTheme?.tick ?? 0);
+  useEffect(() => {
+    if (!presetTheme || presetTheme.tick === presetTickRef.current) return;
+    presetTickRef.current = presetTheme.tick;
+    setThemes([presetTheme.id]);
+  }, [presetTheme]);
+  const answerIdx = messages[messages.length - 1]?.role === "assistant" ? messages.length - 1 : -1;
+  const closeMore = () => setMoreOpen(false);
 
   // Full screen is a CSS switch in place: nothing remounts, so the draft, a pending reply and dictation carry on.
   const fullButtonRef = useRef<HTMLButtonElement>(null);
@@ -930,9 +987,36 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
     return true;
   };
 
+  const micButton = mic.supported ? (
+    <button
+      type="button"
+      onClick={() => {
+        if (mic.listening) return mic.stop();
+        dictationBase.current = text.trim();
+        mic.start();
+      }}
+      aria-label={mic.listening ? t.stopDictation : t.dictate}
+      aria-pressed={mic.listening}
+      title={mic.listening ? t.stopDictation : t.dictate}
+      className={`${BTN_ALT_SM} !w-11 shrink-0 !px-0 ${mic.listening ? "animate-pulse !border-terra !bg-terra !text-on-accent" : ""}`}
+    >
+      <MicIcon />
+    </button>
+  ) : null;
+  const modelButton = (
+            <button
+    type="button"
+    aria-expanded={modelOpen}
+    onClick={() => setModelOpen((v) => !v)}
+    className={`${BTN_ALT_SM} !w-auto shrink-0 !px-3 !text-[14px] ${modelOpen ? "!border-terra !text-terra" : ""}`}
+            >
+    {modelChoiceLabel(defaults, lang)}
+            </button>
+  );
+
   return (
     <div
-      className={`@container overflow-clip bg-cream font-app-sans ${fullScreen ? "tk-chat-full" : `relative ${walking ? "rounded-[14px] shadow-tk-soft" : "-mx-4 border-b border-tk-hair"}`}`}
+      className={`@container overflow-clip bg-cream font-app-sans ${fullScreen ? "tk-chat-full" : planMode ? "tk-plan-chat" : `relative ${walking ? "rounded-[14px] shadow-tk-soft" : "-mx-4 border-b border-tk-hair"}`}`}
       {...(fullScreen ? { role: "dialog", "aria-modal": true, "aria-label": t.title } : {})}
       style={fullScreen && visible ? ({ "--tk-vv-top": `${visible.top}px`, "--tk-vv-h": `${visible.height}px` } as CSSProperties) : undefined}
     >
@@ -952,7 +1036,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
           </button>
         </div>
       ) : null}
-      <div hidden={fullScreen && !menuOpen} className={`${fullScreen && !menuOpen ? "!hidden " : ""}flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-y border-tk-hair bg-tk-bar px-4 py-2`}>
+      <div hidden={planMode || (fullScreen && !menuOpen)} className={`${planMode || (fullScreen && !menuOpen) ? "!hidden " : ""}flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-y border-tk-hair bg-tk-bar px-4 py-2`}>
         <span className="whitespace-nowrap text-[15px] font-semibold text-tk-ink">
           {t.title}
         </span>
@@ -977,6 +1061,18 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
               {t.clear}
             </button>
           )}
+          {mic.supported ? (
+            <button
+              type="button"
+              disabled={mic.listening}
+              onClick={() => setMicLang(shownMicLang === "he" ? "en" : "he")}
+              aria-label={shownMicLang === "he" ? t.dictHe : t.dictEn}
+              title={shownMicLang === "he" ? t.dictHe : t.dictEn}
+              className="min-h-[22px] font-semibold underline decoration-1 underline-offset-[2px]"
+            >
+              {shownMicLang === "he" ? "עב" : "EN"}
+            </button>
+          ) : null}
           <button
             type="button"
             aria-label={t.settingsAria}
@@ -992,17 +1088,17 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
         </div>
       </div>
 
-      <div className={fullScreen ? "tk-chat-full-body" : "pb-[13px]"}>
-        <div hidden={fullScreen && !startOpen}>
+      <div className={fullScreen ? "tk-chat-full-body" : planMode ? "tk-plan-chat" : "pb-[13px]"}>
+        <div ref={startPanelRef} hidden={(fullScreen || planMode) && !startOpen}>
           <StartLocationPicker origin={origin} onPick={onSetOrigin} onApproximate={onFocusArea} lang={lang} />
         </div>
-        {settingsOpen && (
+        {!planMode && settingsOpen && (
           <div className="mx-[17px] mt-[8px]">
             <AssistantSettings defaults={defaults} onChange={setDefaults} lang={lang} focus={focusMemory.memory} onFocusSave={saveFocus} />
           </div>
         )}
 
-        {showChats && (
+        {!planMode && showChats && (
           <ul className="mx-[17px] mt-[8px] max-h-40 space-y-1 overflow-y-auto rounded-[10px] border border-tk-line bg-tk-bubble p-1">
             {chats.length === 0 && <li className="px-2 py-1 text-xs text-charcoal/50">{t.noChats}</li>}
             {chats.map((c) => (
@@ -1028,10 +1124,10 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
           </ul>
         )}
 
-        <div className="tk-chat-box mx-[12px] mt-[10px] flex flex-col rounded-[12px] border-[1.5px] border-[var(--tk-ctl)]" data-testid="assistant-chat-box"
+        <div className={planMode ? "tk-plan-chat" : "tk-chat-box mx-[12px] mt-[10px] flex flex-col rounded-[12px] border-[1.5px] border-[var(--tk-ctl)]"} data-testid="assistant-chat-box"
           ref={boxRef}
         >
-        {onFullScreenChange && !fullScreen ? (
+        {onFullScreenChange && !fullScreen && !planMode ? (
           // Inside the box, so full screen is entered from the chat itself. Leaving it is in the full-screen header.
           <button
             ref={fullButtonRef}
@@ -1044,7 +1140,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
             {FULL_LABEL[lang].short}
           </button>
         ) : null}
-        <div className="relative min-h-[120px] flex-1">
+        <div className={planMode ? "tk-plan-chat" : "relative min-h-[120px] flex-1"}>
         <div
           ref={listRef}
           data-testid="assistant-messages"
@@ -1055,11 +1151,11 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
             if (atBottomRef.current) setShowNewest(false);
           }}
           // Out of the flow, so the messages never size the box. At either end a swipe carries on into the page.
-          className="absolute inset-0 touch-pan-y overflow-y-auto px-[8px]"
+          className={planMode ? "tk-plan-chat" : "absolute inset-0 touch-pan-y overflow-y-auto px-[8px]"}
         >
           {/* At least as tall as the list, so the empty chat's cards can sit at its end. An auto margin, not justify-end: overflow stays scrollable. */}
-          <div className="flex min-h-full flex-col space-y-2 py-[8px]">
-          {messages.map((m, i) => (
+          <div className={planMode ? "flex flex-col gap-2" : "flex min-h-full flex-col space-y-2 py-[8px]"}>
+          {messages.map((m, i) => (planMode && i !== answerIdx ? null : (
             <div
               key={i}
               dir="auto"
@@ -1073,10 +1169,10 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
                   window.setTimeout(() => setCopiedAt((cur) => (cur === i ? null : cur)), 1200);
                 });
               }}
-              className={`relative cursor-pointer whitespace-pre-wrap px-[14px] py-[9px] text-[15px] leading-[1.55] ${
+              className={`relative cursor-pointer whitespace-pre-wrap px-[14px] py-[9px] text-[15px] leading-[1.55] ${planMode ? "tk-arrive " : ""}${
                 m.role === "user"
                   ? "ms-8 rounded-[13px] rounded-br-[4px] bg-tk-ink text-tk-card"
-                  : "me-8 rounded-[13px] rounded-bl-[4px] bg-tk-bubble text-tk-body shadow-[0_2px_6px_rgba(110,80,50,0.12)]"
+                  : `${planMode ? "" : "me-8 "}rounded-[13px] rounded-bl-[4px] bg-tk-bubble text-tk-body shadow-[0_2px_6px_rgba(110,80,50,0.12)]`
               }`}
             >
               {m.role === "assistant" ? renderMessage(m.content, places, onFocusPlace) : m.content}
@@ -1102,7 +1198,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
               )}
               {copiedAt === i && <span className="absolute -top-2 end-2 rounded-full bg-tk-ink px-2 text-[10px] text-tk-card">{t.copied}</span>}
             </div>
-          ))}
+          )))}
           {limitsOpen && !pending && (
             <LimitsBox
               disabled={pending}
@@ -1166,31 +1262,31 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
           {pending && <p className="text-[13px] text-charcoal/60"><ThinkingDots label={t.thinking} /></p>}
           {messages.length === 0 && !pending && !isBuilding && (
             // Theme shortcuts, only in an empty chat, just above the composer; typing still works.
-            <div className="mt-auto grid grid-cols-2 gap-[7px]" data-testid="assistant-themes">
+            <div className={planMode ? "tk-tiles" : "mt-auto grid grid-cols-2 gap-[7px]"} data-testid="assistant-themes">
               {THEMES.map((th) => (
                 <button
                   key={th.id}
                   type="button"
                   aria-pressed={themes.includes(th.id)}
                   onClick={() => setThemes((cur) => (cur.includes(th.id) ? cur.filter((l) => l !== th.id) : [...cur, th.id]))}
-                  className={`${chipCell(themes.includes(th.id))} min-w-0 !justify-start gap-2 pe-2 ps-1.5 text-[15px]`}>
+                  className={planMode ? `tk-tile${themes.includes(th.id) ? " is-on" : ""}` : `${chipCell(themes.includes(th.id))} min-w-0 !justify-start gap-2 pe-2 ps-1.5 text-[15px]`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={th.image} alt="" aria-hidden className="h-[30px] w-[30px] shrink-0 rounded-[6px] object-cover" />
-                  {th.label[lang]}
+                  <img src={th.image} alt="" aria-hidden className={planMode ? "" : "h-[30px] w-[30px] shrink-0 rounded-[6px] object-cover"} />
+                  {planMode ? <span>{th.label[lang]}</span> : th.label[lang]}
                 </button>
               ))}
               <button
                 type="button"
                 onClick={() => inputRef.current?.focus()}
-                className={`${chipCell(false)} min-w-0 !justify-start gap-2 !border-dashed bg-transparent text-[15px]`}
+                className={planMode ? "tk-tile is-own" : `${chipCell(false)} min-w-0 !justify-start gap-2 !border-dashed bg-transparent text-[15px]`}
               >
-                <PlanIcon className="h-5 w-5 shrink-0" />{t.customWalk}
+                {planMode ? <span className="ph"><PlanIcon className="h-5 w-5 shrink-0" /></span> : <PlanIcon className="h-5 w-5 shrink-0" />}{planMode ? <span>{t.customWalk}</span> : t.customWalk}
               </button>
             </div>
           )}
           </div>
         </div>
-        {showNewest && (
+        {showNewest && !planMode && (
           <button
             type="button"
             onClick={() => {
@@ -1249,7 +1345,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
             ) : null}
           </div>
         ) : null}
-        {walkReady && !pending && !isBuilding && (
+        {walkReady && !pending && !isBuilding && !planMode && (
           <div data-testid="assistant-walk-actions" className="mx-[8px] mt-[6px] grid shrink-0 grid-cols-2 gap-2 pb-[6px]">
             <Button onClick={() => onStart(false)}>{t.startWalk}</Button>
             <Button variant="secondary" onClick={() => onStart(true)}>
@@ -1257,9 +1353,10 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
             </Button>
           </div>
         )}
-        <form ref={formRef} onSubmit={(e) => void send(e)} className="shrink-0 space-y-[6px] border-t border-tk-hair bg-cream px-[8px] pb-[8px] pt-[6px]">
+        <form ref={formRef} onSubmit={(e) => void send(e)} className={planMode ? "tk-dock sticky bottom-0 z-20 -mx-4 shrink-0 space-y-0" : "shrink-0 space-y-[6px] border-t border-tk-hair bg-cream px-[8px] pb-[8px] pt-[6px]"}>
           {modelOpen && <ModelChoice defaults={defaults} onChange={setDefaults} lang={lang} className="rounded-xl border border-charcoal/10 bg-paper p-3" />}
-          <div className="flex flex-wrap items-center gap-[7px]">
+          <div className={planMode ? "tk-dock-row flex-wrap" : "flex flex-wrap items-center gap-[7px]"}>
+            {planMode ? modelButton : null}
             <input
               ref={fileInputRef}
               type="file"
@@ -1295,44 +1392,19 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
                 </button>
               </span>
             ))}
-            {mic.supported && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (mic.listening) return mic.stop();
-                  dictationBase.current = text.trim();
-                  mic.start();
-                }}
-                aria-label={mic.listening ? t.stopDictation : t.dictate}
-                aria-pressed={mic.listening}
-                title={mic.listening ? t.stopDictation : t.dictate}
-                className={`${BTN_ALT_SM} !w-11 shrink-0 !px-0 ${mic.listening ? "animate-pulse !border-terra !bg-terra !text-on-accent" : ""}`}
-              >
-                <MicIcon />
-              </button>
-            )}
-            {mic.supported && (
-              <button
-                type="button"
-                disabled={mic.listening}
-                onClick={() => setMicLang(shownMicLang === "he" ? "en" : "he")}
-                aria-label={shownMicLang === "he" ? t.dictHe : t.dictEn}
-                title={shownMicLang === "he" ? t.dictHe : t.dictEn}
-                className={`${BTN_ALT_SM} !w-auto shrink-0 !px-3 !text-[14px]`}
-              >
-                {shownMicLang === "he" ? "עב" : "EN"}
-              </button>
-            )}
-            <button
-              type="button"
-              aria-expanded={modelOpen}
-              onClick={() => setModelOpen((v) => !v)}
-              className={`${BTN_ALT_SM} !w-auto shrink-0 !px-3 !text-[14px] ${modelOpen ? "!border-terra !text-terra" : ""}`}
-            >
-              {modelChoiceLabel(defaults, lang)}
-            </button>
+            {!planMode ? micButton : null}
+            {planMode ? (
+              <>
+                <span className="grow" />
+                <button type="button" data-testid="more-open" aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)} className={`${BTN_ALT_SM} !w-auto shrink-0 gap-2 !px-3`}>
+                  <MoreDotsIcon />
+                  {t.more}
+                </button>
+              </>
+            ) : null}
+            {!planMode ? modelButton : null}
           </div>
-          <div className="flex items-end gap-[8px]">
+          <div className={planMode ? "tk-dock-row !items-end" : "flex items-end gap-[8px]"}>
             <textarea
               ref={inputRef}
               dir="auto"
@@ -1356,6 +1428,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
               placeholder={t.placeholder}
               className="block max-h-[92px] min-h-12 min-w-0 flex-1 resize-none [field-sizing:content] rounded-[10px] border-[1.5px] border-[var(--tk-ctl)] bg-cream px-3 py-[10px] text-[16px] leading-[1.5] text-tk-ink placeholder:text-charcoal/50 focus:outline-2 focus:outline-offset-1 focus:outline-forest"
             />
+            {planMode ? micButton : null}
             <button
               type="submit"
               disabled={!hydrated || pending || isBuilding || (!text.trim() && images.length === 0 && themes.length === 0)}
@@ -1376,6 +1449,49 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
             )}
           </div>
         </form>
+        {planMode ? (
+          <MoreSheet open={moreOpen} onClose={closeMore} title={t.more} closeLabel={t.moreClose} dir={lang === "he" ? "rtl" : "ltr"}>
+            <MoreGroup title={t.groupChat}>
+              <MoreRow icon={<PlusIcon />} label={t.newChat} onClick={() => { newChat(); closeMore(); }} />
+              <MoreRow icon={<ChatIcon />} label={t.chats(chats.length).replace(/\s*\(\d+\)$/, "")} value={chats.length} chevron={!pastOpen} expanded={pastOpen} onClick={() => setPastOpen((v) => !v)} />
+              {pastOpen ? (
+                <div className="tk-more-panel">
+                  {chats.length === 0 ? <p className="text-[14px] text-tk-sage">{t.noChats}</p> : null}
+                  <ul className="space-y-1">
+                    {chats.map((c) => (
+                      <li key={c.id} className="flex items-center justify-between gap-2">
+                        <button type="button" dir="auto" className={`min-h-11 flex-1 truncate text-start text-[16px] ${c.id === chatId ? "font-bold text-tk-check" : "font-semibold"}`} onClick={() => { void openChat(c.id); closeMore(); }}>
+                          {c.title}
+                        </button>
+                        <button type="button" aria-label={t.deleteChat} className="flex h-11 w-11 items-center justify-center text-tk-sage" onClick={() => void deleteChat(c.id)}>
+                          <CloseIcon className="h-5 w-5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {onFullScreenChange ? <MoreRow icon={<ExpandIcon />} label={FULL_LABEL[lang].enter} onClick={() => { closeMore(); setFull(true); }} /> : null}
+            </MoreGroup>
+            {moreRoute ? <MoreGroup title={t.groupRoute}>{moreRoute(closeMore)}</MoreGroup> : null}
+            <MoreGroup title={t.groupSettings}>
+              {moreSettings?.(closeMore)}
+              {mic.supported ? (
+                <MoreRow icon={<MicIcon />} label={t.dictLang}>
+                  <MoreSeg label={t.dictLang} value={shownMicLang} onChange={(id) => setMicLang(id === "en" ? "en" : "he")} items={[{ id: "he", label: "עב", aria: t.dictHe }, { id: "en", label: "EN", aria: t.dictEn }]} />
+                </MoreRow>
+              ) : null}
+              {moreSettingsTail?.(closeMore)}
+              <MoreRow icon={<SlidersIcon />} label={t.prefsAndWalk} chevron={!prefsOpen} expanded={prefsOpen} onClick={() => setPrefsOpen((v) => !v)} />
+              {prefsOpen ? (
+                <div className="tk-more-panel space-y-3">
+                  <AssistantSettings defaults={defaults} onChange={setDefaults} lang={lang} focus={focusMemory.memory} onFocusSave={saveFocus} />
+                  {morePrefs}
+                </div>
+              ) : null}
+            </MoreGroup>
+          </MoreSheet>
+        ) : null}
         </div>
 
       </div>

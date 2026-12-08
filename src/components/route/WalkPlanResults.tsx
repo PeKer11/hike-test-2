@@ -1,7 +1,8 @@
 "use client";
 
 import { Card } from "@/components/ui";
-import { ClockIcon, FlagIcon, TrailIcon, WalkIcon } from "@/components/ui/icons";
+import { ClockIcon, CloseIcon, FlagIcon, TrailIcon, WalkIcon } from "@/components/ui/icons";
+import type { ReactNode } from "react";
 import { finishLabel, stopTypeLine } from "@/lib/places/google-kind";
 import type { WalkPlan } from "@/lib/types";
 import { formatDistance } from "@/lib/utils/geo";
@@ -20,6 +21,8 @@ interface WalkPlanResultsProps {
   comfort?: { alleys: number; extraMin: number; onRestore: () => void } | null;
   /** Development only: how much of the route runs on back-ways. */
   comfortDebug?: string | null;
+  /** The Plan screen's list (round 14): a title bar with the versions control, then one row per stop with a remove button. The totals are in the header. */
+  list?: { onRemove?: (stopId: string) => void; versions?: ReactNode };
 }
 
 const COPY = {
@@ -35,6 +38,8 @@ const COPY = {
     min: (n: number) => `${n} min`,
     dropped: "Didn't fit in time budget:",
     none: "No attractions found in this area for your time budget. Try increasing the search radius or available time.",
+    route: "Route",
+    remove: "Remove stop",
   },
   he: {
     title: "המסלול שלך",
@@ -48,10 +53,12 @@ const COPY = {
     min: (n: number) => `${n} דק׳`,
     dropped: "לא נכנסו בזמן:",
     none: "לא מצאנו מקומות שמתאימים לזמן שלך.",
+    route: "המסלול",
+    remove: "הסרת תחנה",
   },
 } as const;
 
-export function WalkPlanResults({ plan, error, community, lang = "en", comfort, comfortDebug }: WalkPlanResultsProps) {
+export function WalkPlanResults({ plan, error, community, lang = "en", comfort, comfortDebug, list }: WalkPlanResultsProps) {
   const t = COPY[lang];
   if (error) {
     return (
@@ -82,6 +89,52 @@ export function WalkPlanResults({ plan, error, community, lang = "en", comfort, 
     (sum, a) => sum + a.avgVisitMinutes,
     0,
   );
+
+  if (list) {
+    return (
+      <section aria-label={t.route} data-testid="plan-stops" className="-mx-4 bg-cream font-app-sans">
+        <div className="tk-bar">
+          <h2 className="text-[15px] font-bold">{t.route}</h2>
+          {list.versions}
+        </div>
+        {comfort ? (
+          <div data-testid="comfort-line" className="tk-note">
+            <span>{comfortCopy[lang].skipped(comfort.alleys, comfort.extraMin)}</span>
+            <button type="button" onClick={comfort.onRestore} className="tk-btn tk-btn-secondary tk-btn-sm !w-auto shrink-0">
+              {comfortCopy[lang].restore}
+            </button>
+          </div>
+        ) : null}
+        <ol>
+          {plan.orderedAttractions.map((attraction, index) => {
+            const destination = attraction.tags?.destination === "1" && index === plan.orderedAttractions.length - 1;
+            return (
+              <li key={attraction.id} className={`tk-stop tk-arrive${list.onRemove ? "" : " no-act"}`} style={{ "--n": index } as React.CSSProperties}>
+                <span className="ring">{destination ? <FlagIcon className="h-3 w-3" /> : index + 1}</span>
+                <span className="name">
+                  {destination ? finishLabel(attraction.name, lang) : attraction.name}
+                  {community ? <CommunityBadge poiKey={attraction.id} data={community} lang={lang} /> : null}
+                </span>
+                <span className="tag">{destination ? "" : t.min(attraction.avgVisitMinutes)}</span>
+                {list.onRemove ? (
+                  <button type="button" aria-label={`${t.remove}: ${attraction.name}`} onClick={() => list.onRemove?.(attraction.id)} className="tk-iconbtn">
+                    <CloseIcon className="h-5 w-5" />
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ol>
+        {plan.droppedAttractions.length > 0 ? (
+          <p className="tk-note">
+            <span>
+              {t.dropped} {plan.droppedAttractions.map((a) => a.name).join(", ")}
+            </span>
+          </p>
+        ) : null}
+      </section>
+    );
+  }
 
   return (
     <Card className="space-y-3">
