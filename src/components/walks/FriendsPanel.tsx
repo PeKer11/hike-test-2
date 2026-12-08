@@ -1,5 +1,7 @@
 "use client";
 
+import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
+import { useUnits } from "@/lib/utils/units";
 import { useCallback, useEffect, useState } from "react";
 
 import { Accessory } from "@/components/ui/Accessory";
@@ -24,6 +26,7 @@ export interface PlannableWalk {
 
 /** Friends: my code, add by code, requests, friends, and the walks they shared. Renders nothing when signed out. */
 export function FriendsPanel({ onPlan, expanded = false }: { onPlan?: (w: PlannableWalk) => void; expanded?: boolean }) {
+  const units = useUnits();
   const [signedIn, setSignedIn] = useState(false);
   const [openState, setOpen] = useState(false);
   const open = expanded || openState;
@@ -186,7 +189,7 @@ export function FriendsPanel({ onPlan, expanded = false }: { onPlan?: (w: Planna
                         <p className="text-tk-sage">
                           {w.ownerLabel}
                           {w.totalMin !== null ? ` · ${w.totalMin} min` : ""}
-                          {w.distanceM !== null ? ` · ${(w.distanceM / 1000).toFixed(1)} km` : ""}
+                          {w.distanceM !== null ? ` · ${convertKm(w.distanceM / 1000, units).toFixed(1)} ${distanceUnitLabel("en", units)}` : ""}
                         </p>
                         {w.stops.length > 0 && <p className="text-tk-sage">{w.stops.filter((s) => s.name).map((s) => s.name).join(" → ")}{w.stops.some((s) => !s.name) ? ` +${w.stops.filter((s) => !s.name).length}` : ""}</p>}
                       </div>

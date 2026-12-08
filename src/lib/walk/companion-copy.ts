@@ -3,6 +3,8 @@
  * Hebrew uses plural, gender-neutral address. `{name}` placeholders are filled
  * by `companionText`. Answer labels use the `answer.*` keys.
  */
+import { formatShortDistance } from "@/lib/utils/geo";
+import { getUnits } from "@/lib/utils/units";
 import type { CopyLang } from "@/lib/walk/discovery-copy";
 import type { QuestionKind } from "@/lib/walk/companion/companion-types";
 
@@ -15,8 +17,8 @@ const en = {
   "q.sunset": "Sunset in {m} min, {r} min of walking left. Shorten to finish in daylight?",
   "q.sunset.drop": "Sunset in {m} min. Skip {stop}? It will be dark when we get there.",
   "q.pace-fast.options": "You're ahead of time. Add a stop?",
-  "q.heat-water": "It's {t}°C now. Water at {place}, {d} m away?",
-  "q.rest": "Bench in the shade {d} m ahead. Stop for 5 min?",
+  "q.heat-water": "It's {t}°C now. Water at {place}, {dist} away?",
+  "q.rest": "Bench in the shade {dist} ahead. Stop for 5 min?",
   "q.stop-closing": "{stop} closes at {hhmm}. Skip this stop?",
   "q.rain": "Rain is likely soon ({p}%). Head back?",
   "q.stop-closing.info": "{stop} closes at {hhmm}.",
@@ -49,7 +51,7 @@ const en = {
   "answer.no": "No",
   "answer.skip": "Skip it",
   "answer.headBack": "Head back",
-  "answer.habitTakeMe": "Take me to {place} ({d} m)",
+  "answer.habitTakeMe": "Take me to {place} ({dist})",
   "answer.habitAlreadyEat": "Already ate",
   "answer.habitAlreadyCoffee": "Already had one",
 } as const;
@@ -65,8 +67,8 @@ const he: Record<CompanionCopyKey, string> = {
   "q.sunset": "השקיעה בעוד {m} דק׳ ונשארו {r} דק׳ הליכה. לקצר כדי לסיים לפני החשכה?",
   "q.sunset.drop": "השקיעה בעוד {m} דק׳. לוותר על {stop}? כשנגיע כבר יהיה חושך",
   "q.pace-fast.options": "אתם מקדימים. להוסיף עצירה?",
-  "q.heat-water": "עכשיו {t}°. יש מים ב־{place}, במרחק {d} מ׳. לעצור?",
-  "q.rest": "ספסל בצל בעוד {d} מ׳. לעצור ל־5 דקות?",
+  "q.heat-water": "עכשיו {t}°. יש מים ב־{place}, במרחק {dist}. לעצור?",
+  "q.rest": "ספסל בצל בעוד {dist}. לעצור ל־5 דקות?",
   "q.stop-closing": "שעת הסגירה של {stop}: {hhmm}. לדלג על העצירה?",
   "q.rain": "צפוי גשם בקרוב ({p}%). לחזור?",
   "q.stop-closing.info": "שעת הסגירה של {stop}: {hhmm}.",
@@ -99,7 +101,7 @@ const he: Record<CompanionCopyKey, string> = {
   "answer.no": "לא",
   "answer.skip": "לדלג",
   "answer.headBack": "לחזור",
-  "answer.habitTakeMe": "לקחת אותי אל {place} ({d} מ׳)",
+  "answer.habitTakeMe": "לקחת אותי אל {place} ({dist})",
   "answer.habitAlreadyEat": "כבר אכלתי",
   "answer.habitAlreadyCoffee": "כבר שתיתי",
 };
@@ -127,6 +129,11 @@ export function companionText(
 ): string {
   const template = isCompanionCopyKey(key) ? companionCopy[lang][key] : key;
   return template.replace(/\{(\w+)\}/g, (m, name: string) => {
+    // `{dist}` is a short way in metres (from `dist`, else `d`), shown in the walker's unit.
+    if (name === "dist") {
+      const meters = Number(vars.dist ?? vars.d);
+      return Number.isFinite(meters) ? formatShortDistance(meters, lang, getUnits()) : m;
+    }
     if (!Object.hasOwn(vars, name)) return m;
     const v = String(vars[name]);
     // `kind`, `kind2`, `kind3` carry a category; the card shows its name.

@@ -9,6 +9,8 @@ import { socialProfilesEnabled } from "@/lib/social/flag";
 import { listMyWalksOrThrow, type SavedWalk } from "@/lib/walks/saved-walks";
 import { deleteWalk, displayWalkTitle, updateWalk, withWalkClient } from "@/lib/walks/walk-history";
 import { RouteSketch } from "@/components/walks/RouteSketch";
+import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
+import { useUnits } from "@/lib/utils/units";
 import { routeOf } from "@/lib/walks/walk-again";
 import { locateOnce } from "@/lib/geo/here";
 import { requestVariant } from "@/lib/walks/variant-client";
@@ -47,6 +49,7 @@ const CHIP: Record<SavedWalk["status"], string> = {
 };
 
 export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew, previewId = null, onShowOnMap, onOpenOnMap, segment, lang = "en", onNewRoute }: MyWalksPanelProps) {
+  const units = useUnits();
   const [items, setItems] = useState<WalkWithRuns[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -162,7 +165,7 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
   const card = ({ walk: w, runs, runCount, isDraft }: WalkWithRuns) => {
     const meta = [
       w.totalMin !== null ? `${Math.round(w.totalMin)} ${L.min}` : null,
-      w.distanceM !== null ? `${(w.distanceM / 1000).toFixed(1)} ${L.km}` : null,
+      w.distanceM !== null ? `${convertKm(w.distanceM / 1000, units).toFixed(1)} ${units === "miles" ? distanceUnitLabel(lang, units) : L.km}` : null,
       runCount > 0 ? `${L.walked} ${fmt(runs[0].startedAt)}` : w.stops.length > 0 ? `${w.stops.length} ${L.stops}` : isDraft ? L.draft : null,
     ].filter(Boolean);
     return (
@@ -190,7 +193,7 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
       <p className="text-[13px] text-tk-sage">
         {runCount > 0 ? `${L.last} ${fmt(runs[0].startedAt)} · ${runCount}×` : fmt(w.createdAt)}
         {w.totalMin !== null && ` · ${w.totalMin} min`}
-        {w.distanceM !== null && ` · ${(w.distanceM / 1000).toFixed(1)} km`}
+        {w.distanceM !== null && ` · ${convertKm(w.distanceM / 1000, units).toFixed(1)} ${distanceUnitLabel("en", units)}`}
       </p>
       <RouteSketch route={routeOf(w)} label={`Route of ${w.title}`} className="h-[160px] w-full" />
       {w.stops.length > 0 && (
@@ -276,7 +279,7 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
           <li key={r.id}>
             {fmt(r.startedAt)}
             {r.minutes !== null && ` · ${r.minutes} min`}
-            {r.distanceM !== null && ` · ${(r.distanceM / 1000).toFixed(1)} km`}
+            {r.distanceM !== null && ` · ${convertKm(r.distanceM / 1000, units).toFixed(1)} ${distanceUnitLabel("en", units)}`}
           </li>
         ))}
       </ul>

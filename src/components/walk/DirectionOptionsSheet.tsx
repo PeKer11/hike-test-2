@@ -3,6 +3,8 @@
 import type { ReactNode } from "react";
 
 import { BackIcon, FoodIcon, HomeIcon, TreeIcon, type IconProps } from "@/components/ui/icons";
+import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
+import { useUnits } from "@/lib/utils/units";
 import { walkCopy } from "@/lib/walk/walk-copy";
 
 export type SheetTheme = "nature" | "food" | "short" | "back";
@@ -55,6 +57,7 @@ export function DirectionOptionsSheet({
   onChoose,
   onBack,
 }: DirectionOptionsSheetProps) {
+  const units = useUnits();
   return (
     <section
       data-testid="direction-options"
@@ -86,7 +89,7 @@ export function DirectionOptionsSheet({
               <span className="mt-0.5 block text-[13px] text-charcoal/70">
                 {t("options.stats", {
                   min: Math.round(option.minutes),
-                  km: (option.distanceM / 1000).toFixed(1),
+                  dist: `${convertKm(option.distanceM / 1000, units).toFixed(1)} ${distanceUnitLabel("en", units)}`,
                   n: option.stopNames.length,
                 })}
               </span>

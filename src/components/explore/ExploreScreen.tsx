@@ -14,6 +14,7 @@ import { searchAround, sortPlaces, type NearbyPlace, type SortMode } from "@/lib
 import { notableEnabled, socialEnabled } from "@/lib/social/flag";
 import type { Attraction, AttractionCategory, Coordinates } from "@/lib/types";
 
+import { useUnits } from "@/lib/utils/units";
 import { distanceLabel, EXPLORE_COPY, ExploreList, type ExploreLang } from "./ExploreList";
 const KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY ?? "";
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID ?? "DEMO_MAP_ID";
@@ -144,6 +145,7 @@ export function GoogleExploreMap({ center, places, selected, recenterTick, onCen
 
 function ExploreBody({ lang, center, onClose, onAddToWalk, addedIds = [], route, walker, search, renderMap, ready = true }: ExploreScreenProps & { search: ExploreSearch; renderMap: (p: ExploreMapProps) => ReactNode; ready?: boolean }) {
   const t = EXPLORE_COPY[lang];
+  const units = useUnits();
   const walking = Boolean(route?.length);
   const [places, setPlaces] = useState<NearbyPlace[]>([]);
   const [note, setNote] = useState<string>(t.loading);
@@ -306,7 +308,7 @@ function ExploreBody({ lang, center, onClose, onAddToWalk, addedIds = [], route,
                     <bdi>{selected.ratingCount.toLocaleString("en-US")}</bdi> {t.reviews} ·{" "}
                   </>
                 ) : null}
-                <bdi>{distanceLabel(selected.distM, lang).n}</bdi> {distanceLabel(selected.distM, lang).unit}
+                <bdi>{distanceLabel(selected.distM, lang, units).n}</bdi> {distanceLabel(selected.distM, lang, units).unit}
               </p>
               <button
                 type="button"

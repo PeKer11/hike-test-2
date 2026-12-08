@@ -1,6 +1,7 @@
 import { Card } from "@/components/ui";
 import type { CalculatedRoute } from "@/lib/types";
 import { formatDistance } from "@/lib/utils/geo";
+import { useUnits } from "@/lib/utils/units";
 import { formatDuration } from "@/lib/utils/time";
 
 import { RouteStats } from "./RouteStats";
@@ -11,6 +12,7 @@ interface RouteResultsProps {
 }
 
 export function RouteResults({ route, error }: RouteResultsProps) {
+  const units = useUnits();
   return (
     <Card className="space-y-3">
       <div>
@@ -67,7 +69,7 @@ export function RouteResults({ route, error }: RouteResultsProps) {
             <ul className="space-y-1 text-xs text-charcoal/70">
               {route.segments.map((segment) => (
                 <li key={`${segment.from.id}-${segment.to.id}`}>
-                  {segment.from.name} → {segment.to.name} ({formatDistance(segment.distanceMeters)}
+                  {segment.from.name} → {segment.to.name} ({formatDistance(segment.distanceMeters, "en", units)}
                   , {formatDuration(segment.durationSeconds)})
                 </li>
               ))}

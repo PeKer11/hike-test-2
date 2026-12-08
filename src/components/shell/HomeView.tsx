@@ -10,6 +10,8 @@ import { TraikeLockup } from "@/components/ui/TraikeMark";
 import { THEMES } from "@/components/assistant/AssistantChat";
 import { RouteSketch } from "@/components/walks/RouteSketch";
 import { routeOf } from "@/lib/walks/walk-again";
+import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
+import { useUnits } from "@/lib/utils/units";
 import type { PlannerBridge, AppView } from "@/lib/shell/planner-bridge";
 import { loadActiveWalk, takeAbandonedWalk, type ActiveWalkSnapshot } from "@/lib/walk/active-walk-store";
 import { socialProfilesEnabled } from "@/lib/social/flag";
@@ -153,6 +155,7 @@ export function HomeView({
   onNavigate: (view: AppView) => void;
 }) {
   const t = COPY[lang];
+  const units = useUnits();
   const [snapshot, setSnapshot] = useState<ActiveWalkSnapshot | null>(null);
   const [recent, setRecent] = useState<SavedWalk[]>([]);
   const [recentReady, setRecentReady] = useState(false);
@@ -289,7 +292,7 @@ export function HomeView({
                 </p>
                 <dl className={`mt-3 flex ${ON_PHOTO}`}>
                   {[
-                    { v: hero.km.toFixed(1), l: t.stat.km },
+                    { v: convertKm(hero.km, units).toFixed(1), l: units === "miles" ? distanceUnitLabel(lang, units) : t.stat.km },
                     { v: String(hero.stops), l: t.stat.stops },
                     ...(hero.third ? [{ v: String(hero.third.value), l: hero.third.label }] : []),
                   ].map((f, i, all) => (
@@ -405,7 +408,7 @@ export function HomeView({
                     <p className="text-[18px] font-semibold leading-[1.22] text-tk-ink"><bdi>{displayWalkTitle(w, lang)}</bdi></p>
                     <p className="mt-0.5 text-[14px] text-tk-sage">
                       <bdi>
-                        {[w.totalMin !== null ? `${Math.round(w.totalMin)} ${t.min}` : null, w.distanceM !== null ? `${(w.distanceM / 1000).toFixed(1)} ${t.km}` : null, w.stops.length > 0 ? `${w.stops.length} ${t.stopsWord}` : null].filter(Boolean).join(" · ")}
+                        {[w.totalMin !== null ? `${Math.round(w.totalMin)} ${t.min}` : null, w.distanceM !== null ? `${convertKm(w.distanceM / 1000, units).toFixed(1)} ${units === "miles" ? distanceUnitLabel(lang, units) : t.km}` : null, w.stops.length > 0 ? `${w.stops.length} ${t.stopsWord}` : null].filter(Boolean).join(" · ")}
                       </bdi>
                     </p>
                   </div>

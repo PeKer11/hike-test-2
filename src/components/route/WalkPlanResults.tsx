@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { finishLabel, stopTypeLine } from "@/lib/places/google-kind";
 import type { WalkPlan } from "@/lib/types";
 import { formatDistance } from "@/lib/utils/geo";
+import { useUnits } from "@/lib/utils/units";
 import { CATEGORY_EMOJI } from "@/lib/constants/categories";
 import { CommunityBadge } from "@/components/walk/CommunityBadge";
 import type { CommunityAggregates, SocialLang } from "@/lib/social/aggregates";
@@ -60,6 +61,7 @@ const COPY = {
 
 export function WalkPlanResults({ plan, error, community, lang = "en", comfort, comfortDebug, list }: WalkPlanResultsProps) {
   const t = COPY[lang];
+  const units = useUnits();
   if (error) {
     return (
       <Card>
@@ -143,7 +145,7 @@ export function WalkPlanResults({ plan, error, community, lang = "en", comfort, 
         <div className="mt-1 flex gap-3 text-xs text-charcoal/60">
           <span className="inline-flex items-center gap-1"><ClockIcon className="h-4 w-4" /> {t.total(Math.round(plan.totalMinutes))}</span>
           <span className="inline-flex items-center gap-1"><WalkIcon className="h-4 w-4" /> {t.walking(Math.round(walkingMinutes))}</span>
-          <span className="inline-flex items-center gap-1"><TrailIcon className="h-4 w-4" /> {formatDistance(plan.totalDistanceMeters, lang)}</span>
+          <span className="inline-flex items-center gap-1"><TrailIcon className="h-4 w-4" /> {formatDistance(plan.totalDistanceMeters, lang, units)}</span>
         </div>
       </div>
 
@@ -181,7 +183,7 @@ export function WalkPlanResults({ plan, error, community, lang = "en", comfort, 
                   {attraction.category === "other" ? `${typeLine} · ` : ""}
                   {destination ? "" : t.visit(attraction.avgVisitMinutes)}
                   {segment
-                    ? ` · ${t.walk(Math.round(segment.walkingMinutes))} · ${formatDistance(segment.distanceMeters, lang)}`
+                    ? ` · ${t.walk(Math.round(segment.walkingMinutes))} · ${formatDistance(segment.distanceMeters, lang, units)}`
                     : ""}
                 </p>
                 {community ? (

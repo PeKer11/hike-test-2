@@ -1,5 +1,7 @@
 "use client";
 
+import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
+import { useUnits } from "@/lib/utils/units";
 import { useMemo } from "react";
 
 import { Button, Card } from "@/components/ui";
@@ -40,6 +42,7 @@ export function WalkFinishCard({
     [],
   );
   const he = lang === "he";
+  const units = useUnits();
   const h = Math.floor(data.elapsedMin / 60);
   const m = Math.round(data.elapsedMin % 60);
   const duration = h > 0 ? `${h} ${he ? "ש׳" : "h"} ${m} ${he ? "דק׳" : "min"}` : `${m} ${he ? "דק׳" : "min"}`;
@@ -81,7 +84,7 @@ export function WalkFinishCard({
             <div className="text-[13px] text-charcoal/60">{he ? "משך" : "Duration"}</div>
           </div>
           <div>
-            <div className="font-display text-lg font-bold text-forest">{data.walkedKm.toFixed(1)} {he ? "ק״מ" : "km"}</div>
+            <div className="font-display text-lg font-bold text-forest">{convertKm(data.walkedKm, units).toFixed(1)} {distanceUnitLabel(lang, units)}</div>
             <div className="text-[13px] text-charcoal/60">{he ? "מרחק" : "Distance"}</div>
           </div>
           <div>

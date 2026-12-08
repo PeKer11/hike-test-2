@@ -5,6 +5,7 @@ import { useState } from "react";
 import { PushPinIcon } from "@/components/ui/icons";
 import type { Attraction } from "@/lib/types";
 import { formatDistance } from "@/lib/utils/geo";
+import { useUnits } from "@/lib/utils/units";
 import { CATEGORY_EMOJI } from "@/lib/constants/categories";
 import { finishLabel } from "@/lib/places/google-kind";
 
@@ -70,6 +71,7 @@ export function AttractionDistancesPanel({
   rows = false,
 }: Props) {
   const t = COPY[lang];
+  const units = useUnits();
   // A pinned stop was explicitly marked "definitely include this", so skipping it
   // costs a second click on the same button rather than a modal.
   const [pendingSkipId, setPendingSkipId] = useState<string | null>(null);
@@ -132,7 +134,7 @@ export function AttractionDistancesPanel({
               <li key={attraction.id} className={`tk-stop${isNext ? " is-now" : ""}${passed ? " is-done" : ""}${onSkip && isNext ? "" : onTogglePin ? "" : " no-act"}`}>
                 <span className="ring">{isNext ? "" : number}</span>
                 <span className="name"><bdi>{name}</bdi></span>
-                <span className="tag">{passed ? t.doneTag : formatDistance(meters ?? 0, lang)}</span>
+                <span className="tag">{passed ? t.doneTag : formatDistance(meters ?? 0, lang, units)}</span>
                 <span className="acts">
                   {onSkip && isNext ? (
                     <button
@@ -275,7 +277,7 @@ export function AttractionDistancesPanel({
                       : "text-charcoal/70"
                 }`}
               >
-                {passed ? t.passed : formatDistance(meters ?? 0, lang)}
+                {passed ? t.passed : formatDistance(meters ?? 0, lang, units)}
               </span>
             </li>
           );

@@ -1,5 +1,6 @@
 import { Card } from "@/components/ui";
 import { formatDistance } from "@/lib/utils/geo";
+import { useUnits } from "@/lib/utils/units";
 import { formatDuration } from "@/lib/utils/time";
 
 interface RouteStatsProps {
@@ -13,12 +14,13 @@ export function RouteStats({
   totalDurationSeconds,
   stopsCount,
 }: RouteStatsProps) {
+  const units = useUnits();
   return (
     <div className="grid grid-cols-3 gap-2">
       <Card className="p-3">
         <div className="text-xs text-charcoal/60">Distance</div>
         <div className="text-sm font-semibold text-forest">
-          {formatDistance(totalDistanceMeters)}
+          {formatDistance(totalDistanceMeters, "en", units)}
         </div>
       </Card>
       <Card className="p-3">

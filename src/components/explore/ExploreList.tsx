@@ -3,6 +3,8 @@
 import type { Group } from "@/components/map/top-rated-groups";
 import { PlusIcon, StarIcon } from "@/components/ui/icons";
 import type { NearbyPlace, SortMode } from "@/lib/places/nearby-search";
+import { formatDistance } from "@/lib/utils/geo";
+import { useUnits, type Units } from "@/lib/utils/units";
 
 export type ExploreLang = "he" | "en";
 
@@ -61,8 +63,12 @@ export const GROUP_ICON: Record<Group, string> = {
   sights: "/images/traike/accessories/binoculars.png",
 };
 
-export function distanceLabel(m: number, lang: ExploreLang): { n: string; unit: string } {
+export function distanceLabel(m: number, lang: ExploreLang, units: Units = "km"): { n: string; unit: string } {
   const t = EXPLORE_COPY[lang];
+  if (units === "miles") {
+    const [n, unit] = formatDistance(m, lang, units).split(" ");
+    return { n, unit };
+  }
   return m < 1000 ? { n: String(Math.round(m / 10) * 10), unit: t.m } : { n: (Math.round(m / 100) / 10).toFixed(1), unit: t.km };
 }
 
@@ -87,6 +93,7 @@ export function ExploreList({
   note?: string;
 }) {
   const t = EXPLORE_COPY[lang];
+  const units = useUnits();
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
@@ -111,7 +118,7 @@ export function ExploreList({
       {note ? <p className="text-[15px] text-charcoal/70">{note}</p> : null}
       <ul aria-label={t.title} className="space-y-2">
         {places.map((p) => {
-          const d = distanceLabel(p.distM, lang);
+          const d = distanceLabel(p.distM, lang, units);
           const added = addedIds.includes(`google-${p.placeId}`);
           return (
             <li key={p.placeId} data-testid="explore-row" className="flex min-h-[72px] items-center gap-3 rounded-[10px] border border-tk-hair bg-paper px-3 py-2 shadow-[0_2px_0_var(--tk-lip)]">

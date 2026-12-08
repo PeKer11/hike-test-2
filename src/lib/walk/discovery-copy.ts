@@ -4,6 +4,9 @@
  * `discoveryText`. Reached from the UI as `walkCopy.discovery`; the tables live
  * here so server-only code (commons-density) need not import the UI copy.
  */
+import { formatShortDistance } from "@/lib/utils/geo";
+import { getUnits } from "@/lib/utils/units";
+
 export type CopyLang = "en" | "he";
 
 const en = {
@@ -40,12 +43,12 @@ const en = {
   "options.food": "Food & sights",
   "options.short": "Shorter, back toward the start",
   "options.back": "Back to my plan",
-  "options.stats": "{min} min · {km} km · {n} stops",
+  "options.stats": "{min} min · {dist} · {n} stops",
   "options.choose": "Go this way",
   "options.hint": "Tap a direction to preview it, then choose.",
   "options.loading": "Finding other directions…",
   "options.different": "Show me something different",
-  "deviation.whileHere": "While you're here: {name} · {m} m {side}",
+  "deviation.whileHere": "While you're here: {name} · {dist} {side}",
   "side.left": "on your left",
   "side.right": "on your right",
   "side.on": "on your path",
@@ -92,12 +95,12 @@ const he: Record<DiscoveryCopyKey, string> = {
   "options.food": "אוכל ואטרקציות",
   "options.short": "קצר יותר, חזרה להתחלה",
   "options.back": "חזרה לתוכנית שלי",
-  "options.stats": "{min} דק׳ · {km} ק״מ · {n} עצירות",
+  "options.stats": "{min} דק׳ · {dist} · {n} עצירות",
   "options.choose": "בוא נלך כך",
   "options.hint": "הקש על כיוון לתצוגה מקדימה, ואז בחר.",
   "options.loading": "מחפש כיוונים אחרים…",
   "options.different": "הראה לי משהו אחר",
-  "deviation.whileHere": "כשאתה כאן: {name} · {m} מ׳ {side}",
+  "deviation.whileHere": "כשאתה כאן: {name} · {dist} {side}",
   "side.left": "משמאלך",
   "side.right": "מימינך",
   "side.on": "על המסלול",
@@ -118,7 +121,9 @@ export function discoveryText(
   key: DiscoveryCopyKey,
   vars: Record<string, string | number> = {},
 ): string {
-  return discoveryCopy[lang][key].replace(/\{(\w+)\}/g, (match, name: string) =>
-    name in vars ? String(vars[name]) : match,
-  );
+  return discoveryCopy[lang][key].replace(/\{(\w+)\}/g, (match, name: string) => {
+    // `{dist}`: metres in `m`, shown in the walker's unit; `{km}` stats pass `dist` already formatted.
+    if (name === "dist" && !("dist" in vars) && "m" in vars) return formatShortDistance(Number(vars.m), lang, getUnits());
+    return name in vars ? String(vars[name]) : match;
+  });
 }
