@@ -24,7 +24,7 @@ import { DisplaySection, MapOptionsCard } from "@/components/map/MapOptionsCard"
 import { WalkSectionTitle, WalkSlot } from "@/components/walk/WalkDetails";
 import { WalkSettingsPanel } from "@/components/WalkSettingsPanel";
 import { StandingFactsPanel } from "@/components/StandingFactsPanel";
-import { MoreRow, MoreSeg } from "@/components/ui/MoreSheet";
+import { MoreGroup, MoreRow, MoreSeg, MoreSheet } from "@/components/ui/MoreSheet";
 import { BaseMapRow, DayNightRow, RowIcon } from "@/components/planner/MoreRows";
 import {
   HikeSearchPanel,
@@ -394,6 +394,8 @@ export function WalkPlannerApp({
   const findPromptRef = useRef<(() => Promise<void>) | null>(null);
   const [openMoreTick, setOpenMoreTick] = useState(0);
   const [startTick, setStartTick] = useState(0);
+  const [walkMoreOpen, setWalkMoreOpen] = useState(false);
+  const [walkMoreSub, setWalkMoreSub] = useState<"settings" | "brief" | "rec" | null>(null);
   const [moreBriefOpen, setMoreBriefOpen] = useState(false);
   const [themePreset, setThemePreset] = useState<{ id: string; tick: number } | null>(null);
   const [hikeSearchOriginInput, setHikeSearchOriginInput] = useState({
@@ -5342,6 +5344,31 @@ export function WalkPlannerApp({
   );
   const planLang = uiLang === "he" ? "he" : "en";
   const planCopy = PLAN_COPY[planLang];
+  // Walk details, signed in: the controls that used to be a long list sit under "More".
+  const wm = walkMode && isSignedIn;
+  const toggleStray = () => {
+    const tracker = walkTrackerRef.current;
+    if (!(tracker instanceof SimulatedWalkTracker)) return;
+    if (tracker.isStraying) {
+      tracker.returnToRoute();
+      setIsSimulatedStray(false);
+      setIsStrayLoading(false);
+      setStrayNotice(null);
+      return;
+    }
+    setIsStrayLoading(true);
+    setStrayNotice(null);
+    void toggleSimulatedStray(tracker, SIMULATED_STRAY_METERS).then((straying) => {
+      setIsStrayLoading(false);
+      setIsSimulatedStray(straying);
+      setStrayNotice(tracker.strayMode === "synthetic" ? `No routed detour available (${tracker.lastDetourError}). Nudged ${SIMULATED_STRAY_METERS} m off the line instead.` : null);
+    });
+  };
+  const setPaceDrift = (drift: "slow" | "fast" | null) => {
+    const tracker = walkTrackerRef.current;
+    if (!(tracker instanceof SimulatedWalkTracker)) return;
+    setSimulatedPaceDriftState(setSimulatedPaceDrift(tracker, drift));
+  };
   // Route ready: the header carries the totals once, the one Start and the Save.
   const readyPlan = isSignedIn && !walkMode && !isAdvancedOpen && walkPlan && walkPlan.orderedAttractions.length > 0 ? walkPlan : null;
   const planHeader = (
@@ -5467,8 +5494,8 @@ export function WalkPlannerApp({
         } ${chatFull ? "!z-[860]" : ""} planner-sidebar ${bandScreen ? "tk-band-screen p-0 pb-6" : "p-[14px] pb-[26px] @4xl:p-[12px] @4xl:pb-[20px] @6xl:p-[14px] @6xl:pb-[26px]"}`}
         style={{
           width: hubTab ? "100%" : undefined,
-          backgroundColor: bandScreen ? "var(--tk-cream)" : "var(--tk-sidebar-bg)",
-          backgroundImage: bandScreen ? "none" : "var(--tk-sidebar-img)",
+          backgroundColor: bandScreen || (walkMode && isSignedIn) ? "var(--tk-cream)" : "var(--tk-sidebar-bg)",
+          backgroundImage: bandScreen || (walkMode && isSignedIn) ? "none" : "var(--tk-sidebar-img)",
           backgroundRepeat: "no-repeat",
           backgroundSize: "max(100%, 460px) auto",
           backgroundPosition: "right top",
@@ -5708,6 +5735,12 @@ export function WalkPlannerApp({
                   it on a narrow screen to notice anything was lost. */}
               {walkPhase === "walking" && (
                 <WalkSlot walking={walkMode} order={13}>
+                <div className={wm ? "flex gap-2" : "contents"}>
+                {wm ? (
+                  <button type="button" data-testid="walk-more-open" aria-haspopup="dialog" aria-expanded={walkMoreOpen} onClick={() => setWalkMoreOpen(true)} className="tk-btn tk-btn-secondary shrink-0 !w-auto gap-2 !px-3">
+                    {PLAN_COPY[planLang].more} <span aria-hidden>···</span>
+                  </button>
+                ) : null}
                 <Button
                   variant="secondary"
                   fullWidth
@@ -5724,12 +5757,13 @@ export function WalkPlannerApp({
                   }}
                 >
                   {collapseFlow.loading
-                    ? walkCopy.discovery.text("en", "options.loading")
-                    : walkCopy.discovery.text("en", "options.different")}
+                    ? wm ? planCopy.differentLoading : walkCopy.discovery.text("en", "options.loading")
+                    : wm ? planCopy.different : walkCopy.discovery.text("en", "options.different")}
                 </Button>
+                </div>
                 </WalkSlot>
               )}
-              {walkPhase === "walking" && voiceSupported && (
+              {walkPhase === "walking" && voiceSupported && !wm && (
                 <WalkSlot walking={walkMode} order={52}>
                 <Button
                   variant="secondary"
@@ -5916,6 +5950,7 @@ export function WalkPlannerApp({
                   </ul>
                 </Card>
               )}
+              {!wm ? (
               <WalkSlot walking={walkMode} order={81}>
               <WalkRecordingPanel
                 isRecording={isRecording}
@@ -5930,7 +5965,8 @@ export function WalkPlannerApp({
                 }}
               />
               </WalkSlot>
-              {walkPhase === "walking" && (
+              ) : null}
+              {walkPhase === "walking" && !wm && (
                 <WalkSlot walking={walkMode} order={53}>
                   <Button variant="secondary" fullWidth onClick={() => setShowWalkedPath((v) => !v)}>
                     {uiLang === "he"
@@ -6068,7 +6104,7 @@ export function WalkPlannerApp({
                   simulator only ever walked the route's own geometry. This
                   moves the reported position, so what fires downstream is the
                   real detector on a real position stream. */}
-              {walkPhase === "walking" && isSimulating && (
+              {walkPhase === "walking" && isSimulating && !wm && (
                 <div style={walkMode ? { order: 83 } : undefined} className="space-y-2 rounded-[10px] border border-dashed border-charcoal/20 bg-paper px-3 py-2">
                   <p className="text-[13px] text-charcoal/60">
                     {isStrayLoading
@@ -6123,7 +6159,7 @@ export function WalkPlannerApp({
                   can produce by hand. This walks the route at the wrong speed
                   for it, so the real ReplanTrigger measures a real drift off a
                   real position stream. At 10× that is ~90 seconds of watching. */}
-              {walkPhase === "walking" && isSimulating && (
+              {walkPhase === "walking" && isSimulating && !wm && (
                 <div style={walkMode ? { order: 83 } : undefined} className="space-y-2 rounded-[10px] border border-dashed border-charcoal/20 bg-paper px-3 py-2">
                   <p className="text-[13px] text-charcoal/60">
                     {simulatedPaceDrift === null
@@ -6155,7 +6191,7 @@ export function WalkPlannerApp({
                   </div>
                 </div>
               )}
-              {walkMode || (!isSignedIn && (walkPlan || trailBriefing || isTrailBriefingLoading || trailBriefingError)) ? (
+              {(walkMode && !wm) || (!isSignedIn && (walkPlan || trailBriefing || isTrailBriefingLoading || trailBriefingError)) ? (
                 <WalkSlot walking={walkMode} order={31}>
                   <TrailIntelligencePanel
                     report={trailBriefing}
@@ -6166,6 +6202,8 @@ export function WalkPlannerApp({
               ) : null}
               {walkMode && (
                 <>
+                  {!wm ? (
+                    <>
                   <WalkSectionTitle walking order={10}>{walkCopy.hud.sheet[uiLang === "he" ? "he" : "en"].sections.walk}</WalkSectionTitle>
                   <WalkSectionTitle walking order={30}>{walkCopy.hud.sheet[uiLang === "he" ? "he" : "en"].sections.conditions}</WalkSectionTitle>
                   <WalkSectionTitle walking order={50}>{walkCopy.hud.sheet[uiLang === "he" ? "he" : "en"].sections.display}</WalkSectionTitle>
@@ -6176,6 +6214,8 @@ export function WalkPlannerApp({
                   <WalkSlot walking order={70}>
                     <WalkSettingsPanel settings={walkSettings} onChange={setWalkSettings} lang={uiLang === "he" ? "he" : "en"} />
                   </WalkSlot>
+                    </>
+                  ) : null}
                   <WalkSlot walking order={84}>
                     <div className="space-y-1 text-[13px] leading-[18px] text-charcoal/80">
                       <p>Route: © openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors</p>
@@ -6184,6 +6224,67 @@ export function WalkPlannerApp({
                   </WalkSlot>
                 </>
               )}
+              {wm ? (
+                <MoreSheet open={walkMoreOpen} onClose={() => setWalkMoreOpen(false)} title={planCopy.more} closeLabel={planCopy.close} dir={uiLang === "he" ? "rtl" : "ltr"}>
+                  <MoreGroup title={planCopy.groupSettings}>
+                    <DayNightRow lang={planLang} />
+                    {voiceSupported ? (
+                      <MoreRow icon={<RowIcon d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4" />} label={planCopy.voiceQuestions}>
+                        <MoreSeg label={planCopy.voiceQuestions} value={voiceOn ? "on" : "off"} onChange={(id) => { writeTtsOptIn(id === "on"); setVoiceOn(id === "on"); }} items={[{ id: "off", label: planCopy.off }, { id: "on", label: planCopy.on }]} />
+                      </MoreRow>
+                    ) : null}
+                    {walkPhase === "walking" ? (
+                      <MoreRow icon={<RowIcon d="M4 18c3-8 6 2 9-6s5-2 7-8" />} label={planCopy.walkedPath}>
+                        <MoreSeg label={planCopy.walkedPath} value={showWalkedPath ? "show" : "hide"} onChange={(id) => setShowWalkedPath(id === "show")} items={[{ id: "hide", label: planCopy.hide }, { id: "show", label: planCopy.show }]} />
+                      </MoreRow>
+                    ) : null}
+                    <MoreRow icon={<RowIcon d="M4 7h2.5M11.5 7H20M4 12h8.5M17.5 12H20M4 17h2M11 17h9" />} label={planCopy.walkSettings} chevron={walkMoreSub !== "settings"} expanded={walkMoreSub === "settings"} onClick={() => setWalkMoreSub((v) => (v === "settings" ? null : "settings"))} />
+                    {walkMoreSub === "settings" ? (
+                      <div className="tk-more-panel">
+                        <WalkSettingsPanel settings={walkSettings} onChange={setWalkSettings} lang={planLang} />
+                      </div>
+                    ) : null}
+                  </MoreGroup>
+                  <MoreGroup title={planCopy.groupRoute}>
+                    <MoreRow icon={<RowIcon d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15.5 8.5l-2 5-5 2 2-5 5-2z" />} label={planCopy.routeBriefing} chevron={walkMoreSub !== "brief"} expanded={walkMoreSub === "brief"} onClick={() => setWalkMoreSub((v) => (v === "brief" ? null : "brief"))} />
+                    {walkMoreSub === "brief" ? (
+                      <div className="tk-more-panel">
+                        <TrailIntelligencePanel report={trailBriefing} isLoading={isTrailBriefingLoading} error={trailBriefingError} />
+                      </div>
+                    ) : null}
+                    {isRecording || recordedPointCount > 0 ? (
+                      <>
+                        <MoreRow icon={<RowIcon d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z" />} label={planCopy.recording} value={planCopy.points(recordedPointCount)} chevron={walkMoreSub !== "rec"} expanded={walkMoreSub === "rec"} onClick={() => setWalkMoreSub((v) => (v === "rec" ? null : "rec"))} />
+                        {walkMoreSub === "rec" ? (
+                          <div className="tk-more-panel">
+                            <WalkRecordingPanel
+                              isRecording={isRecording}
+                              pointCount={recordedPointCount}
+                              onDownload={() => {
+                                const points = walkRecorderRef.current?.getPoints() ?? [];
+                                if (points.length > 0) downloadGpx(points, uiLang === "he" ? "ההליכה-שלי" : "My Walk", walkPlan?.orderedAttractions ?? []);
+                              }}
+                              onDownloadCsv={() => {
+                                const points = walkRecorderRef.current?.getPoints() ?? [];
+                                if (points.length > 0) downloadCsv(points, walkPlan?.orderedAttractions ?? [], uiLang === "he" ? "ההליכה-שלי" : "My Walk");
+                              }}
+                            />
+                          </div>
+                        ) : null}
+                      </>
+                    ) : null}
+                  </MoreGroup>
+                  {walkPhase === "walking" && isSimulating ? (
+                    <MoreGroup title={planCopy.simulateWalk}>
+                      <MoreRow icon={<RowIcon d="M9.5 3.5h5M10.5 3.5v5.5L5 19a1.3 1.3 0 0 0 1.2 2h11.6A1.3 1.3 0 0 0 19 19l-5.5-10V3.5M7.8 15h8.4" />} label={isStrayLoading ? planCopy.differentLoading : isSimulatedStray ? planCopy.simRejoin : planCopy.simDeviate} disabled={isStrayLoading} onClick={toggleStray} testId="sim-stray" />
+                      {strayNotice ? <p role="status" className="tk-note">{strayNotice}</p> : null}
+                      <MoreRow icon={<RowIcon d="M4 18l5-5 4 3 7-9" />} label={planCopy.simPace}>
+                        <MoreSeg label={planCopy.simPace} value={simulatedPaceDrift ?? "normal"} onChange={(id) => setPaceDrift(id === "slow" || id === "fast" ? id : null)} items={[{ id: "slow", label: planCopy.paceSlow }, { id: "normal", label: planCopy.paceNormal }, { id: "fast", label: planCopy.paceFast }]} />
+                      </MoreRow>
+                    </MoreGroup>
+                  ) : null}
+                </MoreSheet>
+              ) : null}
               {walkTrackingMessage ? (
                 <WalkSlot walking={walkMode} order={82}>
                   <Card>
