@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MeView } from "@/components/shell/MeView";
@@ -53,7 +53,7 @@ describe("Me: distance units", () => {
     expect(localStorage.getItem(UNITS_KEY)).toBe("miles");
     expect(screen.getByRole("radio", { name: "miles" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getByTestId("probe").textContent).toBe("1.6 mi");
-    setUnits("km");
+    act(() => setUnits("km"));
     expect(screen.getByTestId("probe").textContent).toBe("2.5 km");
   });
 
