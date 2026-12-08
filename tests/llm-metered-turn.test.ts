@@ -72,9 +72,9 @@ describe("worst-case reservation", () => {
   it("holds the worst case, refuses a second concurrent turn, and refunds the refusal", async () => {
     const { store, total } = fakeStore();
     const g = createBudgetGuard(store);
-    await g.reserve(anon, 250_000); // the free cap is 250_000
+    await g.reserve(anon, 1_500_000); // the free cap is 1_500_000
     await expect(g.reserve(anon, 250_000)).rejects.toMatchObject({ reason: "user" });
-    expect(total()).toBe(250_000);
+    expect(total()).toBe(1_500_000);
   });
 
   it("replaces the hold with the real cost when the turn settles", async () => {

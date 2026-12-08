@@ -75,7 +75,7 @@ describe("R3 per-caller dollar cap", () => {
     await expect(g.reserve(free)).rejects.toMatchObject({ reason: "user" });
     const paid = { userId: "p1", ip: "1.1.1.1", plan: "paid" as const };
     await g.reserve(paid);
-    await g.settle(paid, DAILY_COST_CAPS_MICROS.free + 1);
+    await g.settle(paid, DAILY_COST_CAPS_MICROS.paid - 1);
     await expect(g.reserve(paid)).resolves.toBeUndefined();
   });
 

@@ -15,7 +15,7 @@ export const DAILY_CALL_CAPS = { anonymous: 15, free: 60, paid: 300 } as const;
  */
 export const DAILY_COST_CAPS_MICROS = {
   anonymous: 50_000,
-  free: 250_000,
+  free: 1_500_000,
   paid: 1_500_000,
 } as const;
 
