@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { AuthRetryableFetchError } from "@supabase/supabase-js";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const reset = vi.fn();
@@ -28,6 +29,7 @@ vi.mock("@/lib/supabase/client", () => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh: vi.fn() }) }));
 
 import { AuthCallback } from "@/components/auth/AuthCallback";
+import { friendlyError } from "@/components/auth/AuthForm";
 import { PasswordResetForm } from "@/components/auth/PasswordResetForm";
 
 const assign = vi.fn();
@@ -41,6 +43,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const submit = () => fireEvent.submit(document.querySelector("form")!);
@@ -67,6 +70,93 @@ describe("PasswordResetForm request", () => {
     expect(reset).toHaveBeenCalledWith("a@b.com", {
       redirectTo: "http://x/auth/callback?next=/reset-password",
     });
+  });
+});
+
+describe("PasswordResetForm request when the mailer is broken or restricted", () => {
+  it("shows the Hebrew send-failed text, never the raw English 500 or a success notice", async () => {
+    // What auth-js really hands back for a 500: no code, and "{}" as the message.
+    reset.mockResolvedValue({ error: new AuthRetryableFetchError("{}", 500) });
+    render(<PasswordResetForm mode="request" lang="he" />);
+    setVal("email", "a@b.com");
+    submit();
+    expect(await screen.findByText("לא הצלחנו לשלוח את המייל כרגע. נסו שוב בעוד כמה דקות.")).toBeTruthy();
+    expect(screen.queryByText("{}")).toBeNull();
+    expect(screen.queryByText(/אם קיים חשבון/)).toBeNull();
+    // Nothing went out, so there is no wait: the button is back to "send".
+    expect((screen.getByRole("button", { name: /שליחת קישור איפוס/ }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("shows the Hebrew test-mode text for email_address_not_authorized", async () => {
+    reset.mockResolvedValue({
+      error: { code: "email_address_not_authorized", status: 400, message: "Email address not authorized" },
+    });
+    render(<PasswordResetForm mode="request" lang="he" />);
+    setVal("email", "friend@gmail.com");
+    submit();
+    expect(
+      await screen.findByText("המיילים שלנו עדיין במצב בדיקה ואי אפשר לשלוח לכתובת הזו. נסו שוב בקרוב."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/אם קיים חשבון/)).toBeNull();
+  });
+
+  it("says send-failed for a 5xx only when the call sends an email", () => {
+    const error = new AuthRetryableFetchError("{}", 500);
+    expect(friendlyError(error, "he", { sendsEmail: true })).toBe(
+      "לא הצלחנו לשלוח את המייל כרגע. נסו שוב בעוד כמה דקות.",
+    );
+    expect(friendlyError(error, "en", { sendsEmail: true })).toBe(
+      "We couldn't send the email right now. Try again in a few minutes.",
+    );
+    // Sign-in and password update send nothing.
+    expect(friendlyError(error, "he")).toBe("משהו השתבש. נסו שוב.");
+    expect(friendlyError(error, "en")).toBe("Something went wrong. Try again.");
+  });
+
+  it("never shows the browser's raw text when the request got no answer", () => {
+    const error = new AuthRetryableFetchError("Failed to fetch", 0);
+    expect(friendlyError(error, "he", { sendsEmail: true })).toBe("משהו השתבש. נסו שוב.");
+  });
+});
+
+describe("PasswordResetForm request success and resend wait", () => {
+  it("names the typed address and counts the 60 s wait down on the button until it is enabled again", async () => {
+    // shouldAdvanceTime lets findBy* poll while the clock is still ours to move.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    reset.mockResolvedValue({ error: null });
+    render(<PasswordResetForm mode="request" lang="he" />);
+    setVal("email", "‏Walker@Example.com");
+    submit();
+
+    expect(
+      await screen.findByText(
+        "אם קיים חשבון עם \u2068walker@example.com\u2069, שלחנו אליו קישור איפוס. לא הגיע תוך 2 דקות? בדקו בספאם. רק הקישור האחרון תקף.",
+      ),
+    ).toBeTruthy();
+
+    const button = screen.getByRole("button") as HTMLButtonElement;
+    expect(button.textContent).toContain("אפשר לשלוח שוב בעוד 60 שניות");
+    expect(button.disabled).toBe(true);
+
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(button.textContent).toContain("אפשר לשלוח שוב בעוד 50 שניות");
+    expect(button.disabled).toBe(true);
+
+    act(() => {
+      vi.advanceTimersByTime(49_000);
+    });
+    expect(button.textContent).toContain("אפשר לשלוח שוב בעוד שנייה");
+
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    // The countdown stops its own timer.
+    expect(vi.getTimerCount()).toBe(0);
+    expect(button.disabled).toBe(false);
+    expect(button.textContent).toContain("שליחת קישור איפוס");
+    expect(button.textContent).not.toContain("אפשר לשלוח שוב");
   });
 });
 

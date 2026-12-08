@@ -32,7 +32,8 @@ const COPY = {
     save: "Save password",
     back: "Back to log in",
     enterEmail: "Enter your email.",
-    notice: "If an account exists for that email, we sent a reset link. Check spam — only the newest link works.",
+    notice: (email: string) => `If an account exists for ${email}, we sent a reset link. Not there after 2 minutes? Check spam. Only the newest link works.`,
+    resendIn: (n: number) => (n === 1 ? "You can resend in 1 second" : `You can resend in ${n} seconds`),
     short: "Password must be at least 6 characters.",
     mismatch: "Passwords don't match.",
     wrong: "Something went wrong. Try again.",
@@ -50,7 +51,8 @@ const COPY = {
     save: "שמירת הסיסמה",
     back: "חזרה להתחברות",
     enterEmail: "הזינו את כתובת האימייל.",
-    notice: "אם קיים חשבון עם האימייל הזה, שלחנו קישור איפוס. בדקו בספאם. רק הקישור האחרון תקף.",
+    notice: (email: string) => `אם קיים חשבון עם \u2068${email}\u2069, שלחנו אליו קישור איפוס. לא הגיע תוך 2 דקות? בדקו בספאם. רק הקישור האחרון תקף.`,
+    resendIn: (n: number) => (n === 1 ? "אפשר לשלוח שוב בעוד שנייה" : `אפשר לשלוח שוב בעוד ${n} שניות`),
     short: "הסיסמה צריכה להכיל לפחות 6 תווים.",
     mismatch: "הסיסמאות אינן זהות.",
     wrong: "משהו השתבש. נסו שוב.",
@@ -75,7 +77,9 @@ export function PasswordResetForm({
   const [hasSession, setHasSession] = useState<boolean | null>(
     mode === "update" ? null : true,
   );
-  const [coolingDown, setCoolingDown] = useState(false);
+  // Supabase refuses a second email to one address within 60 s: the button counts it down.
+  const [cooldownUntil, setCooldownUntil] = useState(0);
+  const [now, setNow] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
@@ -84,6 +88,18 @@ export function PasswordResetForm({
       .auth.getUser()
       .then(({ data }) => setHasSession(Boolean(data.user)));
   }, [mode]);
+
+  useEffect(() => {
+    if (!cooldownUntil) return;
+    const id = setInterval(() => {
+      const tick = performance.now();
+      setNow(tick);
+      if (tick >= cooldownUntil) clearInterval(id);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [cooldownUntil]);
+  const secondsLeft = Math.max(0, Math.ceil((cooldownUntil - now) / 1000));
+  const coolingDown = secondsLeft > 0;
   const [notice, setNotice] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isRequest = mode === "request";
@@ -112,13 +128,14 @@ export function PasswordResetForm({
           },
         );
         if (resetError) {
-          setError(friendlyError(resetError, lang));
+          setError(friendlyError(resetError, lang, { sendsEmail: true }));
           return;
         }
         // Same message whether or not the account exists.
-        setNotice(t.notice);
-        setCoolingDown(true);
-        setTimeout(() => setCoolingDown(false), 60_000);
+        setNotice(t.notice(email));
+        const start = performance.now();
+        setNow(start);
+        setCooldownUntil(start + 60_000);
         return;
       }
 
@@ -204,14 +221,16 @@ export function PasswordResetForm({
             </>
           )}
 
-          {error && <p className="rounded-[6px] bg-terra/10 p-3 text-[14px] text-tk-check">{error}</p>}
-          {notice && <p className="rounded-[6px] bg-skysoft/25 p-3 text-[14px] text-tk-ink">{notice}</p>}
+          {error && <p role="alert" className="rounded-[6px] bg-terra/10 p-3 text-[14px] text-tk-check">{error}</p>}
+          {notice && <p role="status" className="rounded-[6px] bg-skysoft/25 p-3 text-[14px] text-tk-ink">{notice}</p>}
         </div>
 
         <div className="flex flex-col gap-[10px] px-4 pb-4 pt-[14px]">
           <button type="submit" disabled={isSubmitting || coolingDown || !hydrated} className={`${BTN} w-full`}>
             {isSubmitting ? (
               t.working
+            ) : coolingDown ? (
+              t.resendIn(secondsLeft)
             ) : (
               <>
                 {isRequest ? t.send : t.save}

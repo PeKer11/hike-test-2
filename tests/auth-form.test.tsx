@@ -125,7 +125,7 @@ describe("AuthForm confirmation email", () => {
     signUp.mockResolvedValue({ data: { user: { identities: [{}] }, session: null }, error: null });
     render(<AuthForm mode="signup" lang="he" />);
     signUpWith("a@b.com");
-    expect(await screen.findByText(/שלחנו קישור אישור אל a@b\.com/)).toBeTruthy();
+    expect(await screen.findByText(/שלחנו קישור אישור אל \u2068a@b\.com\u2069/)).toBeTruthy();
     expect(screen.getByText(/בדקו בספאם/)).toBeTruthy();
     expect(screen.getByText("אפשר לשלוח שוב בעוד דקה")).toBeTruthy();
   });

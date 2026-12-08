@@ -14,7 +14,7 @@ const FORM_COPY = {
   en: { email: "Email address", password: "Password", confirm: "Confirm password", forgot: "Forgot password?", login: "Continue", signup: "Create account", loggingIn: "Logging in…", creating: "Creating account…", noAccount: "No account yet? ", haveAccount: "Already have an account? ", signUpLink: "Sign up", logInLink: "Log in", enter: "Enter your email and password.", short: "Password must be at least 6 characters.", mismatch: "Passwords don't match.",
     checkInbox: (email: string) => `We sent a confirmation link to ${email}. Open it in any browser to finish signing up.`, spam: "Not there? Check spam.", resend: "Resend email", resending: "Sending…", resendWait: "You can resend in a minute", resent: "Sent again. Only the newest link works.", confirmFirst: "Confirm your email first. The link is in your inbox.", linkExpired: "This link expired or was already used. If you already confirmed, just log in. Otherwise, send a new one.", linkMissing: "This link is incomplete. Open it again from the email, or send a new one.", emailConfirmed: "Your email is confirmed. Log in with your password.", enterEmail: "Enter your email to resend.", wrong: "Something went wrong. Try again." },
   he: { email: "כתובת אימייל", password: "סיסמה", confirm: "אימות סיסמה", forgot: "שכחתם סיסמה?", login: "המשך", signup: "יצירת חשבון", loggingIn: "מתחברים…", creating: "יוצרים חשבון…", noAccount: "אין חשבון עדיין? ", haveAccount: "כבר יש חשבון? ", signUpLink: "הרשמה", logInLink: "התחברות", enter: "הזינו אימייל וסיסמה.", short: "הסיסמה צריכה להכיל לפחות 6 תווים.", mismatch: "הסיסמאות אינן זהות.",
-    checkInbox: (email: string) => `שלחנו קישור אישור אל ${email}. פתחו אותו בכל דפדפן כדי לסיים את ההרשמה.`, spam: "לא מוצאים? בדקו בספאם.", resend: "שליחה חוזרת", resending: "שולחים…", resendWait: "אפשר לשלוח שוב בעוד דקה", resent: "שלחנו שוב. רק הקישור האחרון תקף.", confirmFirst: "צריך קודם לאשר את האימייל. הקישור מחכה בתיבת הדואר.", linkExpired: "הקישור פג או שכבר השתמשו בו. אם כבר אישרתם, פשוט התחברו. אחרת, שלחו קישור חדש.", linkMissing: "הקישור לא שלם. פתחו אותו שוב מהמייל או שלחו קישור חדש.", emailConfirmed: "האימייל אושר. התחברו עם הסיסמה.", enterEmail: "הזינו אימייל כדי לשלוח שוב.", wrong: "משהו השתבש. נסו שוב." },
+    checkInbox: (email: string) => `שלחנו קישור אישור אל \u2068${email}\u2069. פתחו אותו בכל דפדפן כדי לסיים את ההרשמה.`, spam: "לא מוצאים? בדקו בספאם.", resend: "שליחה חוזרת", resending: "שולחים…", resendWait: "אפשר לשלוח שוב בעוד דקה", resent: "שלחנו שוב. רק הקישור האחרון תקף.", confirmFirst: "צריך קודם לאשר את האימייל. הקישור מחכה בתיבת הדואר.", linkExpired: "הקישור פג או שכבר השתמשו בו. אם כבר אישרתם, פשוט התחברו. אחרת, שלחו קישור חדש.", linkMissing: "הקישור לא שלם. פתחו אותו שוב מהמייל או שלחו קישור חדש.", emailConfirmed: "האימייל אושר. התחברו עם הסיסמה.", enterEmail: "הזינו אימייל כדי לשלוח שוב.", wrong: "משהו השתבש. נסו שוב." },
 };
 
 type Lang = keyof typeof FORM_COPY;
@@ -42,7 +42,9 @@ const SERVER_COPY = {
     // minute is not enough.
     emailsHour: "Too many emails sent recently. Try again in about an hour.",
     user_already_exists: "This email already has an account — log in instead.",
-    email_address_not_authorized: "We can't email this address yet.",
+    email_address_not_authorized: "Our emails are still in test mode, so we can't send to this address. Try again soon.",
+    sendFailed: "We couldn't send the email right now. Try again in a few minutes.",
+    serverError: "Something went wrong. Try again.",
     same_password: "That's your current password. Choose a different one.",
     otp_expired: "This reset link expired or was already used. Request a new one.",
     reauthentication_needed: "For security, use a fresh reset link from your email.",
@@ -55,7 +57,9 @@ const SERVER_COPY = {
     emailsSeconds: (n: string) => `נשלחו יותר מדי מיילים. נסו שוב בעוד ${n} שניות.`,
     emailsHour: "נשלחו יותר מדי מיילים. נסו שוב בעוד כשעה.",
     user_already_exists: "לאימייל הזה כבר יש חשבון. התחברו במקום.",
-    email_address_not_authorized: "עדיין אי אפשר לשלוח מייל לכתובת הזו.",
+    email_address_not_authorized: "המיילים שלנו עדיין במצב בדיקה ואי אפשר לשלוח לכתובת הזו. נסו שוב בקרוב.",
+    sendFailed: "לא הצלחנו לשלוח את המייל כרגע. נסו שוב בעוד כמה דקות.",
+    serverError: "משהו השתבש. נסו שוב.",
     same_password: "זו הסיסמה הנוכחית. בחרו סיסמה אחרת.",
     otp_expired: "קישור האיפוס פג או שכבר השתמשו בו. בקשו קישור חדש.",
     reauthentication_needed: "מטעמי אבטחה, השתמשו בקישור איפוס חדש מהמייל.",
@@ -89,13 +93,25 @@ export function friendlyError(
   error: {
     code?: string;
     name?: string;
+    status?: number;
     message: string;
   },
   lang: Lang = "en",
+  /** True when the failed call was one that sends an email. */
+  { sendsEmail = false }: { sendsEmail?: boolean } = {},
 ): string {
   const t = SERVER_COPY[lang];
   if (error.name === "AuthSessionMissingError") {
     return t.resetExpired;
+  }
+  // auth-js does not read the body of a 5xx: it arrives with no code and "{}" as
+  // the message, so only the call site knows whether an email was being sent.
+  if (error.status !== undefined && error.status >= 500) {
+    return sendsEmail ? t.sendFailed : t.serverError;
+  }
+  // Status 0 is a request that never got an answer.
+  if (error.status === 0) {
+    return t.serverError;
   }
   switch (error.code) {
     case "invalid_credentials":
@@ -170,7 +186,7 @@ export function AuthForm({ mode, initialError, lang = "en" }: AuthFormProps) {
         },
       });
       if (resendError) {
-        setError(friendlyError(resendError, lang));
+        setError(friendlyError(resendError, lang, { sendsEmail: true }));
         return;
       }
       setPendingEmail(email);
@@ -236,7 +252,7 @@ export function AuthForm({ mode, initialError, lang = "en" }: AuthFormProps) {
           },
         });
         if (signUpError) {
-          throw new Error(friendlyError(signUpError, lang));
+          throw new Error(friendlyError(signUpError, lang, { sendsEmail: true }));
         }
         if (data.user?.identities?.length === 0) {
           throw new Error(friendlyError({ code: "user_already_exists", message: "" }, lang));
