@@ -1,5 +1,6 @@
 import type { AttractionCategory, Coordinates } from "@/lib/types";
-import { haversineDistance } from "@/lib/utils/geo";
+import { formatKm, haversineDistance } from "@/lib/utils/geo";
+import { getUnits } from "@/lib/utils/units";
 import type { Violation } from "@/lib/walk/plan-validator";
 import { detourMinutes } from "@/lib/walk/walk-stats";
 
@@ -96,7 +97,7 @@ const T = {
     budget: (plan: number, limit: number) => `This needs ${plan} min, you have ${limit}.`,
     dropAsk: (n: string) => `Drop ${n}?`,
     loop: "This route doesn't end back at the start.",
-    retrace: (km: string) => `I couldn't find a way back without ${km} km on the same street.`,
+    retrace: (km: string) => `I couldn't find a way back without ${km} on the same street.`,
     anyway: "Approve anyway",
     applied: (min: number, clock: string) => `${min} min · ends ${clock}`,
     excludedKind: (n: string) => `${n} is a kind of place you said no to.`,
@@ -131,7 +132,7 @@ const T = {
     budget: (plan: number, limit: number) => `המסלול דורש ${plan} דק׳, יש לך ${limit}.`,
     dropAsk: (n: string) => `להוריד את ${n}?`,
     loop: "המסלול לא חוזר להתחלה.",
-    retrace: (km: string) => `לא מצאתי דרך חזרה בלי ללכת שוב ${km} ק״מ באותו רחוב.`,
+    retrace: (km: string) => `לא מצאתי דרך חזרה בלי ללכת שוב ${km} באותו רחוב.`,
     anyway: "לאשר בכל זאת",
     applied: (min: number, clock: string) => `${min} דק׳ · סיום ${clock}`,
     excludedKind: (n: string) => `${n}: ביקשת בלי מקומות כאלה.`,
@@ -149,7 +150,7 @@ export function violationText(violations: Violation[], lang: ChatLang, repairNam
     if (v.kind === "budget" && v.homeOnly) return t.homeOnly(v.planMin);
     if (v.kind === "budget") return t.budget(v.planMin, v.limitMin) + (repairName ? ` ${t.dropAsk(repairName)}` : "");
     if (v.kind === "loop") return t.loop;
-    if (v.kind === "retrace") return v.unchecked ? t.unchecked : t.retrace(v.repeatedKm.toFixed(1));
+    if (v.kind === "retrace") return v.unchecked ? t.unchecked : t.retrace(formatKm(v.repeatedKm, lang, getUnits()));
     if (v.kind === "excluded_category") return t.excludedKind(v.stop);
     if (v.kind === "excluded_place") return t.excludedPlace(v.stop);
     return t.missingKeep(v.stop);
@@ -231,7 +232,7 @@ export function proposalLines(
   if (preview.status === "present") return { line1: t.present(preview.name), line2: null, actionable: false };
   if (preview.status === "violates") {
     const numbers = preview.endClock
-      ? [`${preview.planMin} ${t.min}`, ...(preview.totalDistM !== undefined ? [`${(preview.totalDistM / 1000).toFixed(1)} ${t.km}`] : []), `${t.end} ${preview.endClock}`].join(" · ")
+      ? [`${preview.planMin} ${t.min}`, ...(preview.totalDistM !== undefined ? [formatKm(preview.totalDistM / 1000, lang, getUnits())] : []), `${t.end} ${preview.endClock}`].join(" · ")
       : "";
     return { line1, line2: [violationText(preview.violations, lang, preview.repair?.name), numbers].filter(Boolean).join(" · "), actionable: false };
   }
@@ -241,7 +242,7 @@ export function proposalLines(
   const closest = preview.closest === true && preview.askedMin !== undefined;
   const bits = [
     closest ? (preview.overshot ? t.closestOnly : t.closest)(total, preview.askedMin!) : t.fromNow(total),
-    ...(preview.totalDistM !== undefined ? [`${approx}${(preview.totalDistM / 1000).toFixed(1)} ${t.km}`] : []),
+    ...(preview.totalDistM !== undefined ? [`${approx}${formatKm(preview.totalDistM / 1000, lang, getUnits())}`] : []),
     `${t.end} ${preview.endClock}`,
     ...(preview.askedMin !== undefined && !closest ? [t.asked(preview.askedMin)] : []),
     ...(preview.overTime ? [t.over] : []),

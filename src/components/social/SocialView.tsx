@@ -18,6 +18,8 @@ import { BTN, BTN_ALT_SM, BTN_SM, FIELD, chipCell } from "@/components/ui/panel-
 import { meetLabel, useMeetNames } from "@/lib/hooks/useMeetNames";
 import { useSocialClient } from "@/lib/hooks/useSocialClient";
 import type { PlannerBridge } from "@/lib/shell/planner-bridge";
+import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
+import { useUnits } from "@/lib/utils/units";
 import { socialCopy, type SocialLang } from "@/lib/social/copy";
 import { nearbyEnabled, presenceEnabled, socialProfilesEnabled } from "@/lib/social/flag";
 import { distanceCopy, fetchWalkingNow, sinceCopy, type WalkingNowRow } from "@/lib/social/presence";
@@ -64,6 +66,7 @@ export function SocialView({
   walkLive?: boolean;
 }) {
   const t = socialCopy[lang];
+  const units = useUnits();
   const session = useSocialClient(signedIn);
   const [friends, setFriends] = useState<Friend[]>([]);
   const [walks, setWalks] = useState<FriendWalk[]>([]);
@@ -397,7 +400,7 @@ export function SocialView({
                 <h3 className="text-[17px] font-semibold leading-6 text-tk-ink"><bdi>{w.title}</bdi></h3>
                 <p className={MUTED}>
                   {w.totalMin !== null ? `${Math.round(w.totalMin)} ${lang === "he" ? "דק׳" : "min"}` : ""}
-                  {w.distanceM !== null ? ` · ${(w.distanceM / 1000).toFixed(1)} ${t.kmStat}` : ""}
+                  {w.distanceM !== null ? ` · ${units === "miles" ? convertKm(w.distanceM / 1000, units).toFixed(1) : (w.distanceM / 1000).toFixed(1)} ${units === "miles" ? distanceUnitLabel(lang, units) : t.kmStat}` : ""}
                 </p>
               </div>
               <button type="button" className={PRIMARY} onClick={() => bridge.actions?.planSharedWalk({ title: w.title, stops: w.stops })}>

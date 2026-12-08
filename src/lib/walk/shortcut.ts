@@ -1,5 +1,6 @@
 import type { Coordinates } from "@/lib/types";
-import { closestPointOnSegment, haversineDistance } from "@/lib/utils/geo";
+import { closestPointOnSegment, formatShortDistance, haversineDistance } from "@/lib/utils/geo";
+import { getUnits } from "@/lib/utils/units";
 
 export const SHORTCUT_MIN_SAVING_M = 150;
 export const SHORTCUT_MIN_SAVING_RATIO = 0.15;
@@ -183,14 +184,14 @@ export const shortcutCopy = {
   en: {
     title: (stop: string | null) =>
       stop ? `Shorter way to ${stop}` : "Shorter way to the finish",
-    body: (min: number, m: number) => `Saves about ${min} min (${m} m).`,
+    body: (min: number, m: number) => `Saves about ${min} min (${formatShortDistance(m, "en", getUnits())}).`,
     accept: "Take it",
     keep: "Keep my route",
   },
   he: {
     title: (stop: string | null) =>
       stop ? `יש דרך קצרה יותר אל ${stop}` : "יש דרך קצרה יותר לסיום",
-    body: (min: number, m: number) => `חוסך בערך ${min} דק׳ (${m} מ׳).`,
+    body: (min: number, m: number) => `חוסך בערך ${min} דק׳ (${formatShortDistance(m, "he", getUnits())}).`,
     accept: "כן, בדרך הקצרה",
     keep: "להישאר במסלול",
   },

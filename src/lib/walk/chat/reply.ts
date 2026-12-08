@@ -1,6 +1,7 @@
 import type { ProposedMemory } from "@/lib/preferences/memory-proposal";
 import type { Coordinates } from "@/lib/types";
-import { haversineDistance } from "@/lib/utils/geo";
+import { convertKm, formatShortDistance, haversineDistance, speedUnitLabel } from "@/lib/utils/geo";
+import { getUnits } from "@/lib/utils/units";
 import type { AmenityItem } from "@/lib/walk/companion/amenity-detour";
 import type { AmenityKind } from "@/lib/walk/companion/companion-types";
 import type { PlanWire } from "@/lib/walk/plan-state";
@@ -76,8 +77,8 @@ const KIND_NAME: Record<AmenityKind, Record<ChatLang, string>> = {
 
 const T = {
   en: {
-    found: (kind: string, name: string | undefined, m: number) =>
-      `Nearest ${kind}${name ? `: ${name}` : ""}, about ${m} m away.`,
+    found: (kind: string, name: string | undefined, m: string) =>
+      `Nearest ${kind}${name ? `: ${name}` : ""}, about ${m} away.`,
     notFound: (kind: string) => `I don't see a ${kind} near your route yet.`,
     unsupported: (kind: string) => `I can't look up a ${kind} yet.`,
     noToilets: "No public toilet is marked nearby. Cafes and malls usually have one for customers.",
@@ -94,8 +95,8 @@ const T = {
     headBackText: "That is the last stop. I can take you back instead.",
     headBackOnly: "I can take you back to the start now.",
     shorterNoDrop: "The stops left are ones you picked, so I won't drop them. I can take you back instead.",
-    setPace: (kmh: string) => `Got it, you walk about ${kmh} km/h. I can plan the rest of the walk at that speed.`,
-    setPaceBtn: (kmh: string) => `Plan at ${kmh} km/h`,
+    setPace: (kmh: string) => `Got it, you walk about ${kmh} ${speedUnitLabel("en", getUnits())}. I can plan the rest of the walk at that speed.`,
+    setPaceBtn: (kmh: string) => `Plan at ${kmh} ${speedUnitLabel("en", getUnits())}`,
     longer: "Add a stop",
     longerText: "I can look for one more stop ahead.",
     help: "Try: cafe, water, toilet, skip, shorter, longer, back to my route, or head back.",
@@ -103,8 +104,8 @@ const T = {
     sendToPlanner: "Send to Traike",
   },
   he: {
-    found: (kind: string, name: string | undefined, m: number) =>
-      `${kind} הכי קרוב${name ? `: ${name}` : ""}, בערך ${m} מ׳ מכאן.`,
+    found: (kind: string, name: string | undefined, m: string) =>
+      `${kind} הכי קרוב${name ? `: ${name}` : ""}, בערך ${m} מכאן.`,
     notFound: (kind: string) => `עוד לא רואה ${kind} ליד המסלול.`,
     unsupported: (kind: string) => `עדיין אי אפשר לחפש ${kind}.`,
     noToilets: "אין שירותים ציבוריים מסומנים קרוב. בבתי קפה ובקניונים יש בדרך כלל שירותים ללקוחות.",
@@ -121,8 +122,8 @@ const T = {
     headBackText: "זו העצירה האחרונה. אפשר לחזור במקום.",
     headBackOnly: "אפשר להחזיר אתכם לנקודת ההתחלה עכשיו.",
     shorterNoDrop: "העצירות שנשארו הן כאלה שבחרתם, אז לא אוותר עליהן. אפשר לחזור במקום.",
-    setPace: (kmh: string) => `הבנתי, אתם הולכים בערך ${kmh} קמ״ש. אפשר לתכנן את המשך ההליכה לפי המהירות הזו.`,
-    setPaceBtn: (kmh: string) => `לתכנן ב-${kmh} קמ״ש`,
+    setPace: (kmh: string) => `הבנתי, אתם הולכים בערך ${kmh} ${speedUnitLabel("he", getUnits())}. אפשר לתכנן את המשך ההליכה לפי המהירות הזו.`,
+    setPaceBtn: (kmh: string) => `לתכנן ב-${kmh} ${speedUnitLabel("he", getUnits())}`,
     longer: "להוסיף עצירה",
     longerText: "אפשר לחפש עוד עצירה בהמשך.",
     help: "נסו: קפה, מים, שירותים, דלג, קצר יותר, ארוך יותר, חזרה למסלול, או חזרה להתחלה.",
@@ -152,7 +153,7 @@ export function resolveChat(intent: ParsedIntent, ctx: ChatContext, lang: ChatLa
       }
       if (!best) return { text: kind === "toilets" ? t.noToilets : t.notFound(kindName), actions: [] };
       return {
-        text: t.found(kindName, best.item.name, Math.round(best.m / 10) * 10),
+        text: t.found(kindName, best.item.name, formatShortDistance(Math.round(best.m / 10) * 10, lang, getUnits())),
         actions: [{ kind: "detour", item: best.item, label: t.detour }],
       };
     }
@@ -197,7 +198,7 @@ export function resolveChat(intent: ParsedIntent, ctx: ChatContext, lang: ChatLa
     case "set-pace": {
       const kmh = intent.speedKmh;
       if (!kmh) return { text: t.help, actions: [] };
-      const label = String(Math.round(kmh * 10) / 10);
+      const label = String(Math.round(convertKm(kmh, getUnits()) * 10) / 10);
       return {
         text: t.setPace(label),
         actions: [{ kind: "set-pace", minPerKm: Math.round((60 / kmh) * 2) / 2, label: t.setPaceBtn(label) }],

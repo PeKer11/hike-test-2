@@ -1,3 +1,5 @@
+import { formatShortDistance } from "@/lib/utils/geo";
+import { getUnits } from "@/lib/utils/units";
 import type { ChatLang } from "./reply";
 
 /** Fixed texts for every outcome of a free-form question. The model never writes any of them. */
@@ -86,6 +88,6 @@ export const CHAT_COPY: Record<
 /** The fixed line for "nothing_found". The model only picks the reason; it writes none of this. */
 export function noMatchText(lang: ChatLang, reason: "none_near" | "outside_radius" | "search_limit", radiusM?: number): string {
   if (reason === "search_limit") return lang === "he" ? "הגעתי למגבלת החיפושים להיום." : "I've hit today's search limit.";
-  if (reason === "outside_radius" && radiusM) return lang === "he" ? `לא מצאתי מקום מתאים בטווח ${radiusM} מ׳.` : `I couldn't find a suitable place within ${radiusM} m.`;
+  if (reason === "outside_radius" && radiusM) return lang === "he" ? `לא מצאתי מקום מתאים בטווח ${formatShortDistance(radiusM, "he", getUnits())}.` : `I couldn't find a suitable place within ${formatShortDistance(radiusM, "en", getUnits())}.`;
   return lang === "he" ? "לא מצאתי מקום מתאים קרוב." : "I couldn't find a suitable place nearby.";
 }

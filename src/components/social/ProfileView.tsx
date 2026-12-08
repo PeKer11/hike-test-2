@@ -9,6 +9,8 @@ import { ProfileEditSheet } from "@/components/social/ProfileEditSheet";
 import { WalkTogetherSheet } from "@/components/social/WalkTogetherSheet";
 import { useSocialClient } from "@/lib/hooks/useSocialClient";
 import type { PlannerBridge } from "@/lib/shell/planner-bridge";
+import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
+import { useUnits } from "@/lib/utils/units";
 import { socialCopy, type SocialLang } from "@/lib/social/copy";
 import {
   getMyProfile, getProfileCard, getProfileWalks, requestFriendById,
@@ -43,6 +45,7 @@ export function ProfileView({
   onBack: () => void;
 }) {
   const t = socialCopy[lang];
+  const units = useUnits();
   const session = useSocialClient(true);
   const [card, setCard] = useState<ProfileCard | null | undefined>(undefined);
   const [walks, setWalks] = useState<ProfileWalk[]>([]);
@@ -187,7 +190,7 @@ export function ProfileView({
       <section className={`${CARD} grid grid-cols-3 gap-2 text-center`} aria-label={t.profile}>
         {[
           [String(card.walkCount), t.walksStat],
-          [String(card.kmTotal), t.kmStat],
+          [units === "miles" ? convertKm(card.kmTotal, units).toFixed(1) : String(card.kmTotal), units === "miles" ? distanceUnitLabel(lang, units) : t.kmStat],
           [card.topAreas[0] ?? "–", t.areaStat],
         ].map(([n, label]) => (
           <div key={label} className="min-w-0">
@@ -266,7 +269,7 @@ export function ProfileView({
                     </span>
                     <span className="block text-[15px] text-charcoal/70">
                       {dayLabel(w.walkedOn, lang)}
-                      {w.distanceM !== null ? ` · ${(w.distanceM / 1000).toFixed(1)} ${t.kmStat}` : ""}
+                      {w.distanceM !== null ? ` · ${units === "miles" ? convertKm(w.distanceM / 1000, units).toFixed(1) : (w.distanceM / 1000).toFixed(1)} ${units === "miles" ? distanceUnitLabel(lang, units) : t.kmStat}` : ""}
                       {w.totalMin !== null ? ` · ${Math.round(w.totalMin)} ${lang === "he" ? "דק׳" : "min"}` : ""}
                     </span>
                   </span>

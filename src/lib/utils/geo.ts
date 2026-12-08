@@ -142,6 +142,11 @@ export function distanceUnitLabel(lang: "en" | "he", units: Units = "km"): strin
   return lang === "he" ? "ק״מ" : "km";
 }
 
+/** A walk length given in km ("2.4 km" or "1.5 mi"): one decimal, never feet. */
+export function formatKm(km: number, lang: "en" | "he" = "en", units: Units = "km"): string {
+  return `${convertKm(km, units).toFixed(1)} ${distanceUnitLabel(lang, units)}`;
+}
+
 /** Pace per distance: min/km or min/mi. */
 export function paceUnitLabel(lang: "en" | "he", units: Units = "km"): string {
   if (units === "miles") return lang === "he" ? "דק׳/מייל" : "min/mi";
