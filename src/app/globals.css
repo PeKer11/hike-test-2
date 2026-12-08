@@ -344,6 +344,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    /* The label and the clock are separate flex items: the gap is the space between them. */
+    gap: 0.3em;
     flex-shrink: 0;
     height: 26px;
     padding-inline: 6px;
