@@ -31,6 +31,23 @@ export function paceLabel(p: { label: string; value: number }, lang: AssistantLa
   return withValue ? `${name} (${p.value} ${lang === "he" ? "דק׳/ק״מ" : "min/km"})` : name;
 }
 
+const MODEL_COPY = {
+  en: {
+    title: "Model",
+    models: { regular: "Regular", advanced: "Advanced" },
+    advancedNote: "Smarter, slower, uses your daily allowance 2x as fast",
+    depthTitle: "Thinking",
+    depths: { auto: "Auto", fast: "Fast", deep: "Deep", deepest: "Deepest" },
+  },
+  he: {
+    title: "מודל",
+    models: { regular: "רגיל", advanced: "מתקדם" },
+    advancedNote: "חכם יותר, איטי יותר, צורך את המכסה היומית פי 2",
+    depthTitle: "עומק חשיבה",
+    depths: { auto: "אוטומטי", fast: "מהיר", deep: "מעמיק", deepest: "מעמיק מאוד" },
+  },
+} as const;
+
 const KINDS: Array<{ key: string; label: string; he: string }> = [
   { key: "landmark", label: "Landmarks", he: "אתרים" },
   { key: "museum", label: "Museums", he: "מוזיאונים" },
@@ -152,6 +169,7 @@ export function AssistantSettings({
   lang = "en",
   focus,
   onFocusSave,
+  modelChoice = false,
 }: {
   defaults: AssistantDefaults;
   onChange: (patch: Partial<AssistantDefaults>) => void;
@@ -159,6 +177,8 @@ export function AssistantSettings({
   /** The remembered attraction types; absent when the account cannot store them. */
   focus?: RememberedFocus | null;
   onFocusSave?: (change: { types?: FocusType[]; strict?: boolean }) => Promise<boolean>;
+  /** Show the model and thinking-depth choices (signed-in walkers only). */
+  modelChoice?: boolean;
 }) {
   const t = COPY[lang];
   const he = lang === "he";
@@ -173,6 +193,27 @@ export function AssistantSettings({
   return (
     <div className="space-y-3 rounded-xl border border-charcoal/10 bg-paper p-3">
       {focus && onFocusSave ? <FocusBlock focus={focus} onSave={onFocusSave} lang={lang} /> : null}
+      {modelChoice ? (
+        <div data-testid="model-settings" className="space-y-1.5 border-b border-charcoal/10 pb-3">
+          <p className="text-xs font-medium text-charcoal/80">{MODEL_COPY[lang].title}</p>
+          <div className="flex flex-wrap items-center gap-1">
+            {(["regular", "advanced"] as const).map((m) => (
+              <button key={m} type="button" aria-pressed={(defaults.model ?? "regular") === m} className={chip((defaults.model ?? "regular") === m)} onClick={() => onChange({ model: m })}>
+                {MODEL_COPY[lang].models[m]}
+              </button>
+            ))}
+          </div>
+          {defaults.model === "advanced" ? <p className="text-xs text-charcoal/50">{MODEL_COPY[lang].advancedNote}</p> : null}
+          <p className="text-xs font-medium text-charcoal/80">{MODEL_COPY[lang].depthTitle}</p>
+          <div className="flex flex-wrap items-center gap-1">
+            {(["auto", "fast", "deep", "deepest"] as const).map((d) => (
+              <button key={d} type="button" aria-pressed={(defaults.depth ?? "auto") === d} className={chip((defaults.depth ?? "auto") === d)} onClick={() => onChange({ depth: d })}>
+                {MODEL_COPY[lang].depths[d]}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <p className="text-xs text-charcoal/60">
         {t.hint}
       </p>

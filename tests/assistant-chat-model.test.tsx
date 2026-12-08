@@ -1,0 +1,45 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/supabase/client", () => {
+  const chain: Record<string, unknown> = {};
+  for (const m of ["select", "order", "limit", "eq", "delete"]) chain[m] = () => chain;
+  chain.then = (resolve: (v: unknown) => void) => resolve({ data: [] });
+  return { createClient: () => ({ from: () => chain }) };
+});
+
+import { AssistantChat } from "@/components/assistant/AssistantChat";
+
+beforeEach(() => {
+  Element.prototype.scrollTo = vi.fn();
+  const store = new Map<string, string>([["traike.assistantDefaults.v1", JSON.stringify({ model: "advanced", depth: "deep" })]]);
+  vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const props = {
+  origin: { lat: 32.08, lng: 34.78 },
+  isBuilding: false,
+  onPlacesChange: vi.fn(),
+  onBuild: vi.fn(),
+  onFocusPlace: vi.fn(),
+  walkReady: false,
+  onStart: vi.fn(),
+  onSetOrigin: vi.fn(),
+};
+
+describe("the chat sends the saved model choice", () => {
+  it("model and depth go in the request body", async () => {
+    const fetchFn = vi.fn(async () => new Response(JSON.stringify({ code: "llm_unavailable", error: "x" }), { status: 502 }));
+    vi.stubGlobal("fetch", fetchFn);
+    render(<AssistantChat {...props} />);
+    fireEvent.change(screen.getByPlaceholderText(/Habima/), { target: { value: "cafe" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(fetchFn.mock.calls.some((c) => String((c as unknown[])[0]).endsWith("/api/assistant"))).toBe(true));
+    const call = fetchFn.mock.calls.find((c) => String((c as unknown[])[0]).endsWith("/api/assistant")) as unknown as [string, { body: string }];
+    expect(JSON.parse(call[1].body)).toMatchObject({ model: "advanced", depth: "deep" });
+  });
+});

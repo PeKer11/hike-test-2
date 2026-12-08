@@ -818,7 +818,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
           onSetOrigin(fresh, "here");
         }
       }
-      const body = JSON.stringify({ chatId, message: typed, ...(primary ? { primary } : {}), ...(removedAccessRef.current ? { clearAccess: true } : {}), ...(currentWalk ? { current: currentWalk } : {}), origin: sendOrigin, ...(here && sendOrigin ? { originHere: true } : {}), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, defaults, ...(queuedRef.current.length ? { queued: queuedRef.current } : {}), ...(walkingRef.current ? { walking: true } : {}), ...(sentImages.length ? { images: sentImages } : {}), ...(override ? { chip: true } : {}), ...(override?.limits ? { limits: override.limits } : {}), ...(isExploreRequest(typed) ? { explore: true } : {}) });
+      const body = JSON.stringify({ chatId, message: typed, ...(primary ? { primary } : {}), ...(removedAccessRef.current ? { clearAccess: true } : {}), ...(currentWalk ? { current: currentWalk } : {}), origin: sendOrigin, ...(here && sendOrigin ? { originHere: true } : {}), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, defaults, ...(defaults.model ? { model: defaults.model } : {}), ...(defaults.depth ? { depth: defaults.depth } : {}), ...(queuedRef.current.length ? { queued: queuedRef.current } : {}), ...(walkingRef.current ? { walking: true } : {}), ...(sentImages.length ? { images: sentImages } : {}), ...(override ? { chip: true } : {}), ...(override?.limits ? { limits: override.limits } : {}), ...(isExploreRequest(typed) ? { explore: true } : {}) });
       // 409 "busy": an earlier turn of this user is still finishing on the server (e.g. one that was stopped).
       // Wait for it instead of leaving an unanswered bubble; Stop still cancels the wait.
       let response: Response;
@@ -997,7 +997,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
         </div>
         {settingsOpen && (
           <div className="mx-[17px] mt-[8px]">
-            <AssistantSettings defaults={defaults} onChange={setDefaults} lang={lang} focus={focusMemory.memory} onFocusSave={saveFocus} />
+            <AssistantSettings defaults={defaults} onChange={setDefaults} lang={lang} focus={focusMemory.memory} onFocusSave={saveFocus} modelChoice={Boolean(focusMemory.memory)} />
           </div>
         )}
 
