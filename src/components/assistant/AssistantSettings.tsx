@@ -163,6 +163,47 @@ function chip(active: boolean): string {
   return chipCell(active);
 }
 
+/** "Model: Regular · Auto": the current choice, for the button by the message box. */
+export function modelChoiceLabel(defaults: AssistantDefaults, lang: AssistantLang = "en"): string {
+  const c = MODEL_COPY[lang];
+  return `${c.title}: ${c.models[defaults.model ?? "regular"]} · ${c.depths[defaults.depth ?? "auto"]}`;
+}
+
+/** The model and thinking-depth chips (signed-in walkers only). */
+export function ModelChoice({
+  defaults,
+  onChange,
+  lang = "en",
+  className = "",
+}: {
+  defaults: AssistantDefaults;
+  onChange: (patch: Partial<AssistantDefaults>) => void;
+  lang?: AssistantLang;
+  className?: string;
+}) {
+  return (
+    <div data-testid="model-settings" className={`space-y-1.5 ${className}`}>
+      <p className="text-xs font-medium text-charcoal/80">{MODEL_COPY[lang].title}</p>
+      <div className="flex flex-wrap items-center gap-1">
+        {(["regular", "advanced"] as const).map((m) => (
+          <button key={m} type="button" aria-pressed={(defaults.model ?? "regular") === m} className={chip((defaults.model ?? "regular") === m)} onClick={() => onChange({ model: m })}>
+            {MODEL_COPY[lang].models[m]}
+          </button>
+        ))}
+      </div>
+      {defaults.model === "advanced" ? <p className="text-xs text-charcoal/50">{MODEL_COPY[lang].advancedNote}</p> : null}
+      <p className="text-xs font-medium text-charcoal/80">{MODEL_COPY[lang].depthTitle}</p>
+      <div className="flex flex-wrap items-center gap-1">
+        {(["auto", "fast", "deep", "deepest"] as const).map((d) => (
+          <button key={d} type="button" aria-pressed={(defaults.depth ?? "auto") === d} className={chip((defaults.depth ?? "auto") === d)} onClick={() => onChange({ depth: d })}>
+            {MODEL_COPY[lang].depths[d]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function AssistantSettings({
   defaults,
   onChange,
@@ -193,27 +234,7 @@ export function AssistantSettings({
   return (
     <div className="space-y-3 rounded-xl border border-charcoal/10 bg-paper p-3">
       {focus && onFocusSave ? <FocusBlock focus={focus} onSave={onFocusSave} lang={lang} /> : null}
-      {modelChoice ? (
-        <div data-testid="model-settings" className="space-y-1.5 border-b border-charcoal/10 pb-3">
-          <p className="text-xs font-medium text-charcoal/80">{MODEL_COPY[lang].title}</p>
-          <div className="flex flex-wrap items-center gap-1">
-            {(["regular", "advanced"] as const).map((m) => (
-              <button key={m} type="button" aria-pressed={(defaults.model ?? "regular") === m} className={chip((defaults.model ?? "regular") === m)} onClick={() => onChange({ model: m })}>
-                {MODEL_COPY[lang].models[m]}
-              </button>
-            ))}
-          </div>
-          {defaults.model === "advanced" ? <p className="text-xs text-charcoal/50">{MODEL_COPY[lang].advancedNote}</p> : null}
-          <p className="text-xs font-medium text-charcoal/80">{MODEL_COPY[lang].depthTitle}</p>
-          <div className="flex flex-wrap items-center gap-1">
-            {(["auto", "fast", "deep", "deepest"] as const).map((d) => (
-              <button key={d} type="button" aria-pressed={(defaults.depth ?? "auto") === d} className={chip((defaults.depth ?? "auto") === d)} onClick={() => onChange({ depth: d })}>
-                {MODEL_COPY[lang].depths[d]}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
+      {modelChoice ? <ModelChoice defaults={defaults} onChange={onChange} lang={lang} className="border-b border-charcoal/10 pb-3" /> : null}
       <p className="text-xs text-charcoal/60">
         {t.hint}
       </p>

@@ -25,7 +25,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useHydrated } from "@/lib/hooks/useHydrated";
 import type { AssistantDefaults } from "@/lib/assistant/defaults";
 import type { CurrentWalk } from "@/lib/assistant/current-walk";
-import { AssistantSettings, PACE_PRESETS, paceLabel, useAssistantDefaults, type AssistantLang } from "./AssistantSettings";
+import { AssistantSettings, ModelChoice, modelChoiceLabel, PACE_PRESETS, paceLabel, useAssistantDefaults, type AssistantLang } from "./AssistantSettings";
 import { StartLocationPicker } from "./StartLocationPicker";
 import { readFreshPosition } from "@/lib/geo/fresh-fix";
 import { haversineDistance } from "@/lib/utils/geo";
@@ -553,6 +553,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
     }
   };
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
   const { defaults, setDefaults } = useAssistantDefaults();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -997,7 +998,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
         </div>
         {settingsOpen && (
           <div className="mx-[17px] mt-[8px]">
-            <AssistantSettings defaults={defaults} onChange={setDefaults} lang={lang} focus={focusMemory.memory} onFocusSave={saveFocus} modelChoice />
+            <AssistantSettings defaults={defaults} onChange={setDefaults} lang={lang} focus={focusMemory.memory} onFocusSave={saveFocus} />
           </div>
         )}
 
@@ -1257,6 +1258,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
           </div>
         )}
         <form ref={formRef} onSubmit={(e) => void send(e)} className="shrink-0 space-y-[6px] border-t border-tk-hair bg-cream px-[8px] pb-[8px] pt-[6px]">
+          {modelOpen && <ModelChoice defaults={defaults} onChange={setDefaults} lang={lang} className="rounded-xl border border-charcoal/10 bg-paper p-3" />}
           <div className="flex flex-wrap items-center gap-[7px]">
             <input
               ref={fileInputRef}
@@ -1321,6 +1323,14 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
                 {shownMicLang === "he" ? "עב" : "EN"}
               </button>
             )}
+            <button
+              type="button"
+              aria-expanded={modelOpen}
+              onClick={() => setModelOpen((v) => !v)}
+              className={`${BTN_ALT_SM} !w-auto shrink-0 !px-3 !text-[14px] ${modelOpen ? "!border-terra !text-terra" : ""}`}
+            >
+              {modelChoiceLabel(defaults, lang)}
+            </button>
           </div>
           <div className="flex items-end gap-[8px]">
             <textarea

@@ -47,8 +47,32 @@ describe("the chat sends the saved model choice", () => {
   it("the model chips show even when the remembered-focus endpoint is not available", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ types: [], strict: false, available: false }), { status: 200 })));
     render(<AssistantChat {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: "Assistant preferences" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Model:/ }));
     expect(await screen.findByTestId("model-settings")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Advanced" })).toBeTruthy();
+  });
+});
+
+// Twice the choice was not found behind Preferences: it now sits by the message box.
+describe("the model choice by the message box", () => {
+  it("shows the current choice without opening Preferences, and a tap there changes it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ types: [], strict: false, available: false }), { status: 200 })));
+    render(<AssistantChat {...props} />);
+    const pill = await screen.findByRole("button", { name: /Model: Advanced · Deep/ });
+    expect(screen.queryByTestId("model-settings")).toBeNull();
+    fireEvent.click(pill);
+    expect(screen.getByTestId("model-settings")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Regular" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fast" }));
+    expect(screen.getByRole("button", { name: /Model: Regular · Fast/ })).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem("traike.assistantDefaults.v1") ?? "{}")).toMatchObject({ model: "regular", depth: "fast" });
+  });
+
+  it("Preferences no longer repeats the model chips", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ types: [], strict: false, available: false }), { status: 200 })));
+    render(<AssistantChat {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Assistant preferences" }));
+    await screen.findByTestId("street-settings");
+    expect(screen.queryByTestId("model-settings")).toBeNull();
   });
 });
