@@ -50,7 +50,7 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
   const [items, setItems] = useState<WalkWithRuns[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
-  const [filter, setFilter] = useState<"all" | "drafts">("all");
+  const [filter, setFilter] = useState<"all" | "drafts" | "walked">("all");
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -133,10 +133,10 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
   const ids = new Set(items.map((i) => i.walk.id));
   const variantsOf = (id: string) => items.filter((i) => i.walk.parentWalkId === id);
   const isNested = (i: WalkWithRuns) => Boolean(i.walk.parentWalkId && ids.has(i.walk.parentWalkId));
-  const base = segment ? filterBySegment(items, segment) : filter === "drafts" ? items.filter((i) => i.isDraft) : items;
+  const base = segment ? filterBySegment(items, segment) : filter === "drafts" ? items.filter((i) => i.isDraft) : filter === "walked" ? filterBySegment(items, "history") : items;
   // A variant nests under its parent only when the parent is in this list too; otherwise it stands alone.
   const baseIds = new Set(base.map((i) => i.walk.id));
-  const shown = base.filter((i) => (segment !== undefined ? !(i.walk.parentWalkId && baseIds.has(i.walk.parentWalkId)) : !isNested(i) || filter === "drafts"));
+  const shown = base.filter((i) => (segment !== undefined ? !(i.walk.parentWalkId && baseIds.has(i.walk.parentWalkId)) : !isNested(i) || filter !== "all"));
   const fmt = (iso: string) => new Date(iso).toLocaleDateString(lang === "he" ? "he-IL" : "en", { month: "short", day: "numeric" });
   // The list rows speak the walker's language; the detail page below is still English.
   const L =
@@ -301,9 +301,9 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
       </div>
       )}
       <div role="group" aria-label="Filter walks" className={segment !== undefined ? "hidden" : "flex gap-2 text-[13px]"}>
-        {(["all", "drafts"] as const).map((f) => (
+        {(["walked", "all", "drafts"] as const).map((f) => (
           <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={chipCell(filter === f)}>
-            {f === "all" ? (lang === "he" ? "הכול" : "All") : lang === "he" ? "טיוטות" : "Drafts"}
+            {f === "walked" ? (lang === "he" ? "הלכתי" : "Walked") : f === "all" ? (lang === "he" ? "הכול" : "All") : lang === "he" ? "טיוטות" : "Drafts"}
           </button>
         ))}
       </div>
@@ -317,7 +317,7 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
             <>
               <EmptyState
                 image="empty-walks.png"
-                title={lang === "he" ? (segment === "saved" ? "עוד אין הליכות שמורות" : "עוד אין הליכות") : filter === "drafts" ? "No drafts" : segment === "saved" ? "No saved walks yet" : "No walks yet"}
+                title={lang === "he" ? (segment === "saved" ? "עוד אין הליכות שמורות" : filter === "walked" ? "עוד לא הלכתי" : "עוד אין הליכות") : filter === "drafts" ? "No drafts" : filter === "walked" ? "No walked walks yet" : segment === "saved" ? "No saved walks yet" : "No walks yet"}
                 hint={segment || lang === "he" ? undefined : "Build one and it shows up here."}
               />
               {segment && onNewRoute ? (
