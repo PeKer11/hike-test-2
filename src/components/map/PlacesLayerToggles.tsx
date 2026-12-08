@@ -9,11 +9,11 @@ const COPY = {
   en: { rated: "Top rated", all: "Places", ratedLabel: "Top-rated places layer", allLabel: "Places layer" },
 } as const;
 
-const PILL = "pointer-events-auto flex h-11 items-center gap-1 whitespace-nowrap rounded-full border border-forest/20 px-3 text-sm font-semibold shadow-tk-card";
+const PILL = "pointer-events-auto tk-champagne tk-mappill";
 
 function Pill({ on, label, onToggle, children }: { on: boolean; label: string; onToggle: (on: boolean) => void; children: ReactNode }) {
   return (
-    <button type="button" aria-pressed={on} aria-label={label} onClick={() => onToggle(!on)} className={`${PILL} ${on ? "bg-forest text-on-accent" : "bg-paper text-forest"}`}>
+    <button type="button" aria-pressed={on} aria-label={label} onClick={() => onToggle(!on)} className={PILL}>
       {children}
     </button>
   );

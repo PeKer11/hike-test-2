@@ -143,9 +143,10 @@ export function RecommendedLayer({ onAddToWalk, addedIds = [] }: { onAddToWalk?:
             type="button"
             onClick={() => void toggle()}
             aria-pressed={places !== null}
-            className={`min-h-11 rounded-full px-4 text-[15px] font-medium shadow-tk-soft ${places ? "bg-terra/10 text-terra" : "bg-paper text-charcoal"}`}
+            className="tk-champagne tk-mappill"
           >
-            Recommended
+            {/* The planner writes the walker's language on <html>; this layer lives inside the map, which is not handed it. */}
+            {typeof document !== "undefined" && document.documentElement.lang === "he" ? "מומלצים" : "Recommended"}
           </button>
           {note ? <p className="mt-1 max-w-52 rounded bg-paper/90 px-2 py-1 text-[13px] text-charcoal shadow">{note}</p> : null}
         </div>

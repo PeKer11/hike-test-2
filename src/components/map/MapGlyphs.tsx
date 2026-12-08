@@ -6,8 +6,7 @@ import { CollapseIcon, ExpandIcon, FitRouteIcon, LayersIcon, NavArrowIcon } from
  * The controls drawn on the live-walk map: follow me, the whole route, the full map, and layers
  * (opens the Details sheet at its display section). Everything else lives in Details.
  */
-const BASE =
-  "pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full shadow-tk-card transition-colors";
+const BASE = "pointer-events-auto tk-champagne tk-mapbtn";
 
 const LABELS = {
   en: { follow: "Re-centre on me", route: "Show whole route", layers: "Map layers", full: "Full map", exitFull: "Leave full map" },
@@ -49,7 +48,7 @@ export function MapGlyphs({
           onClick={onFollow}
           aria-label={t.follow}
           aria-pressed={following}
-          className={`${BASE} ${following ? "bg-forest text-on-accent" : "bg-paper text-forest"}`}
+          className={BASE}
         >
           {/* The navigation arrow: "me". Filled while the map follows the walker. */}
           <NavArrowIcon filled={following} />
@@ -61,7 +60,7 @@ export function MapGlyphs({
           onClick={onFitRoute}
           aria-label={t.route}
           aria-pressed={fitting}
-          className={`${BASE} ${fitting ? "bg-forest text-on-accent" : "bg-paper text-forest"}`}
+          className={BASE}
         >
           {/* The route from end to end: "see all of it". */}
           <FitRouteIcon />
@@ -73,13 +72,13 @@ export function MapGlyphs({
           onClick={() => onMapFull(!mapFull)}
           aria-label={mapFull ? t.exitFull : t.full}
           aria-pressed={mapFull}
-          className={`${BASE} ${mapFull ? "bg-forest text-on-accent" : "bg-paper text-forest"}`}
+          className={BASE}
         >
           {mapFull ? <CollapseIcon className="h-6 w-6" /> : <ExpandIcon className="h-6 w-6" />}
         </button>
       ) : null}
       {onLayers ? (
-        <button type="button" onClick={onLayers} aria-label={t.layers} className={`${BASE} bg-paper text-forest`}>
+        <button type="button" onClick={onLayers} aria-label={t.layers} className={BASE}>
           <LayersIcon />
         </button>
       ) : null}

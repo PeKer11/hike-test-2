@@ -260,7 +260,7 @@ export function GoogleRecommendedLayer({ enabled, showAll = false, onNote, onAdd
     <button
       type="button"
       onClick={() => search(false)}
-      className={`${searchSlot ? "pointer-events-auto" : "absolute left-1/2 top-3 z-[600] -translate-x-1/2"} min-h-11 whitespace-nowrap rounded-full border border-forest/20 bg-paper px-4 text-sm font-semibold text-forest shadow-tk-card`}
+      className={`${searchSlot ? "pointer-events-auto" : "absolute left-1/2 top-3 z-[600] -translate-x-1/2"} tk-champagne tk-mappill`}
     >
       {t.searchHere}
     </button>
