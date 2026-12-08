@@ -23,6 +23,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -44,6 +45,7 @@ vi.mock("@/components/map", () => ({
     pinnedIds = [],
     onTogglePin,
     onRemoveStop,
+    onAddPlace,
     routeGeometry,
     followPosition,
     previewPlaces = [],
@@ -53,6 +55,7 @@ vi.mock("@/components/map", () => ({
     pinnedIds?: string[];
     onTogglePin?: (id: string) => void;
     onRemoveStop?: (id: string) => void;
+    onAddPlace?: (place: Attraction) => void;
     routeGeometry: Coordinates[];
     followPosition?: boolean;
   }) => (
@@ -71,6 +74,12 @@ vi.mock("@/components/map", () => ({
           {onRemoveStop ? <button type="button" aria-label={`Remove ${waypoint.name}`} onClick={() => onRemoveStop(waypoint.id)} /> : null}
         </span>
       ))}
+      {/* "Add to walk" on a place popup: a place about 95 m off the test route, 1 km along it. */}
+      <button
+        type="button"
+        aria-label="Add Fountain"
+        onClick={() => onAddPlace?.({ id: "p9", name: "Fountain", coordinates: { lat: 32.09, lng: 34.781 }, category: "other", avgVisitMinutes: 10, tags: {} } as Attraction)}
+      />
     </div>
   ),
 }));
@@ -390,5 +399,76 @@ describe("removing a stop while walking", () => {
     await screen.findByText("Removed: City Museum. A short walk with no stops instead.");
     expect((calls[0] as { options: { theme: string }[] }).options[0].theme).toBe("back");
     expect(walkPlanCalls).toHaveLength(planCallsBefore);
+  });
+});
+
+describe("the versions bar, before the walk starts", () => {
+  it("keeps the first walk after a rebuild, and a tap goes back to it without building", async () => {
+    renderPlanner();
+    await buildWalk(planOf([MUSEUM, CATHEDRAL, MARKET]));
+    walkPlanQueue.push(respondWith(planOf([MUSEUM, MARKET])));
+    removeStop("2. Old Cathedral");
+    await screen.findByText("Removed: Old Cathedral");
+
+    const bar = await screen.findByTestId("plan-versions");
+    const chips = within(bar).getAllByRole("button");
+    expect(chips.map((c) => c.textContent)).toEqual(["3 stops · 87 min", "2 stops · 58 min"]);
+    expect(chips[1].getAttribute("aria-pressed")).toBe("true");
+
+    const calls = walkPlanCalls.length;
+    fireEvent.click(chips[0]);
+    await waitFor(() => expect(waypointNames()).toHaveLength(3));
+    expect(walkPlanCalls.length).toBe(calls);
+    expect(within(screen.getByTestId("plan-versions")).getAllByRole("button")[0].getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+describe("Add to walk on a map place, before the walk starts", () => {
+  /** `/api/walk-options` answers with anchor -> place -> anchor; the rest of the tree keeps the file's own stub. */
+  function routeViaPlace(ok = true) {
+    const base = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<unknown>;
+    const viaCalls: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (typeof url === "string" && url.startsWith("/api/walk-options")) {
+        const body = JSON.parse(String(init?.body)) as { origin: Coordinates; endAnchor: Coordinates; options: { stops: Coordinates[] }[] };
+        viaCalls.push(body);
+        if (!ok) return { ok: false, json: async () => ({}) };
+        return { ok: true, json: async () => ({ options: [{ geometry: [body.origin, body.options[0].stops[0], body.endAnchor], distanceM: 500 }] }) };
+      }
+      return base(url, init);
+    }));
+    return viaCalls;
+  }
+
+  it("keeps the line: the place joins the stops with no rebuild, says so, and becomes a version", async () => {
+    renderPlanner();
+    await buildWalk(planOf([MUSEUM, CATHEDRAL]));
+    const via = routeViaPlace();
+    const calls = walkPlanCalls.length;
+
+    fireEvent.click(screen.getByLabelText("Add Fountain"));
+
+    await screen.findByText(/^Added: Fountain/);
+    expect(via.length).toBeGreaterThan(0);
+    expect(walkPlanCalls.length).toBe(calls);
+    expect(waypointNames()).toEqual(["Map marker 1. City Museum", "Map marker 2. Old Cathedral", "Map marker 3. Fountain"]);
+    const chips = within(screen.getByTestId("plan-versions")).getAllByRole("button");
+    expect(chips).toHaveLength(2);
+    expect(chips[1].textContent).toMatch(/^3 stops/);
+  });
+
+  it("rebuilds the walk with the place, as before, when the router has no route", async () => {
+    renderPlanner();
+    await buildWalk(planOf([MUSEUM, CATHEDRAL]));
+    routeViaPlace(false);
+    walkPlanQueue.push(respondWith(planOf([MUSEUM, CATHEDRAL, MARKET])));
+    const calls = walkPlanCalls.length;
+
+    fireEvent.click(screen.getByLabelText("Add Fountain"));
+
+    await waitFor(() => expect(walkPlanCalls.length).toBe(calls + 1));
+    const body = walkPlanCalls.at(-1) as { explicitAttractions?: { id: string }[] };
+    expect(body.explicitAttractions?.map((a) => a.id)).toContain("p9");
+    expect(screen.queryByText(/^Added: Fountain/)).toBeNull();
   });
 });

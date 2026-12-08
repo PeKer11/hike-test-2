@@ -49,6 +49,15 @@ export function selectVersion<T>(state: PlanVersions<T>, id: number): PlanVersio
   return state.items.some((v) => v.id === id) ? { ...state, currentId: id } : state;
 }
 
+/** The current walk changed in place (the back-way swap, or back to the shorter way): its version now holds it. */
+export function replaceCurrentVersion<T>(
+  state: PlanVersions<T>,
+  entry: { key: string; stops: number; minutes: number; data: T },
+): PlanVersions<T> {
+  if (state.currentId === null) return state;
+  return { ...state, items: state.items.map((v) => (v.id === state.currentId ? { ...v, ...entry } : v)) };
+}
+
 /** The bar shows only when there is a walk to go back to. */
 export const showsVersionBar = (state: PlanVersions<unknown>): boolean => state.items.length >= 2;
 

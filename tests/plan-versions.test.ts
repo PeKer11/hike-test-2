@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_PLAN_VERSIONS, emptyVersions, recordVersion, selectVersion, showsVersionBar, versionKey, versionLabel } from "@/lib/walk/plan-versions";
+import { MAX_PLAN_VERSIONS, emptyVersions, recordVersion, replaceCurrentVersion, selectVersion, showsVersionBar, versionKey, versionLabel } from "@/lib/walk/plan-versions";
 
 const entry = (key: string, stops = 3, minutes = 45) => ({ key, stops, minutes, data: key });
 
@@ -45,5 +45,14 @@ describe("plan versions", () => {
     expect(versionLabel({ stops: 3, minutes: 44.6 }, "he")).toBe("3 תחנות · 45 דק׳");
     expect(versionLabel({ stops: 3, minutes: 45 }, "en")).toBe("3 stops · 45 min");
     expect(versionLabel({ stops: 1, minutes: 20 }, "en")).toBe("1 stop · 20 min");
+  });
+  it("a line changed in place (the back-way swap) replaces the current version, adds none", () => {
+    let s = recordVersion(emptyVersions<string>(), entry("a"));
+    s = recordVersion(s, entry("b"));
+    s = selectVersion(s, s.items[0].id);
+    s = replaceCurrentVersion(s, entry("a-swapped", 3, 47));
+    expect(s.items.map((v) => v.data)).toEqual(["a-swapped", "b"]);
+    expect(s.currentId).toBe(s.items[0].id);
+    expect(replaceCurrentVersion(emptyVersions<string>(), entry("x")).items).toEqual([]);
   });
 });

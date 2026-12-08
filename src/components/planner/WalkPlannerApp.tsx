@@ -166,7 +166,7 @@ import {
 import { walkCopy } from "@/lib/walk/walk-copy";
 import { routeNoStopWalk, stopsAfterRemoval } from "@/lib/walk/remove-stop";
 import { orsViaRouter, spliceStopIntoWalk } from "@/lib/walk/add-stop-splice";
-import { emptyVersions, recordVersion, selectVersion, showsVersionBar, versionKey, type PlanVersions } from "@/lib/walk/plan-versions";
+import { emptyVersions, recordVersion, replaceCurrentVersion, selectVersion, showsVersionBar, versionKey, type PlanVersions } from "@/lib/walk/plan-versions";
 import { PlanVersionsBar } from "@/components/planner/PlanVersionsBar";
 import { WalkRecorder } from "@/lib/walk/walk-recorder";
 import { gpsDebug } from "@/lib/geo/gps-debug";
@@ -1450,6 +1450,7 @@ export function WalkPlannerApp({
 
   const resetPlan = () => {
     setWalkPlan(null);
+    setVersions(emptyVersions());
     walkPlanRef.current = null;
     walkInputRef.current = null;
     setLastWalkInput(null);
@@ -1565,19 +1566,20 @@ export function WalkPlannerApp({
   showPlanRef.current = showPlan;
 
   // Keeps the walk on screen as a version (a pre-walk build, splice, removal or restore) and marks it current.
-  const noteVersion = () => {
+  // `inPlace`: the current walk only changed its line (the back-way swap, or back to the shorter way).
+  const noteVersion = (inPlace = false) => {
     const plan = walkPlanRef.current;
     const input = walkInputRef.current;
     if (!plan || !input) return;
     const snap: PlanSnapshot = { plan, input, geometry: walkGeometryRef.current, startTime: walkStartTimeRef.current, routeRules: routeRulesRef.current, banked: { ...walkLegsBeforeRef.current } };
     const data = { snap, pins: pinnedAttractionIdsRef.current, saved: savedWalkIdRef.current };
-    setVersions((cur) =>
-      recordVersion(cur, { key: versionKey(plan.orderedAttractions.map((a) => a.id), snap.geometry), stops: plan.orderedAttractions.length, minutes: plan.totalMinutes, data }),
-    );
+    const entry = { key: versionKey(plan.orderedAttractions.map((a) => a.id), snap.geometry), stops: plan.orderedAttractions.length, minutes: plan.totalMinutes, data };
+    setVersions((cur) => (inPlace ? replaceCurrentVersion(cur, entry) : recordVersion(cur, entry)));
   };
-  // A new Plan visit starts from nothing: the list lives only while a walk is planned.
+  // The list is for the walks before the walk: it goes when the walk starts, and with the plan (resetPlan).
+  // Not on "idle": a pre-walk rebuild passes through it while the new walk is fetched.
   useEffect(() => {
-    if (walkPhase !== "planned") setVersions(emptyVersions());
+    if (walkPhase === "walking") setVersions(emptyVersions());
   }, [walkPhase]);
 
   // One background look at a freshly built walk: how much of it runs on back-alleys, and (when the walker's level
@@ -1601,6 +1603,7 @@ export function WalkPlannerApp({
       if (!out.swap) return;
       const original = { plan, geometry: plan.geometry ?? [] };
       showPlanRef.current?.(out.swap.plan, out.swap.geometry, true);
+      noteVersion(true);
       setComfort({ plan: out.swap.plan, alleys: out.swap.alleys, extraMin: out.swap.extraMin, original });
     });
   };
@@ -4283,7 +4286,7 @@ export function WalkPlannerApp({
       if (plan.orderedAttractions.some((a) => a.id === place.id)) return;
       setWishlist((current) => [...current, place]);
       // One at a time: a second add starts from the walk the first one made.
-      spliceChainRef.current = spliceChainRef.current.then(() => addPlaceKeepingRoute(place));
+      spliceChainRef.current = spliceChainRef.current.then(() => addPlaceKeepingRoute(place)).catch(() => undefined);
       return;
     }
     setWishlist((current) => (current.some((a) => a.id === place.id) ? current : [...current, place]));
@@ -5989,6 +5992,7 @@ export function WalkPlannerApp({
                           onRestore: () => {
                             sendTasteEvent(choiceRefRef.current, "comfort_revert");
                             showPlan(comfort.original.plan, comfort.original.geometry, true);
+                            noteVersion(true);
                             setComfort(null);
                           },
                         }
