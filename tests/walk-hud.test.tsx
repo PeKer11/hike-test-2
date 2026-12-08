@@ -816,7 +816,7 @@ describe("ending the walk (walk feedback 2026-11)", () => {
 
 describe("chat mode (R6-3)", () => {
   const stats = { kmh: 4.5, speedState: "ok", plannedPaceMinPerKm: 13, timeToFinishMin: 20, elapsedMin: 10, overBudget: false, distanceToFinishKm: 1.4, walkedM: 800, remainingM: 1400 } as unknown as WalkStatsData;
-  const chat = { messages: Array.from({ length: 25 }, (_, i) => ({ id: i + 1, role: i % 2 ? ("app" as const) : ("user" as const), text: `line ${i + 1}`, actions: [], used: false })), pending: false, llmUsed: 0, send: vi.fn(), openTick: 0, openWith: vi.fn(), runAction: vi.fn(), decline: vi.fn(), repair: vi.fn(), approveOver: vi.fn(), retryPreview: vi.fn(), settle: vi.fn(), reset: vi.fn(), propose: vi.fn() };
+  const chat = { messages: Array.from({ length: 25 }, (_, i) => ({ id: i + 1, role: i % 2 ? ("app" as const) : ("user" as const), text: `line ${i + 1}`, actions: [], used: false })), pending: false, llmUsed: 0, send: vi.fn(), openTick: 0, open: vi.fn(), openWith: vi.fn(), runAction: vi.fn(), decline: vi.fn(), repair: vi.fn(), approveOver: vi.fn(), retryPreview: vi.fn(), settle: vi.fn(), reset: vi.fn(), propose: vi.fn() };
   it("the open chat covers the whole screen, with the list as its one scroller, and goes back to the map", () => {
     render(
       <WalkHud

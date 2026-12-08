@@ -22,6 +22,7 @@ import { MapCredits } from "@/components/map/MapCredits";
 import { WORLDCOVER_ATTRIBUTION } from "@/lib/types/landcover";
 import { DisplaySection, MapOptionsCard } from "@/components/map/MapOptionsCard";
 import { WalkSectionTitle, WalkSlot } from "@/components/walk/WalkDetails";
+import { WalkTurnDeck } from "@/components/walk/WalkTurnDeck";
 import { WalkSettingsPanel } from "@/components/WalkSettingsPanel";
 import { StandingFactsPanel } from "@/components/StandingFactsPanel";
 import { MoreGroup, MoreRow, MoreSeg, MoreSheet } from "@/components/ui/MoreSheet";
@@ -71,7 +72,7 @@ import { WalksBand } from "@/components/shell/WalksBand";
 import { WalksTabs } from "@/components/shell/WalksTabs";
 import { useWalksSummary } from "@/lib/hooks/useWalksSummary";
 import { useFollowHere } from "@/lib/hooks/useFollowHere";
-import { CloseIcon, CollapseIcon, ExpandIcon, RefreshIcon } from "@/components/ui/icons";
+import { ChatIcon, CloseIcon, CollapseIcon, ExpandIcon, RefreshIcon, StopIcon } from "@/components/ui/icons";
 import { BTN, BTN_ALT, BTN_SM } from "@/components/ui/panel-style";
 import { TraikeLockup } from "@/components/ui/TraikeMark";
 import { classifyPoint } from "@/lib/places/safety-zones";
@@ -395,6 +396,12 @@ export function WalkPlannerApp({
   const [openMoreTick, setOpenMoreTick] = useState(0);
   const [startTick, setStartTick] = useState(0);
   const [walkMoreOpen, setWalkMoreOpen] = useState(false);
+  const [detailsEndConfirm, setDetailsEndConfirm] = useState(false);
+  useEffect(() => {
+    if (!detailsEndConfirm) return;
+    const timer = window.setTimeout(() => setDetailsEndConfirm(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [detailsEndConfirm]);
   const [walkMoreSub, setWalkMoreSub] = useState<"settings" | "brief" | "rec" | null>(null);
   const [moreBriefOpen, setMoreBriefOpen] = useState(false);
   const [themePreset, setThemePreset] = useState<{ id: string; tick: number } | null>(null);
@@ -5502,7 +5509,23 @@ export function WalkPlannerApp({
           backgroundAttachment: "local",
         }}
       >
-        {walkMode && isDetailsOpen && (
+        {walkMode && isDetailsOpen && isSignedIn && nextStopInfo && (
+          // The same deck the walk sheet draws; the chevron goes back to the walk.
+          <div
+            dir={uiLang === "he" ? "rtl" : "ltr"}
+            className={`sticky z-20 mb-2 @4xl:hidden [&>[data-testid=walk-turn-deck]]:!mx-0 [&>[data-testid=walk-turn-deck]]:!px-4 [&>[data-testid=walk-turn-deck]]:!pt-4 ${bandScreen ? "top-0" : "-top-[14px] -mx-[14px] -mt-[14px]"}`}
+          >
+            <WalkTurnDeck
+              label={walkCopy.hud.sheet[planLang].nextStop}
+              name={nextStopInfo.name}
+              minutes={nextStopInfo.minutes}
+              minUnit={walkCopy.hud.sheet[planLang].minUnit}
+              arriveLabel={walkCopy.hud.sheet[planLang].arrive}
+              collapse={{ label: walkCopy.hud.sheet[planLang].backToWalk, onPress: () => setIsDetailsOpen(false) }}
+            />
+          </div>
+        )}
+        {walkMode && isDetailsOpen && !(isSignedIn && nextStopInfo) && (
           <div
             dir={uiLang === "he" ? "rtl" : "ltr"}
             className={`sticky z-20 flex justify-end border-b border-charcoal/10 bg-cream py-1.5 @4xl:hidden ${bandScreen ? "top-0 px-3" : "-top-[14px] -mx-[14px] -mt-[14px] mb-2 px-[14px]"}`}
@@ -5985,6 +6008,7 @@ export function WalkPlannerApp({
                   visitedIds={visitedAttractionIds}
                   onSkip={skipAttraction}
                   lang={uiLang === "he" ? "he" : "en"}
+                  rows={wm}
                 />
                 </WalkSlot>
               )}
@@ -6284,6 +6308,37 @@ export function WalkPlannerApp({
                     </MoreGroup>
                   ) : null}
                 </MoreSheet>
+              ) : null}
+              {wm && isDetailsOpen ? (
+                <div style={{ order: 100 }} className="tk-dock is-walk sticky -bottom-[14px] z-20 -mx-[14px] -mb-[14px] mt-2">
+                  <button
+                    type="button"
+                    data-testid="details-ask"
+                    onClick={() => {
+                      // What the walk sheet's Ask does: the walk chat opens over the map.
+                      setIsDetailsOpen(false);
+                      walkChat.open();
+                    }}
+                    className="tk-btn tk-btn-primary"
+                  >
+                    <ChatIcon className="h-5 w-5" />
+                    {planCopy.askShort}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="details-end-walk"
+                    onClick={() => {
+                      if (detailsEndConfirm) {
+                        setDetailsEndConfirm(false);
+                        handleEndWalk();
+                      } else setDetailsEndConfirm(true);
+                    }}
+                    className="tk-btn tk-btn-secondary !min-h-[52px]"
+                  >
+                    <StopIcon />
+                    {detailsEndConfirm ? walkCopy.hud.sheet[planLang].endConfirm : walkCopy.hud.sheet[planLang].endWalk}
+                  </button>
+                </div>
               ) : null}
               {walkTrackingMessage ? (
                 <WalkSlot walking={walkMode} order={82}>

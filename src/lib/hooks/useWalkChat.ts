@@ -149,6 +149,7 @@ export interface WalkChat {
   send: (text: string) => void;
   /** Bumps each time something outside asks for the chat box to open. */
   openTick: number;
+  open: () => void;
   /** Open the chat box and send `text` as the walker's first words. */
   openWith: (text: string) => void;
   runAction: (messageId: number, actionIndex: number) => "started" | "busy" | "recheck" | "noop";
@@ -704,6 +705,9 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
     [send],
   );
 
+  /** Opens the chat sheet with nothing sent (the details sheet's Ask). */
+  const open = useCallback(() => setOpenTick((n) => n + 1), []);
+
   // A place picked outside the chat ("What's around" during a walk): the same one card, approved or not in the chat.
   const propose = useCallback(
     (place: { name: string; coordinates: Coordinates; category?: AttractionCategory; placeId?: string }) => {
@@ -742,5 +746,5 @@ export function useWalkChat(deps: WalkChatDeps): WalkChat {
     previewRef.current?.controller.abort();
   }, []);
 
-  return { messages, pending, llmUsed, send, openTick, openWith, runAction, decline, repair, approveOver, retryPreview, settle, reset, propose };
+  return { messages, pending, llmUsed, send, openTick, open, openWith, runAction, decline, repair, approveOver, retryPreview, settle, reset, propose };
 }

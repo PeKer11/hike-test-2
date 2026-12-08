@@ -8,7 +8,7 @@ import type { WalkChat } from "@/lib/hooks/useWalkChat";
 afterEach(cleanup);
 
 function chatWith(over: Partial<WalkChat> = {}): WalkChat {
-  return { messages: [], pending: false, llmUsed: 0, send: vi.fn(), openTick: 0, openWith: vi.fn(), runAction: vi.fn(), decline: vi.fn(), repair: vi.fn(), approveOver: vi.fn(), retryPreview: vi.fn(), settle: vi.fn(), reset: vi.fn(), propose: vi.fn(), ...over };
+  return { messages: [], pending: false, llmUsed: 0, send: vi.fn(), openTick: 0, open: vi.fn(), openWith: vi.fn(), runAction: vi.fn(), decline: vi.fn(), repair: vi.fn(), approveOver: vi.fn(), retryPreview: vi.fn(), settle: vi.fn(), reset: vi.fn(), propose: vi.fn(), ...over };
 }
 
 describe("WalkChatBox", () => {

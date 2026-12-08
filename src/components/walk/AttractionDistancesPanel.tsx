@@ -22,6 +22,9 @@ const COPY = {
     unpin: (x: string) => `Unpin ${x}`,
     pin: (x: string) => `Pin ${x}`,
     passed: "passed",
+    title: "Stops",
+    barDone: (d: number, n: number) => `${d} of ${n} done`,
+    doneTag: "done",
   },
   he: {
     ahead: "התחנות הבאות",
@@ -36,6 +39,9 @@ const COPY = {
     unpin: (x: string) => `ביטול נעיצה ${x}`,
     pin: (x: string) => `נעיצה ${x}`,
     passed: "עברנו",
+    title: "התחנות",
+    barDone: (d: number, n: number) => `${d} מתוך ${n} הושלמו`,
+    doneTag: "הושלמה",
   },
 } as const;
 
@@ -49,6 +55,8 @@ interface Props {
   visitedIds?: string[];
   onSkip?: (attractionId: string) => void;
   lang?: "en" | "he";
+  /** The walk details' list (round 14): a title bar, a progress line and numbered rows. */
+  rows?: boolean;
 }
 
 export function AttractionDistancesPanel({
@@ -59,6 +67,7 @@ export function AttractionDistancesPanel({
   visitedIds = [],
   onSkip,
   lang = "en",
+  rows = false,
 }: Props) {
   const t = COPY[lang];
   // A pinned stop was explicitly marked "definitely include this", so skipping it
@@ -94,6 +103,67 @@ export function AttractionDistancesPanel({
   const nextIndex = items.findIndex((item) => !item.passed);
   const doneCount = items.filter((item) => item.passed).length;
   const progressPercent = Math.round((doneCount / items.length) * 100);
+
+  if (rows) {
+    return (
+      <section data-testid="walk-stops" className="-mx-[14px]">
+        <h2 className="tk-bar">
+          <span>{t.title}</span>
+          {doneCount > 0 ? (
+            <button type="button" aria-expanded={showDone} aria-label={t.toggle(showDone, doneCount)} onClick={() => setShowDone((v) => !v)} className="min-h-11 text-[14px] font-semibold text-[var(--tk-leather)]">
+              {t.barDone(doneCount, items.length)}
+            </button>
+          ) : (
+            <span className="text-[14px] font-semibold tabular-nums text-tk-sage">{t.barDone(doneCount, items.length)}</span>
+          )}
+        </h2>
+        <div className="tk-progress" role="progressbar" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={doneCount} aria-label={t.done(doneCount, items.length)}>
+          <i style={{ width: `${progressPercent}%` }} />
+        </div>
+        <ol>
+          {items.map(({ attraction, meters, passed }, idx) => {
+            if (passed && !showDone) return null;
+            const isNext = idx === nextIndex;
+            const isPinned = pinnedIds.includes(attraction.id);
+            const isPendingSkip = pendingSkipId === attraction.id;
+            const number = attractions.findIndex((a) => a.id === attraction.id) + 1;
+            const name = attraction.tags?.destination === "1" ? finishLabel(attraction.name, lang) : attraction.name;
+            return (
+              <li key={attraction.id} className={`tk-stop${isNext ? " is-now" : ""}${passed ? " is-done" : ""}${onSkip && isNext ? "" : onTogglePin ? "" : " no-act"}`}>
+                <span className="ring">{isNext ? "" : number}</span>
+                <span className="name"><bdi>{name}</bdi></span>
+                <span className="tag">{passed ? t.doneTag : formatDistance(meters ?? 0, lang)}</span>
+                <span className="acts">
+                  {onSkip && isNext ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isPinned && !isPendingSkip) {
+                          setPendingSkipId(attraction.id);
+                          return;
+                        }
+                        setPendingSkipId(null);
+                        onSkip(attraction.id);
+                      }}
+                      aria-label={isPendingSkip ? t.confirmSkip(attraction.name) : t.skipAria(attraction.name)}
+                      className="tk-btn tk-btn-secondary tk-btn-sm !w-auto"
+                    >
+                      {isPendingSkip ? t.skipPinned : t.skip}
+                    </button>
+                  ) : null}
+                  {onTogglePin ? (
+                    <button type="button" className="tk-iconbtn" aria-pressed={isPinned} onClick={() => onTogglePin(attraction.id)} aria-label={isPinned ? t.unpin(attraction.name) : t.pin(attraction.name)}>
+                      <PushPinIcon />
+                    </button>
+                  ) : null}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    );
+  }
 
   return (
     <section className="rounded-lg border border-charcoal/10 bg-paper shadow-sm">

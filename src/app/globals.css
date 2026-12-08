@@ -463,6 +463,9 @@ body {
 /* While walking, the HUD stack covers the map's bottom edge. WalkHud publishes
    its height as --hud-h on the map section; lifting Leaflet's bottom controls by
    that much keeps the (mandatory) OSM attribution visible above it. */
+/* Walk: the Recommended pill moves under the logo and stop-tag row, on the left, so it never sits on them (the map's button column is on the right). */
+.walk-hud .leaflet-top.leaflet-right { right: auto; left: 14px; top: calc(max(12px, env(safe-area-inset-top)) + 48px); }
+.walk-hud .leaflet-top.leaflet-right .leaflet-control { margin-top: 0 !important; margin-right: 0 !important; }
 .walk-hud .leaflet-bottom {
   margin-bottom: var(--hud-h, 9rem);
 }
@@ -648,6 +651,19 @@ body {
 .tk-stop:only-child::before { display: none; }
 .tk-stop .name { min-width: 0; overflow-wrap: anywhere; }
 .tk-stop .tag { color: var(--tk-tk-sage); font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tk-stop.is-now { background: var(--tk-sel); color: var(--tk-on-sel); border-color: var(--tk-sel); }
+.tk-stop.is-now::before { background: color-mix(in srgb, var(--tk-on-sel) 30%, transparent); }
+.tk-stop.is-now .ring { border-color: var(--tk-on-sel); background: var(--tk-sel); }
+.tk-stop.is-now .ring::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tk-leather); }
+.tk-stop.is-now .tag, .tk-stop.is-now .tk-iconbtn { color: var(--tk-on-sel); }
+.tk-stop.is-now .tk-btn-secondary { background: transparent; color: var(--tk-on-sel); border-color: var(--tk-on-sel); }
+.tk-stop.is-done { color: var(--tk-tk-sage); }
+.tk-stop.is-done .ring { border-color: var(--tk-walked); background: var(--tk-bar); color: var(--tk-tk-sage); }
+.tk-stop .acts { display: flex; align-items: center; gap: 2px; }
+.tk-iconbtn[aria-pressed="true"] { color: var(--tk-leather); }
+.tk-progress { height: 4px; background: var(--tk-hair); }
+.tk-progress i { display: block; height: 100%; background: var(--tk-leather); }
+.tk-dock.is-walk { grid-template-columns: 1.5fr 1fr; padding: 10px 16px 12px; }
 .tk-iconbtn { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 6px; background: none; color: var(--tk-tk-sage); cursor: pointer; }
 .tk-iconbtn:focus-visible { outline: 2px solid var(--tk-ctl); }
 /* The Plan chat's wrappers add no box: the dock inside it sticks to the bottom of the whole Plan column, not just of the chat. */

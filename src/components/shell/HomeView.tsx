@@ -386,7 +386,7 @@ export function HomeView({
           {signedIn ? (
             <h2 className="tk-bar">
               <span>{t.recent}</span>
-              <button type="button" onClick={() => onNavigate("walks")} className="min-h-11 cursor-pointer text-[14px] font-semibold underline">
+              <button type="button" onClick={() => onNavigate("walks")} className="min-h-11 cursor-pointer text-[14px] font-semibold text-terra underline">
                 {t.allWalks}
               </button>
             </h2>

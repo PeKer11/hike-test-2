@@ -91,6 +91,7 @@ export const PLAN_COPY = {
     show: "Show",
     hide: "Hide",
     close: "Close",
+    askShort: "Ask",
     groupSettings: "Settings",
   },
   he: {
@@ -180,6 +181,7 @@ export const PLAN_COPY = {
     show: "הצג",
     hide: "הסתר",
     close: "סגירה",
+    askShort: "שאלו",
     groupSettings: "הגדרות",
   },
 } as const;

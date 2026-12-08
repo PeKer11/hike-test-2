@@ -44,9 +44,12 @@ export function WalkTurnDeck({
   compact = false,
   ask,
   access,
+  collapse,
 }: {
   /** The mini bar's way to the chat. */
   ask?: { label: string; onOpen: () => void };
+  /** The details sheet's deck: a chevron in the walker glyph's place that goes back to the walk. */
+  collapse?: { label: string; onPress: () => void };
   /** The walk is routed for a stroller / wheelchair: its glyph takes the walker's place, and a tap explains it. */
   access?: { mode: "stroller" | "wheelchair"; label: string; onOpen: () => void };
   /** Says what the clock at the end of the line is. */
@@ -82,6 +85,13 @@ export function WalkTurnDeck({
   }
   const Gear = access?.mode === "wheelchair" ? WheelchairIcon : StrollerIcon;
   const square = "grid h-12 w-12 place-items-center rounded-[6px] border border-[var(--tk-hair)] bg-[var(--tk-cream)] text-[var(--tk-tk-ink)] shadow-[0_2px_0_var(--tk-lip)]";
+  const chevron = collapse ? (
+    <DeckButton label={collapse.label} testId="walk-deck-collapse" onPress={collapse.onPress} className={`${square} shrink-0`}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="h-6 w-6">
+        <path d="M6 9l6 6 6-6" />
+      </svg>
+    </DeckButton>
+  ) : null;
   const gear = access ? (
     <DeckButton label={access.label} testId="walk-access-glyph" onPress={access.onOpen} className={`${square} shrink-0`}>
       <Gear className="h-7 w-7" />
@@ -91,7 +101,7 @@ export function WalkTurnDeck({
     <div data-testid="walk-turn-deck" data-variant="full" className="tk-turn-deck -mx-4 flex flex-col gap-2.5 px-4 pb-3.5 pt-8">
       {minutes !== null ? (
         <div className="grid grid-cols-[48px_1fr_48px] items-center gap-3">
-          {gear ?? (
+          {chevron ?? gear ?? (
             <span aria-hidden className={square}>
               <WalkIcon className="h-6 w-6" />
             </span>
@@ -109,7 +119,7 @@ export function WalkTurnDeck({
         dir="auto"
         className={`flex items-center justify-between gap-2 text-[16px] font-semibold ${minutes !== null ? "border-t border-[rgba(255,245,232,0.22)] pt-2" : ""}`}
       >
-        {minutes === null ? gear : null}
+        {minutes === null ? chevron ?? gear : null}
         <span className="min-w-0 truncate">
           {label} · <bdi>{name}</bdi>
         </span>
