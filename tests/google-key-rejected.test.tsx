@@ -41,6 +41,24 @@ describe("a rejected Google key", () => {
     expect(screen.queryByTestId("google-map")).toBeNull();
   });
 
+  it("swaps the map when Google shows its own error page without calling gm_authFailure (a spent daily quota, for one)", async () => {
+    vi.stubEnv("NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY", "test-key");
+    vi.stubEnv("NEXT_PUBLIC_MAP_PROVIDER", "");
+    const { DynamicMap } = await import("@/components/map/DynamicMap");
+    const Map = DynamicMap as unknown as ComponentType<object>;
+    render(<Map />);
+    const google = await screen.findByTestId("google-map");
+
+    // What Maps JS puts in the map's box: "Oops! Something went wrong."
+    await act(async () => {
+      google.innerHTML = '<div class="gm-err-container"><div class="gm-err-content"><div class="gm-err-title">Oops! Something went wrong.</div></div></div>';
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByTestId("leaflet-map")).toBeTruthy();
+    expect(screen.queryByTestId("google-map")).toBeNull();
+  });
+
   it("keeps a handler that was already there", async () => {
     const before = vi.fn();
     window.gm_authFailure = before;
