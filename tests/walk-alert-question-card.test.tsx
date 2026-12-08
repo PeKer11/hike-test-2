@@ -91,3 +91,26 @@ describe("questionCard notNowId", () => {
     expect(card.notNowId).toBeUndefined();
   });
 });
+
+describe("a question with 2-3 places to choose between", () => {
+  it("shows every option one under the other (first primary) and keeps the other answers behind More", () => {
+    const { alert, clicks } = question(5, { optionCount: 3 });
+    render(<WalkAlertCard alert={alert} />);
+    const row = screen.getByText("Answer 1").parentElement!;
+    expect(row.className).toContain("flex-col");
+    for (const n of [1, 2, 3]) expect(row.contains(screen.getByText(`Answer ${n}`))).toBe(true);
+    expect(screen.getByText("Answer 1").className).toContain("bg-terra");
+    expect(screen.getByText("Answer 3").className).not.toContain("bg-terra");
+    expect(screen.queryByText("Answer 4")).toBeNull();
+    fireEvent.click(screen.getByText("Answer 3"));
+    expect(clicks[2]).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId("question-more"));
+    expect(screen.getByText("Answer 5")).toBeTruthy();
+  });
+
+  it("a single option is the ordinary row", () => {
+    const { alert } = question(3, { optionCount: 1 });
+    render(<WalkAlertCard alert={alert} />);
+    expect(screen.getByText("Answer 1").parentElement!.className).not.toContain("flex-col");
+  });
+});

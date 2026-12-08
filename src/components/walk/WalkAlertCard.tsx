@@ -50,6 +50,11 @@ export interface WalkAlert {
   /** Words for the ✕ and the "more answers" button of a question (the card has no language of its own). */
   dismissLabel?: string;
   moreLabel?: string;
+  /**
+   * A question only: the first this-many actions are choices between places (2 or 3). They are all shown, one under the
+   * other with their text wrapping (a place name does not fit three across on a phone); the rest wait behind "More".
+   */
+  optionCount?: number;
 }
 
 /** A question shows its first two answers; the rest wait behind "More". */
@@ -64,8 +69,10 @@ const QUIET_BTN = "min-h-10 flex-1 rounded-lg border border-forest/25 px-3 py-1.
  */
 function QuestionCard({ alert }: { alert: WalkAlert }) {
   const [more, setMore] = useState(false);
-  const shown = alert.actions.slice(0, VISIBLE_ANSWERS);
-  const rest = alert.actions.slice(VISIBLE_ANSWERS);
+  const stacked = (alert.optionCount ?? 0) > VISIBLE_ANSWERS - 1;
+  const visible = stacked ? alert.optionCount! : VISIBLE_ANSWERS;
+  const shown = alert.actions.slice(0, visible);
+  const rest = alert.actions.slice(visible);
   const accent = alert.tone === "alert" ? "border-red-500/70" : "border-forest/25";
   const button = (action: WalkAlertAction) => (
     <button key={action.label} type="button" onClick={action.onClick} className={action.primary ? PRIMARY_BTN : QUIET_BTN}>
@@ -106,7 +113,7 @@ function QuestionCard({ alert }: { alert: WalkAlert }) {
         ) : null}
       </div>
       {alert.actions.length > 0 ? (
-        <div className="mt-1.5 flex gap-2">
+        <div className={stacked ? "mt-1.5 flex flex-col gap-2" : "mt-1.5 flex gap-2"}>
           {shown.map(button)}
           {rest.length > 0 && !more ? (
             <button

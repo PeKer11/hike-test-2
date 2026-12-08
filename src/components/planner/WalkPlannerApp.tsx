@@ -208,6 +208,7 @@ import {
   buildPaceRebuildRequest,
   buildShortenRebuildRequest,
   pickShortenStop,
+  stopSavingsM,
   MIN_REBUILD_MINUTES,
   buildAddPlaceRebuildRequest,
   buildRecallRebuildRequest,
@@ -239,11 +240,15 @@ import {
   amenityForAnswer,
   amenityItemsFromPlaces,
   detectUiLang,
+  pickAddOptions,
   pickAddPlace,
   pickGreenTarget,
   TowardGreenTracker,
 } from "@/lib/walk/companion/companion-glue";
 import type { AnsweredQuestion } from "@/lib/walk/companion/companion-engine";
+import type { AddOffer } from "@/lib/walk/companion/producers/pace";
+import { arrivalMinutes, isDayOnly } from "@/lib/walk/night-fit";
+import { sunsetMs } from "@/lib/walk/companion/sun";
 import type { AmenityKind } from "@/lib/walk/companion/companion-types";
 import { buildWalkEndInput, persistWalkEndFromBrowser } from "@/lib/walk/companion/walk-end";
 import {
@@ -264,6 +269,8 @@ import {
 import { readTtsOptIn, ttsSupported, writeTtsOptIn } from "@/lib/walk/tts";
 
 /** A GPS fix older than this is stale: nothing re-routes automatically from it. */
+/** How long "back to the shorter way" stays after the walk moves to lit streets. */
+const LIT_RESTORE_WINDOW_MS = 60_000;
 const STALE_FIX_MS = 20_000;
 /** Real 1 Hz GPS arrives 1000 +- 40 ms (late fixes bunch up); a 1000 ms gate dropped a third of the fixes and a 900 ms one still dropped 4-16 %. 500 ms caps a fast simulator at 2 Hz. */
 const POSITION_PUBLISH_MS = 500;
@@ -2342,6 +2349,7 @@ export function WalkPlannerApp({
         state.originalInput.endAnchor ?? state.originalInput.origin,
         state.pinnedIds,
         pace,
+        shortenTasteNow(state.currentAttractions),
       );
       if (pick) {
         const shorten = buildShortenRebuildRequest(state, pick);
@@ -2480,6 +2488,10 @@ export function WalkPlannerApp({
       environment: snap.tick.environment,
       excludeIds: snap.tick.remainingStops.map((st) => st.id),
       excludeCategories: planStateRef.current?.hard.excludedCategories,
+      // The same rules as the fast-pace offer: open, not a daylight place after dark, indoor in rain, a new kind.
+      now: { ms: snap.tick.nowMs, position: snap.tick.position },
+      precipProbabilityPct: companion.getConditions()?.precipProbabilityPct ?? null,
+      avoidCategories: [...new Set(remainingAttractionsNow().map((st) => st.category))],
       ...(radiusM ? { within: { position: snap.tick.position, radiusM } } : {}),
     });
     return pick ? discovery.collection.items.get(pick.id) ?? null : null;
@@ -2904,32 +2916,82 @@ export function WalkPlannerApp({
     };
   };
 
+  // The stops still ahead, and when the walker reaches each (minutes from now): the metres the tracker already measures
+  // along the route at the walker's pace, plus the visits before it. No routing call.
+  const remainingAttractionsNow = (): Attraction[] => {
+    const visited = visitTrackerRef.current?.visitedIds ?? new Set<string>();
+    return (walkPlanRef.current?.orderedAttractions ?? []).filter((a) => !visited.has(a.id));
+  };
+  const stopArrivalsNow = (stops: Attraction[]): Record<string, number> => {
+    const input = walkInputRef.current;
+    const fix = latestPaceUpdateRef.current;
+    if (!input || !fix) return {};
+    const measured = sustainedPace();
+    const pace = measured && measured >= 6 && measured <= 40 ? measured : input.walkingPaceMinPerKm;
+    return arrivalMinutes(stops, stopMetersAhead, fix.currentPosition, pace);
+  };
+  // What a "shorten" leans on: sunset against the arrival times, and the walker's liked / refused kinds.
+  const shortenTasteNow = (stops: Attraction[]) => {
+    const fix = latestPaceUpdateRef.current;
+    return {
+      nowMs: fix?.timestamp,
+      sunsetMs: fix ? sunsetMs(fix.timestamp, fix.currentPosition.lat, fix.currentPosition.lng) : null,
+      arriveMinById: stopArrivalsNow(stops),
+      preferred: walkInputRef.current?.preferredCategories ?? [],
+      disliked: planStateRef.current?.hard.excludedCategories ?? [],
+    };
+  };
+
+  // The places a fast walker may add: the best one for this walker, and the next ones only when close in value.
+  // Only places discovery already loaded: no search. Open now, not day-only after dark, indoor in rain, a new kind.
+  const fastAddOptionsNow = (): AddOffer[] => {
+    const fix = latestPaceUpdateRef.current;
+    const input = walkInputRef.current;
+    const discovery = discoveryRef.current;
+    if (!fix || !input || !discovery) return [];
+    const stops = remainingAttractionsNow();
+    // A fast walker covers a detour faster than the plan says: price it at the blend of both paces.
+    const measured = sustainedPace();
+    const speedMpm =
+      measured && measured >= 6 && measured <= 40 ? 1000 / Math.sqrt(input.walkingPaceMinPerKm * measured) : 1000 / input.walkingPaceMinPerKm;
+    return pickAddOptions(discovery.items(), {
+      speedMpm,
+      remainingWalkMin: walkStats?.timeToFinishMin ?? Math.max(0, input.availableMinutes - (walkStats?.elapsedMin ?? 0)),
+      environment: discovery.environment,
+      excludeIds: stops.map((st) => st.id),
+      excludeCategories: planStateRef.current?.hard.excludedCategories,
+      now: { ms: fix.timestamp, position: fix.currentPosition },
+      precipProbabilityPct: companion.getConditions()?.precipProbabilityPct ?? null,
+      avoidCategories: [...new Set(stops.map((st) => st.category))],
+    });
+  };
+
   const getCompanionSnapshot = (): CompanionSnapshot | null => {
     const fix = latestPaceUpdateRef.current;
     const input = walkInputRef.current;
     const route = companionRouteState();
     if (!fix || !input || !route || walkTrackerRef.current === null) return null;
     const { discovery, walkerAlongM } = route;
-    const visited = visitTrackerRef.current?.visitedIds ?? new Set<string>();
-    const remainingStops = (walkPlanRef.current?.orderedAttractions ?? [])
-      .filter((a) => !visited.has(a.id))
-      .map((a) => ({
-        id: a.id,
-        name: a.name,
-        pinned: pinnedAttractionIdsRef.current.includes(a.id),
-      }));
+    const remainingAttractions = remainingAttractionsNow();
+    const arrivals = stopArrivalsNow(remainingAttractions);
+    const savings = stopSavingsM(remainingAttractions, fix.currentPosition, input.endAnchor ?? input.origin, input.walkingPaceMinPerKm);
+    const remainingStops = remainingAttractions.map((a) => ({
+      id: a.id,
+      name: a.name,
+      pinned: pinnedAttractionIdsRef.current.includes(a.id),
+      category: a.category,
+      dayOnly: isDayOnly(a),
+      arriveMin: arrivals[a.id],
+      savedM: savings[a.id],
+    }));
     const speedMpm = 1000 / input.walkingPaceMinPerKm;
     const remainingWalkMin =
       walkStats?.timeToFinishMin ??
       Math.max(0, input.availableMinutes - (walkStats?.elapsedMin ?? 0));
     const environment = discovery.environment;
     const items = discovery.items();
-    // A fast walker covers a detour faster than the plan says: price it at the blend of both paces.
     const measuredPace = sustainedPace();
-    const pricedSpeedMpm =
-      measuredPace && measuredPace >= 6 && measuredPace <= 40
-        ? 1000 / Math.sqrt(input.walkingPaceMinPerKm * measuredPace)
-        : speedMpm;
+    const fastOffers = paceAdvisory?.kind === "fast" ? fastAddOptionsNow() : [];
     // Ahead (+) or over (-) of the time the walker set, at their real speed: what the question's numbers are made of.
     const spareMin =
       walkStats && walkStats.timeToFinishMin !== null && input.availableMinutes > 0
@@ -2963,10 +3025,10 @@ export function WalkPlannerApp({
         remainingWalkMin,
         remainingStops,
         pace,
-        addPlace:
-          paceAdvisory?.kind === "fast"
-            ? pickAddPlace(items, { speedMpm: pricedSpeedMpm, remainingWalkMin, environment, excludeIds: remainingStops.map((st) => st.id), excludeCategories: planStateRef.current?.hard.excludedCategories })
-            : null,
+        addPlace: fastOffers[0] ?? null,
+        addMore: fastOffers.slice(1),
+        preferredCategories: input.preferredCategories,
+        dislikedCategories: planStateRef.current?.hard.excludedCategories,
         amenities: [
           ...amenityItemsFromPlaces(discovery.amenities(), (p) => discovery.frameOf(p)),
           // Food/cafe places (routine questions and their "take me" answer), consent only.
@@ -3012,7 +3074,7 @@ export function WalkPlannerApp({
     void handleBuildWalk(input, options).then((plan) => announcePaceRebuild(reason, plan, beforeIds));
   };
 
-  const runDropStopsRebuild = (dropStopIds: string[], capMin?: number, announceRemoval = false) => {
+  const runDropStopsRebuild = (dropStopIds: string[], capMin?: number, announceRemoval = false): Promise<WalkPlan | null> | undefined => {
     const state = midWalkRebuildState();
     if (!state) return;
     if (midWalkRebuildInFlightRef.current) {
@@ -3024,8 +3086,50 @@ export function WalkPlannerApp({
     const { input, options } = buildDropStopsRebuildRequest(state, dropStopIds, capMin);
     const before = announceRemoval ? captureChatEditSnapshot() : null;
     const names = (state.currentAttractions ?? []).filter((a) => dropStopIds.includes(a.id)).map((a) => a.name).join(", ");
-    void handleBuildWalk(input, options).then((plan) => {
+    return handleBuildWalk(input, options).then((plan) => {
       if (announceRemoval && plan) showWalkNotice(walkCopy.notice[uiLang === "he" ? "he" : "en"].removed(names), "ok", true, undefined, newlyDropped, before);
+      return plan;
+    });
+  };
+
+  // "Continue on lit streets" (the sunset question): the rest of the walk from here without the daylight stops, then the
+  // lit-street check on the new line with the night forced, because the walker asked for it. The check is the free one
+  // (`/api/route-comfort`: Overpass and the router); the rebuild is `/api/walk-plan`. No model, no Google.
+  const [litSwap, setLitSwap] = useState<{ plan: WalkPlan; extraMin: number; original: { plan: WalkPlan; geometry: Coordinates[] } } | null>(null);
+  useEffect(() => {
+    if (!litSwap) return;
+    // The way back is for the moment after the swap: the walker moves on from the old line's start.
+    const timer = window.setTimeout(() => setLitSwap(null), LIT_RESTORE_WINDOW_MS);
+    return () => window.clearTimeout(timer);
+  }, [litSwap]);
+  // Swap the line (and its plan) under the walker, as the way-back splice does: tracking keeps running.
+  const applyLine = (plan: WalkPlan, geometry: Coordinates[]) => {
+    applySplicedRoute(geometry, latestPaceUpdateRef.current?.timestamp ?? Date.now());
+    walkPlanRef.current = plan;
+    setWalkPlan(plan);
+  };
+  const runLitStreetsRebuild = (dropStopIds: string[]) => {
+    setLitSwap(null);
+    const state = midWalkRebuildState();
+    const rebuilt = runDropStopsRebuild(dropStopIds);
+    if (!state || !rebuilt) return;
+    void rebuilt.then(async (plan) => {
+      if (!plan || isUnmountedRef.current) return;
+      const input = walkInputRef.current;
+      const out = await checkComfort({
+        plan,
+        geometry: plan.geometry ?? [],
+        prefs: readStreetPrefs(),
+        availableMinutes: input?.availableMinutes ?? state.originalInput.availableMinutes,
+        paceMinPerKm: input?.walkingPaceMinPerKm ?? state.originalInput.walkingPaceMinPerKm,
+        nowMs: latestPaceUpdateRef.current?.timestamp ?? Date.now(),
+        forceNight: true,
+      });
+      // Still the walk it was asked for, and still being walked.
+      if (!out?.swap || isUnmountedRef.current || walkPlanRef.current !== plan || walkTrackerRef.current === null) return;
+      const original = { plan, geometry: plan.geometry ?? [] };
+      applyLine(out.swap.plan, out.swap.geometry);
+      setLitSwap({ plan: out.swap.plan, extraMin: out.swap.extraMin, original });
     });
   };
 
@@ -3195,6 +3299,9 @@ export function WalkPlannerApp({
         return;
       case "drop-stops":
         runDropStopsRebuild(action.dropStopIds, action.capMin);
+        return;
+      case "lit-streets-rebuild":
+        runLitStreetsRebuild(action.dropStopIds);
         return;
       case "extended-time-rebuild":
         runExtendedTimeRebuild();
@@ -4868,6 +4975,8 @@ export function WalkPlannerApp({
         onDismiss: companion.dismiss,
         dismissLabel: uiLang === "he" ? "לא עכשיו" : "Not now",
         moreLabel: uiLang === "he" ? "עוד" : "More",
+        // A fast walker's choice between close places: 2-3 answers named "add-place", each its own button.
+        optionCount: q.kind === "pace-fast" ? q.answers.filter((a) => /^add\d?$/.test(a.id)).length : undefined,
       };
     } else if (shortcut.offer) {
       const o = shortcut.offer;
@@ -4913,19 +5022,37 @@ export function WalkPlannerApp({
     } else if (paceAdvisory) {
       const slow = paceAdvisory.kind === "slow";
       const pc = walkCopy.pace[uiLang === "he" ? "he" : "en"];
+      // A fast walker is told which place would be added (and chooses only when the choice is real).
+      const offers = slow ? [] : fastAddOptionsNow();
+      const cost = (o: AddOffer) => Math.max(1, Math.round(o.costMin ?? o.detourMin));
+      const addOffered = (id: string) => {
+        setPaceAdvisory(null);
+        const item = discoveryRef.current?.collection.items.get(id);
+        if (item) void addPlaceToLiveWalk(item.attraction, item.detourMin);
+        else showWalkNotice(walkCopy.notice[uiLang === "he" ? "he" : "en"].gone, "warn");
+      };
       walkAlert = {
         id: `pace-${paceAdvisory.kind}`,
         tone: "info",
         icon: "pace",
         title: slow ? pc.slowTitle : pc.fastTitle,
         actions: [
+          ...offers.map((o, i) => ({
+            label:
+              offers.length === 1
+                ? companionText(uiLang, "answer.addNamed", { place: o.name, n: cost(o) })
+                : companionText(uiLang, "answer.option1", { place: o.name, kind: o.category ?? "other", n: cost(o) }),
+            primary: i === 0,
+            onClick: () => addOffered(o.id),
+          })),
           {
             label: slow ? pc.slowAction : pc.fastAction,
-            primary: true,
+            primary: offers.length === 0,
             onClick: () => {
               setPaceAdvisory(null);
-              if (!slow) addStopViaChat();
-              else runPaceTriggeredRebuild("sustained-slow-pace");
+              if (slow) runPaceTriggeredRebuild("sustained-slow-pace");
+              else if (offers.length > 0) runPaceTriggeredRebuild("sustained-fast-pace");
+              else addStopViaChat();
             },
           },
           ...(slow
@@ -4940,6 +5067,24 @@ export function WalkPlannerApp({
               ]
             : []),
           { label: pc.dismiss, onClick: () => setPaceAdvisory(null) },
+        ],
+      };
+    } else if (litSwap && walkPlan === litSwap.plan) {
+      const lc = walkCopy.lit[uiLang === "he" ? "he" : "en"];
+      walkAlert = {
+        id: "lit-swap",
+        tone: "info",
+        icon: "sunset",
+        title: lc.title(Math.round(litSwap.extraMin)),
+        actions: [
+          { label: lc.keep, primary: true, onClick: () => setLitSwap(null) },
+          {
+            label: lc.restore,
+            onClick: () => {
+              applyLine(litSwap.original.plan, litSwap.original.geometry);
+              setLitSwap(null);
+            },
+          },
         ],
       };
     } else if (

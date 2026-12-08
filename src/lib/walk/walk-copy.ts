@@ -169,6 +169,19 @@ export const walkCopy = {
     distanceToFinish: 'ק"מ לסיום',
     distanceUnit: 'ק"מ',
   },
+  // After "Continue on lit streets" moved the rest of the walk to lit streets.
+  lit: {
+    en: {
+      title: (extraMin: number) => `Moved to lit streets (+${extraMin} min)`,
+      keep: "Keep",
+      restore: "Back to the shorter way",
+    },
+    he: {
+      title: (extraMin: number) => `עברנו לרחובות מוארים (‎+${extraMin} דק׳)`,
+      keep: "להישאר",
+      restore: "חזרה לדרך הקצרה",
+    },
+  },
   pace: {
     en: {
       slowTitle: "You're going slower than planned",
