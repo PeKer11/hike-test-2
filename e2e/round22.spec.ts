@@ -26,7 +26,11 @@ async function buildRoute(page: Page, here = false) {
   await page.route("**/api/walk-plan", (route) => route.fulfill({ json: STUBBED_PLAN }));
   await page.route("**/api/nearby", (route) => route.fulfill({ json: { places: [] } }));
   await page.goto("/app?view=plan");
-  await openMore(page);
+  // Opening "More" before the page has hydrated does not stick: retry until the start fields show.
+  await expect(async () => {
+    await openMore(page);
+    await expect(page.getByPlaceholder("Latitude")).toBeVisible({ timeout: 1_500 });
+  }).toPass({ timeout: 60_000 });
   if (here) {
     // The phone's own location as the start: the app now knows where the walker is.
     await page.getByRole("button", { name: "Use my current location" }).click();

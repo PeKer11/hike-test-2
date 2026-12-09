@@ -76,7 +76,6 @@ export function MapMarkers({
   const markers = useRef(new Map<string, L.Marker>());
   return (
     <>
-      {focusStop ? <StopFocuser focus={focusStop} markers={markers} /> : null}
       {waypoints.map((waypoint, index) => {
         const label = waypoint.destination ? "" : String(index + 1); // order of visit; the destination has a flag instead
         const isPinned = pinnedIds.includes(waypoint.id);
@@ -133,6 +132,8 @@ export function MapMarkers({
           </Marker>
         );
       })}
+      {/* After the markers: its effect must run once they are on the map, or openPopup does nothing. */}
+      {focusStop ? <StopFocuser focus={focusStop} markers={markers} /> : null}
     </>
   );
 }
