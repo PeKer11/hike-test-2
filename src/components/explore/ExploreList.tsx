@@ -4,7 +4,8 @@ import type { Group } from "@/components/map/top-rated-groups";
 import { PlusIcon, StarIcon } from "@/components/ui/icons";
 import type { NearbyPlace, SortMode } from "@/lib/places/nearby-search";
 import { formatDistance } from "@/lib/utils/geo";
-import { useUnits, type Units } from "@/lib/utils/units";
+import type { Units } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 
 export type ExploreLang = "he" | "en";
 

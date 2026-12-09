@@ -14,7 +14,7 @@ import { searchAround, sortPlaces, type NearbyPlace, type SortMode } from "@/lib
 import { notableEnabled, socialEnabled } from "@/lib/social/flag";
 import type { Attraction, AttractionCategory, Coordinates } from "@/lib/types";
 
-import { useUnits } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 import { distanceLabel, EXPLORE_COPY, ExploreList, type ExploreLang } from "./ExploreList";
 const KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY ?? "";
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID ?? "DEMO_MAP_ID";

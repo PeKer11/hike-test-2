@@ -1,6 +1,6 @@
 import { paceBarTone, type PaceTone } from "@/lib/walk/walk-stats";
 import { convertKm, distanceUnitLabel, speedUnitLabel } from "@/lib/utils/geo";
-import { useUnits } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 import { walkCopy } from "@/lib/walk/walk-copy";
 import { locateCopy } from "@/lib/geo/locate-copy";
 import type { SpeedState } from "@/lib/walk/speed-estimator";

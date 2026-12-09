@@ -11,7 +11,7 @@ import { THEMES } from "@/components/assistant/AssistantChat";
 import { RouteSketch } from "@/components/walks/RouteSketch";
 import { routeOf } from "@/lib/walks/walk-again";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
-import { useUnits } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 import type { PlannerBridge, AppView } from "@/lib/shell/planner-bridge";
 import { loadActiveWalk, takeAbandonedWalk, type ActiveWalkSnapshot } from "@/lib/walk/active-walk-store";
 import { socialProfilesEnabled } from "@/lib/social/flag";

@@ -168,7 +168,7 @@ import {
   type RejoinOutcome,
 } from "@/lib/walk/rejoin";
 import { spd, walkCopy } from "@/lib/walk/walk-copy";
-import { useUnits } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 import { routeNoStopWalk, stopsAfterRemoval } from "@/lib/walk/remove-stop";
 import { orsViaRouter, spliceStopIntoWalk } from "@/lib/walk/add-stop-splice";
 import { emptyVersions, recordVersion, replaceCurrentVersion, selectVersion, showsVersionBar, versionKey, type PlanVersions } from "@/lib/walk/plan-versions";

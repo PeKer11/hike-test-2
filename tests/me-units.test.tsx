@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MeView } from "@/components/shell/MeView";
 import { PlannerBridge } from "@/lib/shell/planner-bridge";
 import { formatDistance } from "@/lib/utils/geo";
-import { UNITS_KEY, getUnits, setUnits, useUnits } from "@/lib/utils/units";
+import { UNITS_KEY, getUnits, setUnits } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 
 // Node's own experimental localStorage can shadow jsdom's, so use a plain store.
 function memoryStorage() {

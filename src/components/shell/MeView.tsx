@@ -15,7 +15,8 @@ import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { BTN, BTN_ALT, SEC_BAR } from "@/components/ui/panel-style";
 import type { PlannerBridge } from "@/lib/shell/planner-bridge";
 import { convertPace, paceUnitLabel } from "@/lib/utils/geo";
-import { setUnits, useUnits } from "@/lib/utils/units";
+import { setUnits } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 import { withWalkClient } from "@/lib/walks/walk-history";
 import type { WalkSettings } from "@/lib/types/walk-settings";
 

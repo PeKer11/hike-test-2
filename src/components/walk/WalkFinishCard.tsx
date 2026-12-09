@@ -1,7 +1,7 @@
 "use client";
 
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
-import { useUnits } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 import { useMemo } from "react";
 
 import { Button, Card } from "@/components/ui";

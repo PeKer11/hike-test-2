@@ -1,5 +1,3 @@
-import { useSyncExternalStore } from "react";
-
 export type Units = "km" | "miles";
 
 export const UNITS_KEY = "traike.units";
@@ -26,16 +24,12 @@ export function setUnits(units: Units): void {
   listeners.forEach((l) => l());
 }
 
-function subscribe(listener: () => void): () => void {
+/** Calls the listener when the unit changes here or in another tab. */
+export function subscribeUnits(listener: () => void): () => void {
   listeners.add(listener);
   window.addEventListener("storage", listener);
   return () => {
     listeners.delete(listener);
     window.removeEventListener("storage", listener);
   };
-}
-
-/** The chosen unit; every screen using it updates when it changes. The server renders km. */
-export function useUnits(): Units {
-  return useSyncExternalStore(subscribe, getUnits, () => "km");
 }

@@ -19,7 +19,7 @@ import { meetLabel, useMeetNames } from "@/lib/hooks/useMeetNames";
 import { useSocialClient } from "@/lib/hooks/useSocialClient";
 import type { PlannerBridge } from "@/lib/shell/planner-bridge";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
-import { useUnits } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 import { socialCopy, type SocialLang } from "@/lib/social/copy";
 import { nearbyEnabled, presenceEnabled, socialProfilesEnabled } from "@/lib/social/flag";
 import { distanceCopy, fetchWalkingNow, sinceCopy, type WalkingNowRow } from "@/lib/social/presence";

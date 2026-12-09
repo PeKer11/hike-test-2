@@ -5,7 +5,7 @@ import { useState } from "react";
 import { PushPinIcon } from "@/components/ui/icons";
 import type { Attraction } from "@/lib/types";
 import { formatDistance } from "@/lib/utils/geo";
-import { useUnits } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 import { CATEGORY_EMOJI } from "@/lib/constants/categories";
 import { finishLabel } from "@/lib/places/google-kind";
 

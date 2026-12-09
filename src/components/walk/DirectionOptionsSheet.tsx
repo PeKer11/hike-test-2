@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { BackIcon, FoodIcon, HomeIcon, TreeIcon, type IconProps } from "@/components/ui/icons";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
-import { useUnits } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 import { walkCopy } from "@/lib/walk/walk-copy";
 
 export type SheetTheme = "nature" | "food" | "short" | "back";

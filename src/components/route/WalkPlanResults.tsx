@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { finishLabel, stopTypeLine } from "@/lib/places/google-kind";
 import type { WalkPlan } from "@/lib/types";
 import { formatDistance } from "@/lib/utils/geo";
-import { useUnits } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 import { CATEGORY_EMOJI } from "@/lib/constants/categories";
 import { CommunityBadge } from "@/components/walk/CommunityBadge";
 import type { CommunityAggregates, SocialLang } from "@/lib/social/aggregates";

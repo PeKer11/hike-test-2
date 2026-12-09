@@ -4,7 +4,7 @@ import { BandMeta, BandTitle, ScreenBand } from "@/components/shell/ScreenBand";
 import { LocationChip } from "@/components/shell/LocationChip";
 import type { WalksSummary } from "@/lib/hooks/useWalksSummary";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
-import { useUnits } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 
 const COPY = {
   en: { title: "My walks & friends", walks: (n: number) => `${n} ${n === 1 ? "walk" : "walks"}`, km: "km" },

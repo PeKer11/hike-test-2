@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui";
 import type { CalculatedRoute } from "@/lib/types";
 import { formatDistance } from "@/lib/utils/geo";
-import { useUnits } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 import { formatDuration } from "@/lib/utils/time";
 
 import { RouteStats } from "./RouteStats";

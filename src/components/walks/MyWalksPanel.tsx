@@ -10,7 +10,7 @@ import { listMyWalksOrThrow, type SavedWalk } from "@/lib/walks/saved-walks";
 import { deleteWalk, displayWalkTitle, updateWalk, withWalkClient } from "@/lib/walks/walk-history";
 import { RouteSketch } from "@/components/walks/RouteSketch";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
-import { useUnits } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 import { routeOf } from "@/lib/walks/walk-again";
 import { locateOnce } from "@/lib/geo/here";
 import { requestVariant } from "@/lib/walks/variant-client";

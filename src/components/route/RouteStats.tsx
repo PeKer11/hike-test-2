@@ -1,6 +1,6 @@
 import { Card } from "@/components/ui";
 import { formatDistance } from "@/lib/utils/geo";
-import { useUnits } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 import { formatDuration } from "@/lib/utils/time";
 
 interface RouteStatsProps {

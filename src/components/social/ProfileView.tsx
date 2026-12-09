@@ -10,7 +10,7 @@ import { WalkTogetherSheet } from "@/components/social/WalkTogetherSheet";
 import { useSocialClient } from "@/lib/hooks/useSocialClient";
 import type { PlannerBridge } from "@/lib/shell/planner-bridge";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
-import { useUnits } from "@/lib/utils/units";
+import { useUnits } from "@/lib/utils/use-units";
 import { socialCopy, type SocialLang } from "@/lib/social/copy";
 import {
   getMyProfile, getProfileCard, getProfileWalks, requestFriendById,
