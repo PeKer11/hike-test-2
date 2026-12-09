@@ -46,8 +46,11 @@ async function buildRoute(page: Page, here = false) {
 test("a swipe left on Home goes to Plan; a swipe that starts on the map does not change the tab", async ({ page }) => {
   await page.goto("/app");
   await expect(page.locator("[data-view=home]")).toBeAttached();
-  await swipe(page, { x: 330, y: 600 }, { x: 80, y: 604 });
-  await expect(page.locator("[data-view=plan]")).toBeAttached();
+  // A swipe before the page has hydrated has no handler yet: retry until it lands.
+  await expect(async () => {
+    await swipe(page, { x: 330, y: 600 }, { x: 80, y: 604 });
+    await expect(page.locator("[data-view=plan]")).toBeAttached({ timeout: 1_500 });
+  }).toPass({ timeout: 60_000 });
 
   await buildRoute(page);
   const box = await page.locator(".tk-plan-map .leaflet-container").boundingBox();
