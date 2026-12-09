@@ -109,6 +109,8 @@ for (const vp of WIDTHS) {
 
     test("Plan: the map is above the form on a phone and beside it from a tablet's width", async ({ page }) => {
       await buildPlan(page);
+      // Round 22: on a phone the map and the form share one scroll area; look at its top.
+      await page.evaluate(() => document.querySelector(".tk-plan-scroll")?.scrollTo(0, 0));
       const map = await box(page, ".leaflet-container");
       const form = await box(page, "aside");
       if (vp.width >= 768) {
@@ -119,7 +121,8 @@ for (const vp of WIDTHS) {
         // Under the sunset header (round 14), a block above the chat and the form: 25 to 45 percent of the screen, and the form starts under it.
         const header = await box(page, "[data-testid=plan-header]");
         expect(header.y).toBeCloseTo(0, 0);
-        expect(Math.abs(map.y - (header.y + header.height))).toBeLessThanOrEqual(1);
+        // Round 22: the map is a framed card in the page scroll: 16px under the header, plus the card's 2px edge.
+        expect(Math.abs(map.y - (header.y + header.height + 16 + 2))).toBeLessThanOrEqual(1);
         expect(map.height).toBeGreaterThan(vp.height * 0.25);
         expect(map.height).toBeLessThan(vp.height * 0.45);
         expect(form.y).toBeGreaterThanOrEqual(map.y + map.height - 1);

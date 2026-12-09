@@ -164,7 +164,7 @@ describe("the chat box: the composer never covers the messages", () => {
     render(<AssistantChat {...props} />);
     const input = screen.getByPlaceholderText(/מה בא לכם/);
     expect(input.getAttribute("rows")).toBe("1");
-    expect(input.parentElement!.contains(screen.getByRole("button", { name: "שליחה" }))).toBe(true);
+    expect(input.closest("div:not(.contents)")!.contains(screen.getByRole("button", { name: "שליחה" }))).toBe(true);
   });
 
   it("a reply taller than the list opens at its first line, and stays there", async () => {

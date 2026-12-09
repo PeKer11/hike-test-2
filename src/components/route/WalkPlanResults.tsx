@@ -24,6 +24,9 @@ interface WalkPlanResultsProps {
   comfortDebug?: string | null;
   /** The Plan screen's list (round 14): a title bar with the versions control, then one row per stop with a remove button. The totals are in the header. */
   list?: { onRemove?: (stopId: string) => void; versions?: ReactNode };
+  /** The stop the walker tapped (its place is shown on the map) and the tap handler; absent: the rows are plain. */
+  pickedId?: string | null;
+  onPick?: (stopId: string) => void;
 }
 
 const COPY = {
@@ -59,7 +62,7 @@ const COPY = {
   },
 } as const;
 
-export function WalkPlanResults({ plan, error, community, lang = "en", comfort, comfortDebug, list }: WalkPlanResultsProps) {
+export function WalkPlanResults({ plan, error, community, lang = "en", comfort, comfortDebug, list, pickedId, onPick }: WalkPlanResultsProps) {
   const t = COPY[lang];
   const units = useUnits();
   if (error) {
@@ -94,11 +97,9 @@ export function WalkPlanResults({ plan, error, community, lang = "en", comfort, 
 
   if (list) {
     return (
-      <section aria-label={t.route} data-testid="plan-stops" className="-mx-4 bg-cream font-app-sans">
-        <div className="tk-bar">
-          <h2 className="text-[15px] font-bold">{t.route}</h2>
-          {list.versions}
-        </div>
+      <section aria-label={t.route} data-testid="plan-stops" className="tk-stops font-app-sans">
+        <h2 className="sr-only">{t.route}</h2>
+        {list.versions ? <div className="tk-bar tk-versions">{list.versions}</div> : null}
         {comfort ? (
           <div data-testid="comfort-line" className="tk-note">
             <span>{comfortCopy[lang].skipped(comfort.alleys, comfort.extraMin)}</span>
@@ -107,17 +108,30 @@ export function WalkPlanResults({ plan, error, community, lang = "en", comfort, 
             </button>
           </div>
         ) : null}
-        <ol>
+        <ol className="tk-stops-card">
           {plan.orderedAttractions.map((attraction, index) => {
             const destination = attraction.tags?.destination === "1" && index === plan.orderedAttractions.length - 1;
-            return (
-              <li key={attraction.id} className={`tk-stop tk-arrive${list.onRemove ? "" : " no-act"}`} style={{ "--n": index } as React.CSSProperties}>
-                <span className="ring">{destination ? <FlagIcon className="h-3 w-3" /> : index + 1}</span>
+            const picked = pickedId === attraction.id;
+            const label = destination ? finishLabel(attraction.name, lang) : attraction.name;
+            const body = (
+              <>
+                <span className="ring">{destination ? <FlagIcon className="h-4 w-4" /> : index + 1}</span>
                 <span className="name">
-                  {destination ? finishLabel(attraction.name, lang) : attraction.name}
+                  {label}
                   {community ? <CommunityBadge poiKey={attraction.id} data={community} lang={lang} /> : null}
                 </span>
                 <span className="tag">{destination ? "" : t.min(attraction.avgVisitMinutes)}</span>
+              </>
+            );
+            return (
+              <li key={attraction.id} className={`tk-stop tk-arrive${list.onRemove ? "" : " no-act"}${picked ? " is-picked" : ""}`} style={{ "--n": index } as React.CSSProperties}>
+                {onPick ? (
+                  <button type="button" aria-pressed={picked} onClick={() => onPick(attraction.id)} className="tk-stop-main">
+                    {body}
+                  </button>
+                ) : (
+                  <div className="tk-stop-main">{body}</div>
+                )}
                 {list.onRemove ? (
                   <button type="button" aria-label={`${t.remove}: ${attraction.name}`} onClick={() => list.onRemove?.(attraction.id)} className="tk-iconbtn">
                     <CloseIcon className="h-5 w-5" />
@@ -171,11 +185,27 @@ export function WalkPlanResults({ plan, error, community, lang = "en", comfort, 
           const typeLine = stopTypeLine({ category: attraction.category, googleType: attraction.tags?.googleType, asked: attraction.tags?.asked === "1" }, lang);
 
           return (
-            <li key={attraction.id} className="flex gap-2">
+            <li key={attraction.id} className={`flex gap-2${pickedId === attraction.id ? " rounded-md bg-[var(--tk-stub)]" : ""}`}>
               <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-terra/15 text-xs font-bold text-terra">
                 {destination ? <FlagIcon className="h-3 w-3" /> : index + 1}
               </span>
-              <div className="flex-1">
+              <div
+                className="flex-1"
+                {...(onPick
+                  ? {
+                      role: "button",
+                      tabIndex: 0,
+                      "aria-pressed": pickedId === attraction.id,
+                      onClick: () => onPick(attraction.id),
+                      onKeyDown: (e: React.KeyboardEvent) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onPick(attraction.id);
+                        }
+                      },
+                    }
+                  : {})}
+              >
                 <p className="text-sm font-medium text-forest">
                   {emoji} {destination ? finishLabel(attraction.name, lang) : attraction.name}
                 </p>

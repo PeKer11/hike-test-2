@@ -10,7 +10,7 @@ import { useBrowserFullscreen } from "@/lib/hooks/useBrowserFullscreen";
 import { loadLayer, saveLayer } from "@/lib/map/layer-prefs";
 import { isAccess, type Access } from "@/lib/walk/access";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { ConstraintPanel } from "@/components/constraints";
 import { DynamicMap } from "@/components/map";
@@ -178,6 +178,8 @@ import { gpsDebug } from "@/lib/geo/gps-debug";
 import type { LocateState } from "@/lib/geo/locate";
 import { clearActiveWalk, saveActiveWalk, type ActiveWalkSnapshot } from "@/lib/walk/active-walk-store";
 import { locateOnce } from "@/lib/geo/here";
+import { publishUserLang, publishUserPosition } from "@/lib/geo/user-position";
+import { dropPickIfRemoved, togglePick } from "@/lib/route/stop-pick";
 import { requestVariant } from "@/lib/walks/variant-client";
 import { upcomingStops as stopsAhead } from "@/lib/walk/upcoming-stops";
 import { decideWalkAgain, mayBackfillGeometry, startAsStop, stopsForJoin, transitLinkTo, type WalkAgainDecision, type WalkAgainMode, type WalkAgainOption } from "@/lib/walks/walk-again";
@@ -664,6 +666,11 @@ export function WalkPlannerApp({
   const [recordedPointCount, setRecordedPointCount] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
   const [currentPosition, setCurrentPosition] = useState<Coordinates | null>(null);
+  // The stop row the walker tapped on Plan (its place is shown on the map), and the request that makes the map pan to it.
+  const [pickedStopId, setPickedStopId] = useState<string | null>(null);
+  // The assistant chat has no message yet: Plan greets the walker above the map.
+  const [chatEmpty, setChatEmpty] = useState(false);
+  const [stopFocus, setStopFocus] = useState<{ id: string; seq: number } | null>(null);
   // True while the walk's origin is the phone's own location: only then does the Plan map keep that dot live.
   const [originIsHere, setOriginIsHere] = useState(false);
   const [remainingGeometry, setRemainingGeometry] = useState<Coordinates[]>([]);
@@ -4568,6 +4575,7 @@ export function WalkPlannerApp({
 
   // The stop popup's button. The tap that opened the popup just pinned the stop: take that pin off first.
   const removeStopFromMap = (stopId: string) => {
+    setPickedStopId((cur) => dropPickIfRemoved(cur, stopId));
     if (walkPhaseRef.current === "walking") {
       const pins = pinnedAttractionIdsRef.current.filter((id) => id !== stopId);
       pinnedAttractionIdsRef.current = pins;
@@ -5353,6 +5361,29 @@ export function WalkPlannerApp({
     />
   );
   const planLang = uiLang === "he" ? "he" : "en";
+  // Map popups say how far a place is from the walker: they read the position this planner already has (no new request).
+  // Only a position that is the walker's own counts: the phone's location as the start, or a walk under way. A start the walker
+  // typed, searched or tapped on the map is not "where you are".
+  const ownPosition = walkPhase === "walking" || originIsHere ? currentPosition : null;
+  useEffect(() => {
+    publishUserPosition(ownPosition);
+  }, [ownPosition]);
+  useEffect(() => {
+    publishUserLang(planLang);
+  }, [planLang]);
+  // A stop that is no longer in the plan cannot stay picked.
+  useEffect(() => {
+    if (pickedStopId && !(walkPlan?.orderedAttractions ?? []).some((a) => a.id === pickedStopId)) setPickedStopId(null);
+  }, [pickedStopId, walkPlan]);
+  // Tapping a stop row: pick it (or unpick), bring the map card into view and ask the map to pan to the stop and open its popup.
+  const pickStop = (stopId: string) => {
+    const next = togglePick(pickedStopId, stopId);
+    setPickedStopId(next);
+    if (!next) return;
+    setStopFocus((cur) => ({ id: next, seq: (cur?.seq ?? 0) + 1 }));
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.querySelector(".tk-plan-map")?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  };
   const planCopy = PLAN_COPY[planLang];
   // Walk details, signed in: the controls that used to be a long list sit under "More".
   const wm = walkMode && isSignedIn;
@@ -5409,8 +5440,13 @@ export function WalkPlannerApp({
               <b className="font-display text-[64px] font-normal tabular-nums">{Math.round(readyPlan.totalMinutes)}</b>
               <span className="text-[20px] font-semibold">{planCopy.minShort}</span>
             </p>
-            <p className="mt-1 text-[16px] font-semibold tabular-nums">
-              {planCopy.meta(formatDistance(readyPlan.totalDistanceMeters, planLang, units), readyPlan.orderedAttractions.length, Math.round(readyPlan.segments.reduce((sum, seg) => sum + seg.walkingMinutes, 0)))}
+            <p className="mt-1 flex flex-wrap items-center gap-x-2.5 text-[16px] font-semibold tabular-nums">
+              {planCopy.metaParts(formatDistance(readyPlan.totalDistanceMeters, planLang, units), readyPlan.orderedAttractions.length, Math.round(readyPlan.segments.reduce((sum, seg) => sum + seg.walkingMinutes, 0))).map((part, i) => (
+                <Fragment key={i}>
+                  {i > 0 ? <i aria-hidden className="h-3.5 w-px bg-[var(--tk-on-turn)] opacity-60" /> : null}
+                  <span>{part}</span>
+                </Fragment>
+              ))}
             </p>
           </div>
         ) : (
@@ -5489,6 +5525,17 @@ export function WalkPlannerApp({
       {/* The aside stays mounted through a walk (form state survives). On a
           narrow frame it is hidden until "Details" lifts it as a bottom sheet;
           from @4xl up it is simply the sidebar it always was. */}
+      {/* Phone Plan: the map card and the sheet scroll together (CSS in globals.css, `.tk-plan-scroll`); everywhere else this wrapper adds no box. */}
+      <div className={`tk-plan-scroll${mapTop ? " is-phone-plan" : ""}`}>
+      {mapTop && isSignedIn && chatEmpty && !walkPlan && !isWalkPlanLoading ? (
+        <div className="tk-host" data-testid="plan-host">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/images/traike/guide-avatar.jpg" alt="" aria-hidden className="tk-guide-avatar dark:hidden" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/images/traike/guide-avatar-night.jpg" alt="" aria-hidden className="tk-guide-avatar hidden dark:block" />
+          <p className="tk-host-bubble">{PLAN_COPY[planLang].hostHello}</p>
+        </div>
+      ) : null}
       <aside
         ref={asideRef}
         className={`isolate order-2 min-h-0 w-full flex-1 overflow-y-auto overscroll-contain ${mapTop ? "" : "border-t"} border-charcoal/10 ${
@@ -5504,7 +5551,7 @@ export function WalkPlannerApp({
         } ${chatFull ? "!z-[860]" : ""} planner-sidebar ${bandScreen ? "tk-band-screen p-0 pb-6" : "p-[14px] pb-[26px] @4xl:p-[12px] @4xl:pb-[20px] @6xl:p-[14px] @6xl:pb-[26px]"}`}
         style={{
           width: hubTab ? "100%" : undefined,
-          backgroundColor: bandScreen || (walkMode && isSignedIn) ? "var(--tk-cream)" : "var(--tk-sidebar-bg)",
+          backgroundColor: bandScreen && !walkMode ? "var(--tk-pg-bg, var(--tk-cream))" : bandScreen || (walkMode && isSignedIn) ? "var(--tk-cream)" : "var(--tk-sidebar-bg)",
           backgroundImage: bandScreen || (walkMode && isSignedIn) ? "none" : "var(--tk-sidebar-img)",
           backgroundRepeat: "no-repeat",
           backgroundSize: "max(100%, 460px) auto",
@@ -5716,7 +5763,7 @@ export function WalkPlannerApp({
                 /></ScreenBoundary>
               )}
               {isSignedIn && !walkMode && view === "walks" && sideTab === "places" && (
-                <button type="button" onClick={() => chooseWalksTab(walksSegment)} className="tk-bar -mx-4 w-[calc(100%+2rem)] cursor-pointer">
+                <button type="button" onClick={() => chooseWalksTab(walksSegment)} className="tk-bar w-full cursor-pointer">
                   <span>{uiLang === "he" ? "חזרה למסלולים" : "Back to walks"}</span>
                   <span aria-hidden className="rtl:-scale-x-100">‹</span>
                 </button>
@@ -5724,14 +5771,16 @@ export function WalkPlannerApp({
               {isSignedIn && !walkMode && sideTab === "places" && <ScreenBoundary name="saved-places" {...guard}><SavedPlacesTab isSignedIn={isSignedIn} /></ScreenBoundary>}
               {isSignedIn && !walkMode && view === "walks" && sideTab === "walks" && (
                 <>
-                  <button type="button" onClick={() => chooseWalksTab("places")} className="tk-bar -mx-4 w-[calc(100%+2rem)] cursor-pointer">
+                  <button type="button" onClick={() => chooseWalksTab("places")} className="tk-bar w-full cursor-pointer">
                     <span>{uiLang === "he" ? "מקומות שמורים" : "Saved places"}</span>
                     <span aria-hidden className="rtl:-scale-x-100">›</span>
                   </button>
-                  <div className="-mx-4 px-4 pb-4 pt-[14px] md:flex md:justify-center">
-                    <button type="button" onClick={() => { setSideTab("plan"); onNavigate?.("plan"); }} className={`${BTN} w-full md:w-auto md:min-w-[320px]`}>
+                  <div className="tk-hcard tk-banner mt-1 md:mx-auto md:max-w-[480px]">
+                    <button type="button" onClick={() => { setSideTab("plan"); onNavigate?.("plan"); }} className="tk-btn tk-btn-ink min-w-0 flex-1">
                       {uiLang === "he" ? "צור מסלול חדש" : "Create new route"}
                     </button>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/images/traike/accessories/signpost.png" alt="" aria-hidden className="h-14 w-14 shrink-0 object-contain" />
                   </div>
                 </>
               )}
@@ -6097,6 +6146,8 @@ export function WalkPlannerApp({
                       : null
                   }
                   comfortDebug={comfortDebug}
+                  pickedId={pickedStopId}
+                  onPick={walkPlan && !walkPreview ? pickStop : undefined}
                   list={
                     isSignedIn
                       ? {
@@ -6400,6 +6451,7 @@ export function WalkPlannerApp({
                   originIsHere={originIsHere}
                   fullScreen={chatFull}
                   onFullScreenChange={setChatFull}
+                  onEmptyChange={setChatEmpty}
                   lang={uiLang === "he" ? "he" : "en"}
                   prefill={chatPrefill}
                   resetTick={chatResetTick}
@@ -6866,6 +6918,8 @@ export function WalkPlannerApp({
           // hand-drawn waypoints whose ids no pin means anything against.
           onTogglePin={walkPlan && !walkPreview ? toggleAttractionPin : undefined}
           onRemoveStop={walkPlan && !walkPreview ? removeStopFromMap : undefined}
+          focusStop={walkPlan && !walkPreview && !walkMode ? stopFocus : null}
+          onStopPopupClose={(id) => setPickedStopId((cur) => (cur === id ? null : cur))}
           visitedIds={visitedAttractionIds}
           hudInset={walkMode}
           mapType={mapType}
@@ -6999,6 +7053,7 @@ export function WalkPlannerApp({
         )}
       </section>
       {!walkMode ? <MapCredits extra={mapCreditExtras} className="shrink-0 bg-paper px-3 py-1" /> : null}
+      </div>
       </div>
       {/* Outside the aside (below the fold on a phone) and outside the map wrapper (hidden there once the walk is gone):
           what a walk's end shows is on screen at once, and scrolls within the screen. */}

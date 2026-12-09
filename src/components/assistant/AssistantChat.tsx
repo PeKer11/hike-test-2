@@ -11,7 +11,7 @@ import { speak, stopSpeaking, ttsSupported } from "@/lib/walk/tts";
 import { ThinkingDots } from "@/components/ui/ThinkingDots";
 import { MoreGroup, MoreRow, MoreSeg, MoreSheet } from "@/components/ui/MoreSheet";
 import { Button } from "@/components/ui";
-import { ChatIcon, PlusIcon, ChevronDownIcon, CloseIcon, ImageIcon, MicIcon, PlanIcon, SlidersIcon, SpeakerIcon, StopIcon, WarnIcon, CollapseIcon, ExpandIcon } from "@/components/ui/icons";
+import { ChatIcon, FoodIcon, MuseumIcon, PinIcon, PlusIcon, ChevronDownIcon, CloseIcon, ImageIcon, MicIcon, PlanIcon, TreeIcon, ViewpointIcon, SlidersIcon, SpeakerIcon, StopIcon, WarnIcon, CollapseIcon, ExpandIcon } from "@/components/ui/icons";
 import {
   DEFAULT_PACE_MIN_PER_KM,
   type AssistantState,
@@ -110,6 +110,8 @@ interface AssistantChatProps {
   fullScreen?: boolean;
   /** Absent: the chat offers no full-screen button. */
   onFullScreenChange?: (full: boolean) => void;
+  /** Tells the planner whether the chat has no message yet (the Plan's host greeting shows then). */
+  onEmptyChange?: (empty: boolean) => void;
   /** A walk has been built and can be started. */
   walkReady: boolean;
   onStart: (simulate: boolean) => void;
@@ -478,6 +480,14 @@ const REMOVE_ACCESS = { he: "לכבות מצב נגישות", en: "Turn off the 
 const FULL_HEAD = { he: { back: "חזרה", start: "המיקום שלי", chosen: "נקודת התחלה", menu: "עוד אפשרויות" }, en: { back: "Back", start: "My location", chosen: "Start point", menu: "More" } } as const;
 
 /** The theme chips. `type` is what the server is told, as data; `id` is the English label (what a picked chip is remembered by); `message` is what the assistant is sent. */
+const THEME_ICON: Partial<Record<FocusType, (props: { className?: string }) => ReactNode>> = {
+  must_see: MuseumIcon,
+  food_markets: FoodIcon,
+  viewpoints: ViewpointIcon,
+  nature_parks: TreeIcon,
+  hidden_gems: PinIcon,
+};
+
 export const THEMES = [
   { id: "Must-see Places", type: "must_see" as FocusType, label: { en: "Must-see Places", he: "אתרי חובה" }, message: { en: "Show me the must-see places", he: "הראו לי את אתרי החובה" }, image: "/images/assistant/must-see.jpg" },
   { id: "Food & Markets", type: "food_markets" as FocusType, label: { en: "Food & Markets", he: "אוכל ושווקים" }, message: { en: "I want good food and markets", he: "אני רוצה אוכל טוב ושווקים" }, image: "/images/assistant/food.jpg" },
@@ -501,7 +511,7 @@ function toAttraction(c: Candidate, params?: WalkParams): Attraction {
   };
 }
 
-export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, onClear, onEnableLearning, lang = "en", fullScreen = false, onFullScreenChange, startTick = 0, presetTheme = null, moreRoute, moreSettings, moreSettingsTail, morePrefs }: AssistantChatProps) {
+export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, onClear, onEnableLearning, lang = "en", fullScreen = false, onFullScreenChange, onEmptyChange, startTick = 0, presetTheme = null, moreRoute, moreSettings, moreSettingsTail, morePrefs }: AssistantChatProps) {
   const t = COPY[lang];
   const getCurrentWalkRef = useRef(getCurrentWalk);
   getCurrentWalkRef.current = getCurrentWalk;
@@ -674,6 +684,10 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presetTheme]);
   const answerIdx = messages[messages.length - 1]?.role === "assistant" ? messages.length - 1 : -1;
+  const chatEmpty = messages.length === 0;
+  useEffect(() => {
+    onEmptyChange?.(chatEmpty);
+  }, [chatEmpty, onEmptyChange]);
   const closeMore = () => setMoreOpen(false);
 
   // Full screen is a CSS switch in place: nothing remounts, so the draft, a pending reply and dictation carry on.
@@ -1008,12 +1022,24 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
       <MicIcon />
     </button>
   ) : null;
+  const imageButton = (
+    <button
+      type="button"
+      disabled={images.length >= MAX_IMAGES}
+      onClick={() => fileInputRef.current?.click()}
+      aria-label={t.addImage}
+      title={t.addImage}
+      className={`${BTN_ALT_SM} !w-11 shrink-0 !px-0`}
+    >
+      <ImageIcon />
+    </button>
+  );
   const modelButton = (
             <button
     type="button"
     aria-expanded={modelOpen}
     onClick={() => setModelOpen((v) => !v)}
-    className={`${BTN_ALT_SM} !w-auto shrink-0 !px-3 !text-[14px] ${modelOpen ? "!border-terra !text-terra" : ""}`}
+    className={`${BTN_ALT_SM} !w-auto shrink-0 !px-3 ${planMode ? "" : "!text-[14px] "}${modelOpen ? "!border-terra !text-terra" : ""}`}
             >
     {modelChoiceLabel(defaults, lang)}
             </button>
@@ -1159,10 +1185,11 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
           className={planMode ? "tk-plan-chat" : "absolute inset-0 touch-pan-y overflow-y-auto px-[8px]"}
         >
           {/* At least as tall as the list, so the empty chat's cards can sit at its end. An auto margin, not justify-end: overflow stays scrollable. */}
-          <div className={planMode ? "flex flex-col gap-2" : "flex min-h-full flex-col space-y-2 py-[8px]"}>
-          {messages.map((m, i) => (planMode && i !== answerIdx ? null : (
+          <div className={planMode ? "tk-exchange flex flex-col gap-2" : "flex min-h-full flex-col space-y-2 py-[8px]"}>
+          {messages.map((m, i) => (planMode && i !== answerIdx && !(i === answerIdx - 1 && m.role === "user") ? null : (
             <div
               key={i}
+              data-role={m.role}
               dir="auto"
               data-last-message={i === messages.length - 1 ? "" : undefined}
               title={copiedAt === i ? undefined : t.clickToCopy}
@@ -1180,6 +1207,14 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
                   : `${planMode ? "" : "me-8 "}rounded-[13px] rounded-bl-[4px] bg-tk-bubble text-tk-body shadow-[0_2px_6px_rgba(110,80,50,0.12)]`
               }`}
             >
+              {planMode && m.role === "assistant" ? (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/images/traike/guide-avatar.jpg" alt="" aria-hidden className="tk-guide-avatar dark:hidden" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/images/traike/guide-avatar-night.jpg" alt="" aria-hidden className="tk-guide-avatar hidden dark:block" />
+                </>
+              ) : null}
               {m.role === "assistant" ? renderMessage(m.content, places, onFocusPlace) : m.content}
               {m.role === "assistant" && canSpeak && (
                 <button
@@ -1267,7 +1302,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
           {pending && <p className="text-[13px] text-charcoal/60"><ThinkingDots label={t.thinking} /></p>}
           {messages.length === 0 && !pending && !isBuilding && (
             // Theme shortcuts, only in an empty chat, just above the composer; typing still works.
-            <div className={planMode ? "tk-tiles" : "mt-auto grid grid-cols-2 gap-[7px]"} data-testid="assistant-themes">
+            <div className={planMode ? "tk-tiles is-cats" : "mt-auto grid grid-cols-2 gap-[7px]"} data-testid="assistant-themes">
               {THEMES.map((th) => (
                 <button
                   key={th.id}
@@ -1277,7 +1312,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
                   className={planMode ? `tk-tile${themes.includes(th.id) ? " is-on" : ""}` : `${chipCell(themes.includes(th.id))} min-w-0 !justify-start gap-2 pe-2 ps-1.5 text-[15px]`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={th.image} alt="" aria-hidden className={planMode ? "" : "h-[30px] w-[30px] shrink-0 rounded-[6px] object-cover"} />
-                  {planMode ? <span>{th.label[lang]}</span> : th.label[lang]}
+                  {planMode ? <span className="tk-cat-foot">{(() => { const I = THEME_ICON[th.type] ?? PinIcon; return <I className="h-5 w-5 shrink-0" />; })()}<span className="grow">{th.label[lang]}</span><svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className="tk-cat-chev h-5 w-5 shrink-0 rtl:-scale-x-100"><path d="M9 5l7 7-7 7" /></svg></span> : th.label[lang]}
                 </button>
               ))}
               <button
@@ -1285,7 +1320,18 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
                 onClick={() => inputRef.current?.focus()}
                 className={planMode ? "tk-tile is-own" : `${chipCell(false)} min-w-0 !justify-start gap-2 !border-dashed bg-transparent text-[15px]`}
               >
-                {planMode ? <span className="ph"><PlanIcon className="h-5 w-5 shrink-0" /></span> : <PlanIcon className="h-5 w-5 shrink-0" />}{planMode ? <span>{t.customWalk}</span> : t.customWalk}
+                {planMode ? (
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/images/traike/accessories/signpost.png" alt="" aria-hidden className="tk-cat-own" />
+                    <span className="tk-cat-foot"><PlanIcon className="h-5 w-5 shrink-0" /><span className="grow">{t.customWalk}</span><svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className="tk-cat-chev h-5 w-5 shrink-0 rtl:-scale-x-100"><path d="M9 5l7 7-7 7" /></svg></span>
+                  </>
+                ) : (
+                  <>
+                    <PlanIcon className="h-5 w-5 shrink-0" />
+                    {t.customWalk}
+                  </>
+                )}
               </button>
             </div>
           )}
@@ -1373,16 +1419,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
                 e.target.value = "";
               }}
             />
-            <button
-              type="button"
-              disabled={images.length >= MAX_IMAGES}
-              onClick={() => fileInputRef.current?.click()}
-              aria-label={t.addImage}
-              title={t.addImage}
-              className={`${BTN_ALT_SM} !w-11 shrink-0 !px-0`}
-            >
-              <ImageIcon />
-            </button>
+            {planMode ? null : imageButton}
             {images.map((src, i) => (
               <span key={i} className="relative">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1410,6 +1447,8 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
             {!planMode ? modelButton : null}
           </div>
           <div className={planMode ? "tk-dock-row !items-end" : "flex items-end gap-[8px]"}>
+            <div className={planMode ? "tk-field" : "contents"}>
+            {planMode ? imageButton : null}
             <textarea
               ref={inputRef}
               dir="auto"
@@ -1431,13 +1470,14 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
               rows={1}
               disabled={!hydrated}
               placeholder={t.placeholder}
-              className="block max-h-[92px] min-h-12 min-w-0 flex-1 resize-none [field-sizing:content] rounded-[10px] border-[1.5px] border-[var(--tk-ctl)] bg-cream px-3 py-[10px] text-[16px] leading-[1.5] text-tk-ink placeholder:text-charcoal/50 focus:outline-2 focus:outline-offset-1 focus:outline-forest"
+              className={`block max-h-[92px] min-h-12 min-w-0 flex-1 resize-none [field-sizing:content] px-3 py-[10px] text-[16px] leading-[1.5] text-tk-ink placeholder:text-charcoal/50 ${planMode ? "tk-field-input bg-transparent focus:outline-none" : "rounded-[10px] border-[1.5px] border-[var(--tk-ctl)] bg-cream focus:outline-2 focus:outline-offset-1 focus:outline-forest"}`}
             />
             {planMode ? micButton : null}
+            </div>
             <button
               type="submit"
               disabled={!hydrated || pending || isBuilding || (!text.trim() && images.length === 0 && themes.length === 0)}
-              className="block h-12 shrink-0 rounded-full px-5 bg-terra text-[16px] font-semibold leading-none text-on-accent shadow-[0_3px_0_var(--tk-lip)] transition-colors hover:bg-terra/90 active:translate-y-[2px] active:shadow-[0_1px_0_var(--tk-lip)] disabled:cursor-not-allowed disabled:bg-terra/40 disabled:shadow-none"
+              className={planMode ? "tk-send" : "block h-12 shrink-0 rounded-full px-5 bg-terra text-[16px] font-semibold leading-none text-on-accent shadow-[0_3px_0_var(--tk-lip)] transition-colors hover:bg-terra/90 active:translate-y-[2px] active:shadow-[0_1px_0_var(--tk-lip)] disabled:cursor-not-allowed disabled:bg-terra/40 disabled:shadow-none"}
             >
               {isBuilding ? t.building : !hydrated ? t.loading : t.send}
             </button>
