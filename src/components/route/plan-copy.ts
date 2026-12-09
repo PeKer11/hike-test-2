@@ -192,11 +192,11 @@ export const PLAN_COPY = {
 
 /** The five route vibes of the mockup, and the stop categories each one asks the planner for. */
 export const VIBES: { id: string; image: string; en: string; he: string; categories: AttractionCategory[] }[] = [
-  { id: "must-see", image: "/images/traike/vibes/must-see.jpg", en: "Must-see", he: "אתרי חובה", categories: ["landmark", "museum"] },
-  { id: "food", image: "/images/traike/vibes/food.jpg", en: "Food & markets", he: "אוכל ושווקים", categories: ["food", "shopping"] },
-  { id: "viewpoints", image: "/images/traike/vibes/viewpoints.jpg", en: "Viewpoints", he: "תצפיות ונוף", categories: ["viewpoint"] },
-  { id: "nature", image: "/images/traike/vibes/nature.jpg", en: "Nature & parks", he: "טבע ופארקים", categories: ["park", "nature"] },
-  { id: "hidden", image: "/images/traike/vibes/hidden.jpg", en: "Hidden gems", he: "פינות נסתרות", categories: ["other", "entertainment"] },
+  { id: "must-see", image: "/images/traike/vibes-r23/must-see.jpg", en: "Must-see", he: "אתרי חובה", categories: ["landmark", "museum"] },
+  { id: "food", image: "/images/traike/vibes-r23/food.jpg", en: "Food & markets", he: "אוכל ושווקים", categories: ["food", "shopping"] },
+  { id: "viewpoints", image: "/images/traike/vibes-r23/viewpoints.jpg", en: "Viewpoints", he: "תצפיות ונוף", categories: ["viewpoint"] },
+  { id: "nature", image: "/images/traike/vibes-r23/nature.jpg", en: "Nature & parks", he: "טבע ופארקים", categories: ["park", "nature"] },
+  { id: "hidden", image: "/images/traike/vibes-r23/hidden.jpg", en: "Hidden gems", he: "פינות נסתרות", categories: ["other", "entertainment"] },
 ];
 
 export const PACE_LABELS: Record<PlanLang, Record<number, string>> = {

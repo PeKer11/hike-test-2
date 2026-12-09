@@ -163,10 +163,10 @@ function chip(active: boolean): string {
   return chipCell(active);
 }
 
-/** "Model: Regular · Auto": the current choice, for the button by the message box. */
+/** "Model: Regular, Auto": the current choice, for the button by the message box. */
 export function modelChoiceLabel(defaults: AssistantDefaults, lang: AssistantLang = "en"): string {
   const c = MODEL_COPY[lang];
-  return `${c.title}: ${c.models[defaults.model ?? "regular"]} · ${c.depths[defaults.depth ?? "auto"]}`;
+  return `${c.title}: ${c.models[defaults.model ?? "regular"]}, ${c.depths[defaults.depth ?? "auto"]}`;
 }
 
 /** The model and thinking-depth chips (signed-in walkers only). */

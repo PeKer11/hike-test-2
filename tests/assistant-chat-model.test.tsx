@@ -58,13 +58,13 @@ describe("the model choice by the message box", () => {
   it("shows the current choice without opening Preferences, and a tap there changes it", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ types: [], strict: false, available: false }), { status: 200 })));
     render(<AssistantChat {...props} />);
-    const pill = await screen.findByRole("button", { name: /Model: Advanced · Deep/ });
+    const pill = await screen.findByRole("button", { name: /Model: Advanced, Deep/ });
     expect(screen.queryByTestId("model-settings")).toBeNull();
     fireEvent.click(pill);
     expect(screen.getByTestId("model-settings")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Regular" }));
     fireEvent.click(screen.getByRole("button", { name: "Fast" }));
-    expect(screen.getByRole("button", { name: /Model: Regular · Fast/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Model: Regular, Fast/ })).toBeTruthy();
     expect(JSON.parse(localStorage.getItem("traike.assistantDefaults.v1") ?? "{}")).toMatchObject({ model: "regular", depth: "fast" });
   });
 

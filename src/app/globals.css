@@ -727,16 +727,29 @@ body {
 }
 
 /* The page colour of each screen: the top bands melt into it. */
-[data-view="home"], [data-view="walks"] { --tk-pg: #c4673c; --tk-pg-ink: #1f140e; --tk-pg-soft: #2e1a10; --tk-pg-rule: #1f140e; }
-[data-view="plan"] { --tk-pg: #ec9a62; --tk-pg-ink: #231a14; --tk-pg-soft: #4a2a19; --tk-pg-rule: #231a14; }
+[data-view="home"], [data-view="walks"] { --tk-pg: #d1622e; --tk-pg-ink: #1f140e; --tk-pg-soft: #2e1a10; --tk-pg-rule: #1f140e; }
+[data-view="plan"] { --tk-pg: #ef9837; --tk-pg-ink: #231a14; --tk-pg-soft: #4a2a19; --tk-pg-rule: #231a14; }
 [data-view="me"] { --tk-pg: #ffffff; --tk-card2: #ffffff; --tk-btn2: #ffffff; --tk-pg-ink: #1b2620; --tk-pg-soft: #5b5148; --tk-pg-rule: #1b2620; }
 :root[data-theme="dark"] [data-view="home"], :root[data-theme="dark"] [data-view="walks"] { --tk-pg: #3e1b0b; --tk-pg-ink: #f6ecdf; --tk-pg-soft: #d7bfa8; --tk-pg-rule: rgba(246, 236, 223, 0.7); }
 :root[data-theme="dark"] [data-view="plan"], :root[data-theme="dark"] [data-view="me"] { --tk-pg: #2b1910; --tk-pg-ink: #f6ecdf; --tk-pg-soft: #d7bfa8; --tk-pg-rule: rgba(246, 236, 223, 0.7); --tk-card2: #3a261b; --tk-btn2: #3a261b; }
+:root[data-theme="dark"] [data-view="plan"] { --tk-pg: #461f0e; }
 [data-view="walks"], [data-view="me"] { --tk-sky: linear-gradient(180deg, #842e0d 0%, #9e3d12 34%, #bc551e 60%, #df8f53 80%, var(--tk-pg) 100%); }
 :root[data-theme="dark"] [data-view="walks"], :root[data-theme="dark"] [data-view="me"] { --tk-sky: linear-gradient(180deg, #110e0d 0%, #1e1510 38%, #331e12 66%, #2b1910 85%, var(--tk-pg) 100%); }
 /* The Plan page colour is a phone thing: from the tablet width the sidebar keeps its cream sheet. */
 [data-view="plan"] .tk-planner > div, [data-view="walks"] .tk-planner > div { --tk-pg-bg: var(--tk-pg); }
 @container (min-width: 48rem) { .tk-planner > div { --tk-pg-bg: var(--tk-cream) !important; } }
+/* Round 23b page textures. Home and Walks: a felt tile (scrolls with the content). Plan: plaster on the fixed-height screen wrapper, so it never stretches with the scroll. Me stays flat. */
+@media (max-width: 767px) {
+  .tk-home { background-image: url(/images/traike/tex/felt.jpg); background-size: 256px 256px; background-repeat: repeat; }
+  :root[data-theme="dark"] .tk-home { background-image: url(/images/traike/tex/felt-night.jpg); }
+}
+@container (max-width: 47.99rem) {
+  [data-view="walks"] .planner-sidebar.tk-band-screen { background-image: url(/images/traike/tex/felt.jpg) !important; background-size: 256px 256px !important; background-repeat: repeat !important; }
+  :root[data-theme="dark"] [data-view="walks"] .planner-sidebar.tk-band-screen { background-image: url(/images/traike/tex/felt-night.jpg) !important; }
+  [data-view="walks"] .planner-sidebar.tk-band-screen > .bg-cream { background: transparent; }
+  [data-view="plan"] .tk-planner > div { --tk-pg-bg: transparent; background: var(--tk-pg) url(/images/traike/tex/plaster.jpg) center top / cover no-repeat; }
+  :root[data-theme="dark"] [data-view="plan"] .tk-planner > div { background-image: url(/images/traike/tex/plaster-night.jpg); }
+}
 
 @layer components {
   /* ---- pressables: the band button's construction ---- */
@@ -786,6 +799,10 @@ body {
 .tk-tiles.is-pictures .tk-tile.is-own { border-style: solid; border-color: var(--tk-btn-edge); background: var(--tk-card2); color: var(--tk-card2-ink); justify-content: space-between; gap: 4px; padding: 0 10px; }
 .tk-tiles.is-pictures .tk-tile.is-own span { min-width: 0; text-shadow: none; }
 .tk-tiles.is-pictures .tk-tile.is-own img { position: static; z-index: auto; flex: none; width: 44px; height: 44px; object-fit: contain; }
+.tk-tiles.is-pictures .tk-tile.is-own { padding-inline: 8px; gap: 2px; }
+.tk-tiles.is-pictures .tk-tile.is-own img { width: 38px; height: 38px; }
+.tk-tiles.is-pictures .tk-tile.is-own span { white-space: nowrap; }
+@media (max-width: 374px) { .tk-tiles.is-pictures .tk-tile.is-own span { white-space: normal; } }
 
 
 /* ---- Home / Walks / Me: headings on the page, cards ---- */

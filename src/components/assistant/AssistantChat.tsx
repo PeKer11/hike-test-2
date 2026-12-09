@@ -489,11 +489,11 @@ const THEME_ICON: Partial<Record<FocusType, (props: { className?: string }) => R
 };
 
 export const THEMES = [
-  { id: "Must-see Places", type: "must_see" as FocusType, label: { en: "Must-see Places", he: "אתרי חובה" }, message: { en: "Show me the must-see places", he: "הראו לי את אתרי החובה" }, image: "/images/assistant/must-see.jpg" },
-  { id: "Food & Markets", type: "food_markets" as FocusType, label: { en: "Food & Markets", he: "אוכל ושווקים" }, message: { en: "I want good food and markets", he: "אני רוצה אוכל טוב ושווקים" }, image: "/images/assistant/food.jpg" },
-  { id: "Viewpoints & Scenery", type: "viewpoints" as FocusType, label: { en: "Viewpoints & Scenery", he: "תצפיות ונוף" }, message: { en: "I want viewpoints and scenery", he: "אני רוצה תצפיות ונוף" }, image: "/images/assistant/viewpoints.jpg" },
-  { id: "Nature & Parks", type: "nature_parks" as FocusType, label: { en: "Nature & Parks", he: "טבע ופארקים" }, message: { en: "I want nature and parks", he: "אני רוצה טבע ופארקים" }, image: "/images/assistant/nature.jpg" },
-  { id: "Hidden Gems", type: "hidden_gems" as FocusType, label: { en: "Hidden Gems", he: "פינות נסתרות" }, message: { en: "Show me hidden gems", he: "הראו לי פינות נסתרות" }, image: "/images/assistant/hidden.jpg" },
+  { id: "Must-see Places", type: "must_see" as FocusType, label: { en: "Must-see Places", he: "אתרי חובה" }, message: { en: "Show me the must-see places", he: "הראו לי את אתרי החובה" }, image: "/images/traike/vibes-r23/must-see.jpg" },
+  { id: "Food & Markets", type: "food_markets" as FocusType, label: { en: "Food & Markets", he: "אוכל ושווקים" }, message: { en: "I want good food and markets", he: "אני רוצה אוכל טוב ושווקים" }, image: "/images/traike/vibes-r23/food.jpg" },
+  { id: "Viewpoints & Scenery", type: "viewpoints" as FocusType, label: { en: "Viewpoints & Scenery", he: "תצפיות ונוף" }, message: { en: "I want viewpoints and scenery", he: "אני רוצה תצפיות ונוף" }, image: "/images/traike/vibes-r23/viewpoints.jpg" },
+  { id: "Nature & Parks", type: "nature_parks" as FocusType, label: { en: "Nature & Parks", he: "טבע ופארקים" }, message: { en: "I want nature and parks", he: "אני רוצה טבע ופארקים" }, image: "/images/traike/vibes-r23/nature.jpg" },
+  { id: "Hidden Gems", type: "hidden_gems" as FocusType, label: { en: "Hidden Gems", he: "פינות נסתרות" }, message: { en: "Show me hidden gems", he: "הראו לי פינות נסתרות" }, image: "/images/traike/vibes-r23/hidden.jpg" },
 ];
 
 function toAttraction(c: Candidate, params?: WalkParams): Attraction {
