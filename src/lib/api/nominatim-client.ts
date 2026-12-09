@@ -2,6 +2,7 @@ import "server-only";
 
 import { createCircuitBreaker, parseRetryAfterMs } from "@/lib/api/circuit-breaker";
 import { appUserAgent } from "@/lib/api/http-identity";
+import { cityFromReverse } from "@/lib/reverse-geocode";
 import type { Coordinates, NominatimPlace } from "@/lib/types";
 
 const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
@@ -79,4 +80,35 @@ export async function searchPlaces(
 
   nominatimBreaker.recordSuccess(BREAKER_KEY);
   return (await response.json()) as NominatimPlace[];
+}
+
+/** Free reverse lookup for the location chip: the town name only, from a position already rounded by the caller (~1 km). */
+export async function reverseCity(lat: number, lng: number, lang: "he" | "en"): Promise<string | null> {
+  if (nominatimBreaker.isOpen(BREAKER_KEY)) return null;
+  const params = new URLSearchParams({
+    lat: String(lat),
+    lon: String(lng),
+    format: "jsonv2",
+    zoom: "10",
+    addressdetails: "1",
+    "accept-language": lang,
+  });
+  try {
+    const response = await fetch(`https://nominatim.openstreetmap.org/reverse?${params.toString()}`, {
+      headers: { "User-Agent": appUserAgent(), Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!response.ok) {
+      if (response.status === 429 || response.status >= 500) {
+        nominatimBreaker.recordFailure(BREAKER_KEY, parseRetryAfterMs(response.headers?.get?.("Retry-After")));
+      }
+      return null;
+    }
+    nominatimBreaker.recordSuccess(BREAKER_KEY);
+    return cityFromReverse(await response.json());
+  } catch {
+    nominatimBreaker.recordFailure(BREAKER_KEY);
+    return null;
+  }
 }

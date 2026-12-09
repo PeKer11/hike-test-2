@@ -670,3 +670,12 @@ body {
 .tk-iconbtn:focus-visible { outline: 2px solid var(--tk-ctl); }
 /* The Plan chat's wrappers add no box: the dock inside it sticks to the bottom of the whole Plan column, not just of the chat. */
 .tk-plan-chat { display: contents; }
+
+/* Round 17 tab swipe: the arriving screen slides 24px and fades in from the side the finger came from (transform/opacity only). */
+@keyframes tk-swipe-from-end { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@keyframes tk-swipe-from-start { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+[data-swipe="end"] > :not(nav) { animation: tk-swipe-from-end 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+[data-swipe="start"] > :not(nav) { animation: tk-swipe-from-start 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  [data-swipe] > :not(nav) { animation: none; }
+}

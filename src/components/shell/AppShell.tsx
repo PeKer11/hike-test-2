@@ -7,10 +7,12 @@ import { HomeView } from "@/components/shell/HomeView";
 import { MeView } from "@/components/shell/MeView";
 import { SocialView } from "@/components/social/SocialView";
 import { Rail } from "@/components/shell/Rail";
+import { navTarget } from "@/components/shell/nav";
 import { TabBar } from "@/components/shell/TabBar";
 import { shellLang } from "@/components/shell/useShellLang";
 import { ScreenBoundary } from "@/components/ui/ScreenBoundary";
 import { PlannerFrame } from "@/components/planner/PlannerFrame";
+import { decideSwipe, swipeDestination, swipeStartAllowed } from "@/lib/shell/tab-swipe";
 import { PlannerBridge, parseView, parseWalksTab, type AppView } from "@/lib/shell/planner-bridge";
 import type { AttractionCategory } from "@/lib/types";
 
@@ -67,10 +69,56 @@ function Shell({ greetingName, suggestedPace, suggestedCategories }: AppShellPro
     }
   }, [view, live.walkLive, live.settings, bridge]);
 
+  // Swipe between the five tabs (phone only: where the bottom bar shows). Finger left = next, right = previous.
+  const [swipeFrom, setSwipeFrom] = useState<"start" | "end" | null>(null);
+  const swipeState = useRef({ view, walkLive: live.walkLive, blocked: live.chatFull || live.mapFull });
+  swipeState.current = { view, walkLive: live.walkLive, blocked: live.chatFull || live.mapFull };
+  useEffect(() => {
+    let start: { x: number; y: number; t: number } | null = null;
+    const phone = () => window.matchMedia("(max-width: 1023px)").matches;
+    const onStart = (e: TouchEvent) => {
+      const st = swipeState.current;
+      start = null;
+      if (e.touches.length !== 1 || !phone() || st.blocked || st.view === "walk") return;
+      if (document.querySelector("[role=dialog]")) return;
+      if (!swipeStartAllowed(e.target instanceof Element ? e.target : null)) return;
+      start = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+    };
+    const onEnd = (e: TouchEvent) => {
+      const s0 = start;
+      start = null;
+      if (!s0 || e.changedTouches.length !== 1) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - s0.x;
+      const dir = decideSwipe({ dx, dy: t.clientY - s0.y, ms: Date.now() - s0.t, touches: 1 });
+      const st = swipeState.current;
+      const to = swipeDestination(st.view, dir, st.walkLive);
+      if (!to) return;
+      setSwipeFrom(dx < 0 ? "end" : "start");
+      navigate(navTarget(to === "social" ? "walks" : to, st.walkLive));
+    };
+    const cancel = () => {
+      start = null;
+    };
+    document.addEventListener("touchstart", onStart, { passive: true });
+    document.addEventListener("touchend", onEnd, { passive: true });
+    document.addEventListener("touchcancel", cancel, { passive: true });
+    return () => {
+      document.removeEventListener("touchstart", onStart);
+      document.removeEventListener("touchend", onEnd);
+      document.removeEventListener("touchcancel", cancel);
+    };
+  }, [navigate]);
+  useEffect(() => {
+    if (!swipeFrom) return;
+    const id = window.setTimeout(() => setSwipeFrom(null), 220);
+    return () => window.clearTimeout(id);
+  }, [swipeFrom]);
+
   const plannerShown = view === "plan" || view === "walk" || view === "walks";
 
   return (
-    <div data-view={view} className="font-app-sans text-charcoal">
+    <div data-view={view} data-swipe={swipeFrom ?? undefined} className="font-app-sans text-charcoal">
       {/* Outermost net only: if the planner itself throws it unmounts (the walk is saved and offered again on Home). */}
       <ScreenBoundary name="planner" lang={lang} onBack={view === "home" ? undefined : () => navigate("home")}>
         <PlannerFrame
