@@ -9,6 +9,7 @@ import { socialProfilesEnabled } from "@/lib/social/flag";
 import { listMyWalksOrThrow, type SavedWalk } from "@/lib/walks/saved-walks";
 import { deleteWalk, displayWalkTitle, updateWalk, withWalkClient } from "@/lib/walks/walk-history";
 import { RouteSketch } from "@/components/walks/RouteSketch";
+import { WalkCard } from "@/components/walks/WalkCard";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
 import { useUnits } from "@/lib/utils/use-units";
 import { routeOf } from "@/lib/walks/walk-again";
@@ -160,25 +161,20 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
     </button>
   );
 
-  // The list row (round 13): a 48px route tile, the title, one meta line ("65 min · 4.1 km · 4 stops"), and the Walk button.
-  // Tap the row to go inside; only the main button lives on it.
-  const card = ({ walk: w, runs, runCount, isDraft }: WalkWithRuns) => {
-    const meta = [
-      w.totalMin !== null ? `${Math.round(w.totalMin)} ${L.min}` : null,
-      w.distanceM !== null ? `${convertKm(w.distanceM / 1000, units).toFixed(1)} ${units === "miles" ? distanceUnitLabel(lang, units) : L.km}` : null,
-      runCount > 0 ? `${L.walked} ${fmt(runs[0].startedAt)}` : w.stops.length > 0 ? `${w.stops.length} ${L.stops}` : isDraft ? L.draft : null,
-    ].filter(Boolean);
-    return (
-      <li key={w.id} className="grid grid-cols-[48px_1fr_auto] items-center gap-3 border-b border-tk-hair px-4 py-[10px] font-app-sans">
-        <RouteSketch route={routeOf(w)} label={`${L.route} ${displayWalkTitle(w, lang)}`} square className="h-12 w-12 !rounded-[4px] border border-tk-hair !bg-tk-bar" />
-        <button type="button" aria-label={`${L.open} ${displayWalkTitle(w, lang)}`} onClick={() => (onOpenOnMap ? onOpenOnMap(w) : setDetailId(w.id))} className="min-w-0 cursor-pointer text-start">
-          <span className="block text-[18px] font-semibold leading-[1.22] text-tk-ink"><bdi>{displayWalkTitle(w, lang)}</bdi></span>
-          <span className="mt-0.5 block text-[14px] text-tk-sage"><bdi>{meta.join(" · ")}</bdi></span>
-        </button>
-        <div className="shrink-0">{primaryButton(w, runs, runCount, true)}</div>
-      </li>
-    );
-  };
+  // The list row (round 22): a walk ticket. The picture and the title open the walk; the main button lives on it.
+  const card = ({ walk: w, runs, runCount, isDraft }: WalkWithRuns) => (
+    <WalkCard
+      key={w.id}
+      walk={w}
+      lang={lang}
+      units={units}
+      actionLabel={w.status === "completed" ? L.again : runs[0]?.lastStopIndex != null ? L.cont : runCount > 0 ? L.again : L.start}
+      onAction={() => onWalkAgain(w)}
+      walked={runCount > 0 ? `${L.walked} ${fmt(runs[0].startedAt)}` : w.stops.length === 0 && isDraft ? L.draft : null}
+      onOpen={() => (onOpenOnMap ? onOpenOnMap(w) : setDetailId(w.id))}
+      openLabel={`${L.open} ${displayWalkTitle(w, lang)}`}
+    />
+  );
 
   // Inside one walk: the whole route, every stop in order, the numbers, and every action.
   const detailView = ({ walk: w, runs, runCount, isDraft }: WalkWithRuns) => (
@@ -333,7 +329,7 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
             </>
           )}
           {/* The Walks screen is a full-width page from md up, so its rows are two columns there; the old side panel (no segment) stays one. */}
-          <ul aria-label="My walks" className={`-mx-4${segment !== undefined ? " md:grid md:grid-cols-2 md:gap-x-6 lg:gap-x-10" : ""}`}>
+          <ul aria-label="My walks" className={`tk-wcards${segment !== undefined ? " md:grid md:grid-cols-2 md:gap-x-6 lg:gap-x-10" : ""}`}>
             {shown.map((item) => card(item))}
           </ul>
         </>

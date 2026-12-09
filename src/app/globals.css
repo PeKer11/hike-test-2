@@ -679,3 +679,238 @@ body {
 @media (prefers-reduced-motion: reduce) {
   [data-swipe] > :not(nav) { animation: none; }
 }
+
+/* =============================================================================================================
+   Round 22: one identity under the top bands. Page colour per screen, cream cards with an ink edge, pressables with the
+   band button's lip, one display voice (Karantina). The values are the approved mockup's; the structure is the app's.
+   ============================================================================================================= */
+:root {
+  --tk-edge: #1b2620;
+  --tk-card2: #fffaf2;
+  --tk-card2-ink: #231f1c;
+  --tk-card2-soft: #6b5d50;
+  --tk-card2-line: rgba(35, 31, 28, 0.14);
+  --tk-btn2: #fffaf2;
+  --tk-btn2-ink: #1b2620;
+  --tk-btn-edge: #1b2620;
+  --tk-btn1: #1b2620;
+  --tk-btn1-ink: #fff6ea;
+  --tk-btn1-lip: #050807;
+  --tk-dock: #fff6ea;
+  --tk-stub: #f6cfa9;
+  --tk-stub-ink: #1f140e;
+}
+:root[data-theme="dark"] {
+  --tk-edge: #0e0805;
+  --tk-card2: #3a261b;
+  --tk-card2-ink: #f6ecdf;
+  --tk-card2-soft: #c9b6a3;
+  --tk-card2-line: rgba(246, 236, 223, 0.12);
+  --tk-btn2: #3a261b;
+  --tk-btn2-ink: #f6ecdf;
+  /* Night buttons keep a cream edge, so they still read as pressable. */
+  --tk-btn-edge: rgba(246, 236, 223, 0.5);
+  --tk-btn1: #e8894f;
+  --tk-btn1-ink: #1a0f09;
+  --tk-btn1-lip: #6e2a0f;
+  --tk-dock: #22140d;
+  --tk-stub: #5a2a14;
+  --tk-stub-ink: #f6ecdf;
+  --tk-sel: #f2e6d6;
+  --tk-on-sel: #1a0f09;
+}
+/* The font variables live on <body> (next/font), so the aliases are made there. */
+body {
+  --tk-disp: var(--font-karantina), var(--font-secular), var(--font-heebo), sans-serif;
+  --tk-rubik: var(--font-rubik), var(--font-secular), var(--font-heebo), sans-serif;
+  --tk-playpen: var(--font-playpen), var(--font-secular), var(--font-heebo), sans-serif;
+}
+
+/* The page colour of each screen: the top bands melt into it. */
+[data-view="home"], [data-view="walks"] { --tk-pg: #c4673c; --tk-pg-ink: #1f140e; --tk-pg-soft: #2e1a10; --tk-pg-rule: #1f140e; }
+[data-view="plan"] { --tk-pg: #ec9a62; --tk-pg-ink: #231a14; --tk-pg-soft: #4a2a19; --tk-pg-rule: #231a14; }
+[data-view="me"] { --tk-pg: #ffffff; --tk-card2: #ffffff; --tk-btn2: #ffffff; --tk-pg-ink: #1b2620; --tk-pg-soft: #5b5148; --tk-pg-rule: #1b2620; }
+:root[data-theme="dark"] [data-view="home"], :root[data-theme="dark"] [data-view="walks"] { --tk-pg: #3e1b0b; --tk-pg-ink: #f6ecdf; --tk-pg-soft: #d7bfa8; --tk-pg-rule: rgba(246, 236, 223, 0.7); }
+:root[data-theme="dark"] [data-view="plan"], :root[data-theme="dark"] [data-view="me"] { --tk-pg: #2b1910; --tk-pg-ink: #f6ecdf; --tk-pg-soft: #d7bfa8; --tk-pg-rule: rgba(246, 236, 223, 0.7); --tk-card2: #3a261b; --tk-btn2: #3a261b; }
+[data-view="walks"], [data-view="me"] { --tk-sky: linear-gradient(180deg, #842e0d 0%, #9e3d12 34%, #bc551e 60%, #df8f53 80%, var(--tk-pg) 100%); }
+:root[data-theme="dark"] [data-view="walks"], :root[data-theme="dark"] [data-view="me"] { --tk-sky: linear-gradient(180deg, #110e0d 0%, #1e1510 38%, #331e12 66%, #2b1910 85%, var(--tk-pg) 100%); }
+/* The Plan page colour is a phone thing: from the tablet width the sidebar keeps its cream sheet. */
+[data-view="plan"] .tk-planner > div, [data-view="walks"] .tk-planner > div { --tk-pg-bg: var(--tk-pg); }
+@container (min-width: 48rem) { .tk-planner > div { --tk-pg-bg: var(--tk-cream) !important; } }
+
+@layer components {
+  /* ---- pressables: the band button's construction ---- */
+  .tk-btn { border-radius: 16px; font-family: var(--tk-disp); font-weight: 700; font-size: 21px; letter-spacing: 0.02em; line-height: 1.05; --tk-lip-h: 4px; }
+  .tk-btn-sm { font-size: 21px; --tk-lip-h: 4px; }
+  .tk-btn-secondary { background: var(--tk-btn2); color: var(--tk-btn2-ink); border-color: var(--tk-btn-edge); box-shadow: 0 4px 0 var(--tk-edge); }
+  .tk-btn-secondary:hover:not(:disabled) { background: var(--tk-btn2); filter: brightness(0.97); }
+  .tk-btn-secondary:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--tk-edge); }
+  .tk-btn-primary:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--tk-lip); }
+  .tk-seg { border: 1.5px solid var(--tk-btn-edge); border-radius: 16px; background: var(--tk-btn2); box-shadow: 0 3px 0 var(--tk-edge); }
+  .tk-seg-cell { min-height: 44px; border-inline-end: 1.5px solid var(--tk-btn-edge); color: var(--tk-btn2-ink); font-family: var(--tk-disp); font-weight: 700; font-size: 21px; letter-spacing: 0.02em; }
+  .tk-seg-cell:hover { background: var(--tk-btn2); filter: brightness(0.97); }
+  .tk-seg-cell.is-on, .tk-seg-cell.is-on:hover { filter: none; }
+  .tk-chip { border-radius: 16px; border: 1.5px solid var(--tk-btn-edge); background: var(--tk-btn2); color: var(--tk-btn2-ink); box-shadow: 0 3px 0 var(--tk-edge); font-family: var(--tk-disp); font-weight: 700; font-size: 21px; letter-spacing: 0.02em; }
+  .tk-chip:hover { background: var(--tk-btn2); filter: brightness(0.97); }
+  .tk-chip.is-on, .tk-chip.is-on:hover { filter: none; }
+  .tk-tab[aria-current="page"], .tk-tab[aria-current="page"]:hover { background: var(--tk-sel); color: var(--tk-on-sel); }
+  .tk-navfill { --tk-nav-fill: var(--tk-dock); }
+  /* ---- bars, rows and notes ---- */
+  .tk-bar { min-height: 52px; margin-block: 0; border: 2px solid var(--tk-edge); border-radius: 16px; background: var(--tk-card2); color: var(--tk-card2-ink); font-size: 17px; font-weight: 700; }
+}
+
+.tk-iconbtn { border-radius: 12px; }
+
+/* ---- notes ---- */
+.tk-note { margin-block: 4px; border: 2px solid var(--tk-edge); border-inline-start-width: 2px; border-radius: 16px; background: var(--tk-card2); color: var(--tk-card2-ink); }
+
+/* ---- the "More" sheet ---- */
+.tk-more-sheet { background: var(--tk-dock); border-top: 2px solid var(--tk-edge); border-radius: 16px 16px 0 0; box-shadow: none; }
+.tk-more-head h2 { font-family: var(--tk-disp); font-size: 32px; font-weight: 700; letter-spacing: 0.01em; color: var(--tk-card2-ink); }
+.tk-more-close { border: 1.5px solid var(--tk-btn-edge); border-radius: 16px; background: var(--tk-btn2); color: var(--tk-btn2-ink); box-shadow: 0 3px 0 var(--tk-edge); }
+.tk-more-body { padding: 4px 16px 16px; }
+.tk-more-body > section { margin-top: 12px; overflow: hidden; border: 2px solid var(--tk-edge); border-radius: 16px; background: var(--tk-card2); }
+.tk-more-body > section > .tk-bar { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
+.tk-more-body .tk-row { color: var(--tk-card2-ink); border-bottom-color: var(--tk-card2-line); }
+.tk-more-body .tk-row > svg:first-child, .tk-more-body .tk-row .val, .tk-more-body .tk-row .chev { color: var(--tk-card2-soft); }
+.tk-more-body > section > :last-child { border-bottom: 0; }
+.tk-more-body .tk-more-panel { border-bottom-color: var(--tk-card2-line); }
+.tk-more-body .tk-seg-cell { font-size: 20px; }
+
+/* ---- Home: the vibe tiles ---- */
+.tk-tiles.is-pictures { gap: 10px; padding: 16px 0 0; }
+.tk-tiles.is-pictures .tk-tile { min-height: 92px; height: 92px; padding: 0 12px 9px; border: 2px solid var(--tk-edge); border-radius: 16px; box-shadow: 0 4px 0 var(--tk-edge); color: #fff6ea; font-family: var(--tk-rubik); font-weight: 900; font-size: 20px; line-height: 1.1; letter-spacing: 0; transition: transform 90ms ease, box-shadow 90ms ease; }
+.tk-tiles.is-pictures .tk-tile:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--tk-edge); }
+.tk-tiles.is-pictures .tk-tile::after { background: linear-gradient(180deg, rgba(27, 20, 12, 0) 52%, rgba(27, 20, 12, 0.78) 100%); }
+.tk-tiles.is-pictures .tk-tile span { text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }
+.tk-tiles.is-pictures .tk-tile.is-own { border-style: solid; border-color: var(--tk-btn-edge); background: var(--tk-card2); color: var(--tk-card2-ink); justify-content: space-between; gap: 4px; padding: 0 10px; }
+.tk-tiles.is-pictures .tk-tile.is-own span { min-width: 0; text-shadow: none; }
+.tk-tiles.is-pictures .tk-tile.is-own img { position: static; z-index: auto; flex: none; width: 44px; height: 44px; object-fit: contain; }
+
+
+/* ---- Home / Walks / Me: headings on the page, cards ---- */
+.tk-sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 0 0 14px; padding-top: 26px; padding-bottom: 10px; border-bottom: 2px solid var(--tk-pg-rule, var(--tk-edge)); text-align: start; }
+.tk-sec-title { font-family: var(--tk-disp); font-weight: 700; font-size: 40px; line-height: 1.05; letter-spacing: 0.01em; color: var(--tk-pg-ink, var(--tk-card2-ink)); }
+.tk-sec-meta { font-size: 16px; font-weight: 700; color: var(--tk-pg-soft, var(--tk-card2-soft)); }
+.tk-hcard { overflow: hidden; border: 2px solid var(--tk-edge); border-radius: 16px; background: var(--tk-card2); color: var(--tk-card2-ink); }
+.tk-hrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 16px; border-bottom: 1px solid var(--tk-card2-line); }
+.tk-hrow:last-child { border-bottom: 0; }
+.tk-hrow-name { font-family: var(--tk-disp); font-weight: 700; font-size: 24px; line-height: 1.1; }
+.tk-hrow-tag { font-size: 16px; font-weight: 700; color: var(--tk-card2-soft); white-space: nowrap; }
+.tk-hrow.is-picked { background: var(--tk-stub); color: var(--tk-stub-ink); box-shadow: inset 0 0 0 2px var(--tk-edge); }
+.tk-hrow.is-picked .tk-hrow-tag { color: var(--tk-stub-ink); }
+.tk-hrow.is-past { opacity: 0.7; }
+.tk-home .tk-empty, .tk-hcard.tk-empty { color: var(--tk-card2-ink); }
+
+/* The walk ticket. */
+.tk-wcards { display: flex; flex-direction: column; gap: 16px; list-style: none; margin: 0; padding: 0; }
+.tk-wcard { overflow: hidden; border: 2px solid var(--tk-edge); border-radius: 16px; background: var(--tk-card2); color: var(--tk-card2-ink); box-shadow: 0 5px 0 var(--tk-edge); }
+.tk-wcards.contents { gap: 0; }
+.tk-wcards.contents > .tk-wcard { margin-bottom: 16px; }
+.tk-wcard-top { display: flex; align-items: center; gap: 12px; padding: 14px 14px 12px; }
+.tk-wcard-acc { display: block; flex: none; width: 56px; height: 56px; overflow: hidden; border: 2px solid var(--tk-edge); border-radius: 50%; background: var(--tk-stub); }
+.tk-wcard-title { flex: 1 1 0; min-width: 0; padding: 0; border: 0; background: none; color: var(--tk-card2-ink); font-family: var(--tk-disp); font-weight: 700; font-size: 28px; line-height: 1.1; letter-spacing: 0.01em; text-align: start; }
+button.tk-wcard-title { cursor: pointer; }
+.tk-wcard-stub { display: flex; border-top: 2px dashed var(--tk-edge); background: var(--tk-stub); color: var(--tk-stub-ink); }
+.tk-wcard-stub > div { display: flex; flex: 1 1 0; align-items: baseline; justify-content: center; gap: 5px; min-width: 0; padding: 10px 8px 9px; border-inline-start: 1.5px solid color-mix(in srgb, var(--tk-edge) 35%, transparent); }
+.tk-wcard-stub > div:first-child { border-inline-start: 0; }
+.tk-wcard-stub b { font-family: var(--tk-disp); font-weight: 700; font-size: 32px; line-height: 1; font-variant-numeric: tabular-nums; }
+.tk-wcard-stub span { font-size: 15px; font-weight: 700; }
+
+/* ---- Plan on a phone: one scroll area (the map card, then the sheet), the composer dock under it ---- */
+.tk-plan-scroll { display: contents; }
+@container (max-width: 47.99rem) {
+  .tk-plan-scroll.is-phone-plan { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--tk-pg-bg, var(--tk-cream)); }
+  .tk-plan-scroll.is-phone-plan > aside.planner-sidebar { order: 3; display: flex; flex-direction: column; flex: 1 0 auto; height: auto; min-height: 0; overflow: visible; padding-bottom: 0; border-top: 0; }
+  .tk-plan-scroll.is-phone-plan > aside.planner-sidebar > .bg-cream { display: flex; flex-direction: column; flex: 1 0 auto; background: transparent; }
+  .tk-plan-scroll.is-phone-plan > aside.planner-sidebar > .bg-cream > div { display: flex; flex-direction: column; flex: 1 0 auto; gap: 15px; padding-bottom: 0; }
+  .tk-plan-scroll.is-phone-plan > aside.planner-sidebar > .bg-cream > div > * { margin-block: 0; }
+  /* The map card: today's map size (40% of the screen above the tab bar), now framed. The routing credit stays under the map, inside the card. */
+  .tk-plan-scroll.is-phone-plan > .tk-plan-map { order: 2; flex: none; width: min(calc(100% - 32px), 408px); height: calc((100dvh - 62px) * 0.4 + 2.5px); min-height: 200px; margin: 16px auto 18px; border: 2px solid var(--tk-edge); border-radius: 16px; box-shadow: 0 4px 0 var(--tk-edge); overflow: hidden; background: var(--tk-card2); }
+  .tk-plan-scroll.is-phone-plan > .tk-host { order: 1; }
+}
+.tk-host { display: flex; align-items: flex-start; gap: 10px; width: min(calc(100% - 32px), 408px); margin: 16px auto 0; }
+.tk-host .tk-guide-avatar { position: static; flex: none; width: 44px; height: 44px; }
+.tk-host-bubble { margin: 0; padding: 12px 14px; border: 2px solid var(--tk-edge); border-radius: 16px; background: var(--tk-card2); color: var(--tk-card2-ink); font-size: 18px; font-weight: 600; line-height: 1.4; }
+.tk-guide-avatar { position: absolute; inset-inline-start: -52px; top: 0; width: 40px; height: 40px; border: 2px solid var(--tk-edge); border-radius: 50%; background: var(--tk-card2); object-fit: cover; object-position: 50% 8%; }
+.tk-guide-avatar.hidden { display: none; }
+:root[data-theme="dark"] .tk-guide-avatar.dark\:block { display: block; }
+
+/* The exchange: the walker's bubble is ink, the guide's is cream with its avatar. */
+.tk-plan-scroll [data-role="assistant"] { position: relative; margin-inline-start: 52px; padding: 12px 14px; border: 2px solid var(--tk-edge); border-radius: 16px; background: var(--tk-card2); color: var(--tk-card2-ink); font-size: 18px; line-height: 1.45; box-shadow: none; }
+.tk-plan-scroll [data-role="user"] { padding: 12px 14px; border-radius: 16px; background: var(--tk-sel); color: var(--tk-on-sel); font-size: 18px; line-height: 1.45; }
+.tk-plan-scroll [data-role="assistant"] a, .tk-plan-scroll [data-role="assistant"] button { color: inherit; }
+
+/* Category cards (the idle Plan's themes): photo on top, a foot with a line icon, the name, a chevron. */
+.tk-tiles.is-cats { grid-template-columns: 1fr 1fr; gap: 14px; padding: 0; }
+.tk-tiles.is-cats .tk-tile { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; min-height: 0; padding: 0; overflow: hidden; border: 2px solid var(--tk-edge); border-radius: 16px; background: var(--tk-card2); color: var(--tk-card2-ink); box-shadow: 0 4px 0 var(--tk-edge); font-family: var(--tk-playpen); font-size: 17px; font-weight: 700; line-height: 1.25; transition: transform 90ms ease, box-shadow 90ms ease; }
+.tk-tiles.is-cats .tk-tile:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--tk-edge); }
+.tk-tiles.is-cats .tk-tile img { flex: none; width: 100%; height: 104px; border-radius: 0; object-fit: cover; }
+.tk-tiles.is-cats .tk-tile.is-own { border-style: solid; }
+.tk-tiles.is-cats .tk-tile img.tk-cat-own { height: 104px; padding: 14px; object-fit: contain; background: var(--tk-card2); }
+.tk-cat-foot { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 12px; border-top: 2px solid var(--tk-edge); text-align: start; }
+.tk-cat-chev { font-size: 22px; line-height: 1; font-family: var(--font-heebo), sans-serif; }
+.tk-tiles.is-cats .tk-tile.is-on { background: var(--tk-sel); color: var(--tk-on-sel); }
+.tk-tiles.is-cats .tk-tile.is-on .tk-cat-foot { border-top-color: var(--tk-on-sel); }
+
+/* Route ready: the stops as one numbered list card, no stand-in photos. */
+.tk-stops { margin: 0; }
+.tk-stops .tk-versions { margin-bottom: 12px; }
+.tk-stops-card { overflow: hidden; margin: 0; padding: 0; list-style: none; border: 2px solid var(--tk-edge); border-radius: 16px; background: var(--tk-card2); color: var(--tk-card2-ink); }
+.tk-stops-card .tk-stop { display: flex; align-items: center; gap: 0; min-height: 58px; padding: 0; border-bottom: 1px solid var(--tk-card2-line); color: inherit; }
+.tk-stops-card .tk-stop:last-child { border-bottom: 0; }
+.tk-stops-card .tk-stop::before { display: none; }
+.tk-stop-main { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; flex: 1 1 0; min-width: 0; min-height: 58px; padding: 6px 0; padding-inline: 14px 4px; border: 0; background: none; color: inherit; text-align: start; font: inherit; }
+button.tk-stop-main { cursor: pointer; }
+.tk-stops-card .tk-stop .ring { width: 30px; height: 30px; border: 0; background: var(--tk-sel); color: var(--tk-on-sel); font-family: var(--tk-disp); font-size: 18px; font-weight: 700; }
+.tk-stops-card .tk-stop .name { overflow: hidden; font-family: var(--tk-disp); font-size: 24px; font-weight: 700; line-height: 1.1; letter-spacing: 0.01em; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.tk-stops-card .tk-stop .tag { font-family: var(--tk-disp); font-size: 32px; font-weight: 700; line-height: 1; color: inherit; }
+.tk-stops-card .tk-stop .tk-iconbtn { flex: none; margin-inline-end: 4px; color: var(--tk-card2-soft); }
+.tk-stops-card .tk-stop.is-picked { background: var(--tk-stub); color: var(--tk-stub-ink); box-shadow: inset 0 0 0 2px var(--tk-edge); }
+.tk-stops-card .tk-stop.is-picked .tk-iconbtn { color: var(--tk-stub-ink); }
+
+/* The composer dock. */
+.tk-dock { gap: 10px; padding: 10px 12px 12px; border-top: 2px solid var(--tk-edge); background: var(--tk-dock); }
+.tk-dock-row { gap: 10px; }
+.tk-field { display: flex; align-items: flex-end; flex: 1 1 0; min-width: 0; border: 1.5px solid var(--tk-btn-edge); border-radius: 16px; background: var(--tk-card2); }
+.tk-field .tk-btn { flex: none; min-height: 44px; width: 44px; border: 0; background: transparent; box-shadow: none; color: var(--tk-card2-ink); }
+.tk-field .tk-btn:active:not(:disabled) { transform: none; }
+.tk-field-input { color: var(--tk-card2-ink); }
+.tk-field-input::placeholder { color: var(--tk-card2-soft); opacity: 1; }
+.tk-field:focus-within { box-shadow: inset 0 0 0 1px var(--tk-btn-edge); }
+.tk-send { flex: none; min-height: 48px; padding-inline: 18px; border: 1.5px solid var(--tk-btn1-lip); border-radius: 16px; background: var(--tk-btn1); color: var(--tk-btn1-ink); box-shadow: 0 4px 0 var(--tk-btn1-lip); font-family: var(--tk-disp); font-size: 21px; font-weight: 700; letter-spacing: 0.02em; line-height: 1; cursor: pointer; transition: transform 80ms ease, box-shadow 80ms ease; }
+.tk-send:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--tk-btn1-lip); }
+.tk-send:disabled { cursor: not-allowed; opacity: 0.5; box-shadow: none; }
+
+/* Walks and Me: the page, the cards. */
+.tk-wcards + *, .tk-wcards { color: var(--tk-pg-ink); }
+[data-view="walks"] .tk-bar { margin-block: 4px; }
+.tk-me section { margin: 18px 16px 0; overflow: hidden; border: 2px solid var(--tk-edge); border-radius: 16px; background: var(--tk-card2); color: var(--tk-card2-ink); }
+.tk-me section > .tk-bar { min-height: 0; padding: 12px 16px 4px; border: 0; border-radius: 0; background: transparent; font-family: var(--tk-disp); font-size: 24px; font-weight: 700; line-height: 1.05; letter-spacing: 0.01em; }
+.tk-me section .tk-row { border-bottom-color: var(--tk-card2-line); color: var(--tk-card2-ink); }
+.tk-me .tk-btn-secondary { color: var(--tk-btn2-ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tk-tiles.is-pictures .tk-tile, .tk-tiles.is-cats .tk-tile, .tk-send, .tk-btn { transition: none; }
+}
+
+/* Plan, route ready: the order of the sheet (versions, the exchange, the stops), and the small fixes. */
+/* A media query, not a container query: the chat's own wrapper is a container, which would answer for these. */
+@media (max-width: 47.99rem) {
+  .tk-plan-scroll.is-phone-plan > aside .tk-stops { display: contents; }
+  .tk-plan-scroll.is-phone-plan > aside .tk-versions { order: 0; margin: 0; }
+  .tk-plan-scroll.is-phone-plan > aside .tk-tiles.is-cats { order: 5; }
+  .tk-plan-scroll.is-phone-plan > aside .tk-exchange { order: 10; }
+  .tk-plan-scroll.is-phone-plan > aside .tk-stops > .tk-note { order: 15; }
+  .tk-plan-scroll.is-phone-plan > aside .tk-stops-card { order: 20; }
+  .tk-plan-scroll.is-phone-plan > aside .tk-dock { order: 100; margin-top: auto; }
+}
+.tk-field-input:focus-visible { outline: none; }
+.tk-field .tk-btn { width: 40px; }
+.tk-send { padding-inline: 12px; font-size: 20px; }
+.planner-sidebar.tk-band-screen > .bg-cream { background: var(--tk-pg-bg, var(--tk-cream)); }
+.tk-me-logout { display: flex; align-items: center; justify-content: center; min-height: 56px; border: 2px solid var(--tk-edge); border-radius: 16px; background: transparent; color: #c15f3c; font-family: var(--tk-disp); font-size: 26px; font-weight: 700; letter-spacing: 0.02em; cursor: pointer; }
+:root[data-theme="dark"] .tk-me-logout { color: #e8894f; }
+.tk-banner { display: flex; align-items: center; gap: 12px; padding: 14px; }
+.tk-btn-ink { background: var(--tk-sel); color: var(--tk-on-sel); border-color: var(--tk-edge); box-shadow: 0 4px 0 var(--tk-edge); }
+.tk-btn-ink:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--tk-edge); }

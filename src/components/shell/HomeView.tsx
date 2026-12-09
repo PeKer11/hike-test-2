@@ -5,10 +5,10 @@ import { useEffect, useState } from "react";
 
 import { LocationChip } from "@/components/shell/LocationChip";
 import { BTN, BTN_ALT_SM } from "@/components/ui/panel-style";
-import { ArrowIcon, PlanIcon } from "@/components/ui/icons";
+import { WalkCard } from "@/components/walks/WalkCard";
+import { ArrowIcon } from "@/components/ui/icons";
 import { TraikeLockup } from "@/components/ui/TraikeMark";
 import { THEMES } from "@/components/assistant/AssistantChat";
-import { RouteSketch } from "@/components/walks/RouteSketch";
 import { routeOf } from "@/lib/walks/walk-again";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
 import { useUnits } from "@/lib/utils/use-units";
@@ -73,7 +73,7 @@ const COPY = {
     next: "הבאה",
     passed: "עברתם",
     finish: "סיום",
-    recent: "מסלולים שמורים ואחרונים",
+    recent: "שמורים ואחרונים",
     allWalks: "לכל המסלולים",
     walk: "צא",
     route: "מסלול",
@@ -111,26 +111,19 @@ function greetingKey(hour: number): "morning" | "afternoon" | "evening" {
 
 // Hero pictures. The portrait is the approved phone look and stays the default; the landscape serves md and up;
 // ?homebg=forward swaps the phone one for a variant with the traveler a little closer (a comparison, not the default).
-const HERO_PHONE = "/images/traike/home-forest.jpg";
+const HERO_PHONE = "/images/traike/home-forest-v2.jpg";
 const HERO_FORWARD = "/images/traike/home-forest-forward.jpg";
 const HERO_WIDE = "/images/traike/home-forest-wide.jpg";
 
 // From md the numbers sit over the busier part of the landscape, so the shadow gets a tight inner edge there; phone is unchanged.
 const ON_PHOTO = "text-[#FFF8EE] [text-shadow:0_2px_14px_rgba(0,0,0,.45)] md:[text-shadow:0_1px_3px_rgba(0,0,0,.5),0_2px_16px_rgba(0,0,0,.5)]";
 
-/** The 52px timeline rows of the mockup: time column (here the step), spine with a ring, the stop, a tag. */
-function StopRow({ index, count, name, tag, current, past }: { index: number; count: number; name: string; tag: string; current?: boolean; past?: boolean }) {
+/** One row of the walk card: the stop and, in plain text, where it stands in the walk. The row of the next stop is picked. */
+function StopRow({ name, tag, current, past }: { name: string; tag: string; current?: boolean; past?: boolean }) {
   return (
-    <li className={`relative grid min-h-[52px] grid-cols-[22px_1fr_auto] items-center gap-2 border-b px-4 py-2 ${current ? "border-[var(--tk-sel)] bg-[var(--tk-sel)] text-[var(--tk-on-sel)]" : "border-tk-hair"}`}>
-      <span aria-hidden className="relative flex h-full items-center justify-center self-stretch">
-        {index > 0 ? <span className="absolute -top-[9px] bottom-1/2 left-[calc(50%-1px)] w-0.5 bg-[var(--tk-hair)]" /> : null}
-        {index < count - 1 ? <span className="absolute -bottom-[9px] top-1/2 left-[calc(50%-1px)] w-0.5 bg-[var(--tk-hair)]" /> : null}
-        <span className={`relative grid h-[14px] w-[14px] place-items-center rounded-full border-2 ${past ? "border-[var(--tk-walked)] bg-tk-bar" : current ? "border-[var(--tk-on-sel)] bg-[var(--tk-sel)]" : "border-[var(--tk-ctl)] bg-cream"}`}>
-          {current ? <span className="h-1.5 w-1.5 rounded-full bg-[var(--tk-leather)]" /> : null}
-        </span>
-      </span>
-      <span className={`text-[18px] font-semibold leading-[1.22] ${past ? "text-tk-sage" : ""}`}><bdi>{name}</bdi></span>
-      <span className={`whitespace-nowrap text-[14px] font-semibold ${current ? "text-[var(--tk-on-sel)] opacity-80" : "text-tk-sage"}`}>{tag}</span>
+    <li className={`tk-hrow${current ? " is-picked" : ""}${past ? " is-past" : ""}`}>
+      <span className="tk-hrow-name"><bdi>{name}</bdi></span>
+      <span className="tk-hrow-tag">{tag}</span>
     </li>
   );
 }
@@ -240,6 +233,8 @@ export function HomeView({
 
   // The forest scenes have a sharp wide picture for tablet and desktop; the city one does not.
   const wide = homeBg !== "city";
+  // The default phone picture is drawn clean: no orange wash over it and no fade into the page at its foot, an ink edge instead.
+  const clean = homeBg === "forest";
 
   const contextRow = (text: string) => (
     <button type="button" onClick={() => onNavigate("social")} className="tk-row w-full text-start">
@@ -249,8 +244,8 @@ export function HomeView({
   );
 
   return (
-    <div className="font-app-sans fixed inset-0 z-[900] overflow-y-auto bg-cream text-charcoal lg:start-[72px]">
-      <header className={`relative isolate overflow-hidden bg-cream max-md:min-h-[270px]${wide ? " md:flex md:min-h-[clamp(26rem,34vw,34rem)] md:flex-col" : ""}`}>
+    <div className="tk-home font-app-sans fixed inset-0 z-[900] overflow-y-auto bg-[var(--tk-pg,var(--tk-cream))] text-charcoal lg:start-[72px]">
+      <header className={`relative isolate overflow-hidden bg-cream max-md:min-h-[270px]${clean ? " max-md:border-b-2 max-md:border-[var(--tk-edge)]" : ""}${wide ? " md:flex md:min-h-[clamp(26rem,34vw,34rem)] md:flex-col" : ""}`}>
         <Image src={homeBg === "city" ? "/images/traike/home-city.jpg" : homeBg === "forward" ? HERO_FORWARD : HERO_PHONE} alt="" fill priority sizes="100vw" aria-hidden className={`-z-20 object-cover object-[50%_38%] dark:hidden${wide ? " md:hidden" : ""}`} />
         <Image src={homeBg === "city" ? "/images/traike/home-city-night.jpg" : homeBg === "forward" ? HERO_FORWARD : HERO_PHONE} alt="" fill sizes="100vw" aria-hidden className={`-z-20 hidden object-cover object-[50%_38%] ${wide ? "max-md:dark:block" : "dark:block"}`} />
         {wide && (
@@ -259,11 +254,11 @@ export function HomeView({
           // The traveler is on the start side, so Hebrew mirrors the picture to keep him on the reading side.
           <Image src={HERO_WIDE} alt="" fill sizes="(min-width: 1024px) calc(100vw - 72px), 1000px" aria-hidden className="-z-20 hidden object-cover object-[0%_62%] md:block rtl:-scale-x-100" />
         )}
-        <div aria-hidden className="tk-art-wash absolute inset-0 -z-10" />
+        <div aria-hidden className={`tk-art-wash absolute inset-0 -z-10${clean ? " max-md:hidden" : ""}`} />
         <div
           aria-hidden
           className={`absolute inset-0 -z-10${wide ? " md:hidden" : ""}`}
-          style={{ background: "linear-gradient(180deg, rgba(14,22,16,.12) 0%, rgba(14,22,16,.04) 38%, rgba(14,22,16,0) 62%, color-mix(in srgb, var(--tk-paper) 55%, transparent) 88%, var(--tk-paper) 100%)" }}
+          style={{ background: clean ? "linear-gradient(180deg, rgba(14,22,16,.12) 0%, rgba(14,22,16,.04) 38%, rgba(14,22,16,0) 62%)" : "linear-gradient(180deg, rgba(14,22,16,.12) 0%, rgba(14,22,16,.04) 38%, rgba(14,22,16,0) 62%, color-mix(in srgb, var(--tk-paper) 55%, transparent) 88%, var(--tk-paper) 100%)" }}
         />
         {wide && (
           <div
@@ -304,7 +299,7 @@ export function HomeView({
                 </dl>
               </>
             ) : (
-              <h1 dir="auto" className={`pb-1 pt-10 font-app-serif text-[38px] font-bold leading-[42px] ${ON_PHOTO}`}>{greeting}</h1>
+              <h1 dir="auto" className={`pb-1 pt-10 font-app-serif text-[38px] font-bold leading-[42px] ${ON_PHOTO}${clean ? " max-md:[text-shadow:0_2px_16px_rgba(0,0,0,.6)]" : ""}`}>{greeting}</h1>
             )}
             <button
               type="button"
@@ -354,7 +349,8 @@ export function HomeView({
               </button>
             ))}
             <button type="button" onClick={() => onNavigate("plan")} className="tk-tile is-own">
-              <PlanIcon className="h-5 w-5 shrink-0" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/images/traike/accessories/signpost.png" alt="" aria-hidden />
               <span>{t.own}</span>
             </button>
           </div>
@@ -363,20 +359,20 @@ export function HomeView({
 
       {/* Phone: one 560px column. md and up: the page column; with a timeline, the walk is one column and the context row and
           recent walks the other (the wrapper is `contents` on a phone, so nothing moves there). */}
-      <div className={`tk-page flex flex-col pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-12${timeline.length > 0 ? " md:grid md:grid-cols-2 md:items-start md:gap-x-6 lg:gap-x-10" : ""}`}>
+      <div className={`tk-page flex flex-col px-4 pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-12${timeline.length > 0 ? " md:grid md:grid-cols-2 md:items-start md:gap-x-6 lg:gap-x-10" : ""}`}>
         {timeline.length > 0 ? (
           <section aria-label={snapshot && !walkLive ? t.routeBar : t.routeLast}>
-            <h2 className="tk-bar">
-              <span>{snapshot && !walkLive ? t.routeBar : t.routeLast}</span>
+            <h2 className="tk-sec-head">
+              <span className="tk-sec-title">{snapshot && !walkLive ? t.routeBar : t.routeLast}</span>
               {snapshot && !walkLive ? (
-                <span className="font-normal text-tk-sage"><bdi>{done}</bdi> / <bdi>{total}</bdi> {t.stat.stops}</span>
+                <span className="tk-sec-meta"><bdi>{done}</bdi> / <bdi>{total}</bdi> {t.stat.stops}</span>
               ) : last?.totalMin != null ? (
-                <span className="font-normal text-tk-sage"><bdi>{Math.round(last.totalMin)}</bdi> {t.min}</span>
+                <span className="tk-sec-meta"><bdi>{Math.round(last.totalMin)}</bdi> {t.min}</span>
               ) : null}
             </h2>
-            <ol>
-              {timeline.slice(0, 6).map((r, i, all) => (
-                <StopRow key={`${i}-${r.name}`} index={i} count={all.length} name={r.name} tag={r.tag} current={r.current} past={r.past} />
+            <ol className="tk-hcard">
+              {timeline.slice(0, 6).map((r, i) => (
+                <StopRow key={`${i}-${r.name}`} name={r.name} tag={r.tag} current={r.current} past={r.past} />
               ))}
             </ol>
           </section>
@@ -387,38 +383,28 @@ export function HomeView({
 
         <section aria-label={t.recent}>
           {signedIn ? (
-            <h2 className="tk-bar">
-              <span>{t.recent}</span>
-              <button type="button" onClick={() => onNavigate("walks")} className="min-h-11 cursor-pointer text-[14px] font-semibold text-terra underline">
+            <h2 className="tk-sec-head">
+              <span className="tk-sec-title">{t.recent}</span>
+              <button type="button" onClick={() => onNavigate("walks")} className={`${BTN_ALT_SM} shrink-0 gap-1.5`}>
                 {t.allWalks}
+                <ArrowIcon className="h-4 w-4" />
               </button>
             </h2>
           ) : (
-            <button type="button" onClick={() => onNavigate("walks")} className="tk-bar w-full cursor-pointer">
-              <span>{t.myWalks}</span>
-              <span aria-hidden className="rtl:-scale-x-100">›</span>
+            <button type="button" onClick={() => onNavigate("walks")} className="tk-sec-head w-full cursor-pointer">
+              <span className="tk-sec-title">{t.myWalks}</span>
+              <span aria-hidden className="tk-sec-meta rtl:-scale-x-100">›</span>
             </button>
           )}
           {signedIn ? (
             <div className={timeline.length > 0 ? undefined : "md:grid md:grid-cols-2 md:gap-x-6 lg:gap-x-10"}>
-              {recent.map((w) => (
-                <div key={w.id} className="grid grid-cols-[48px_1fr_auto] items-center gap-3 border-b border-tk-hair px-4 py-[10px]">
-                  <RouteSketch route={routeOf(w)} label={`${t.route} ${displayWalkTitle(w, lang)}`} square className="h-12 w-12 !rounded-[4px] border border-tk-hair !bg-tk-bar" />
-                  <div className="min-w-0">
-                    <p className="text-[18px] font-semibold leading-[1.22] text-tk-ink"><bdi>{displayWalkTitle(w, lang)}</bdi></p>
-                    <p className="mt-0.5 text-[14px] text-tk-sage">
-                      <bdi>
-                        {[w.totalMin !== null ? `${Math.round(w.totalMin)} ${t.min}` : null, w.distanceM !== null ? `${convertKm(w.distanceM / 1000, units).toFixed(1)} ${units === "miles" ? distanceUnitLabel(lang, units) : t.km}` : null, w.stops.length > 0 ? `${w.stops.length} ${t.stopsWord}` : null].filter(Boolean).join(" · ")}
-                      </bdi>
-                    </p>
-                  </div>
-                  <button type="button" className={BTN_ALT_SM} onClick={() => bridge.actions?.walkAgain(w)}>
-                    {t.walk}
-                  </button>
-                </div>
-              ))}
+              <ul className="tk-wcards contents">
+                {recent.map((w) => (
+                  <WalkCard key={w.id} walk={w} lang={lang} units={units} actionLabel={t.walk} onAction={() => bridge.actions?.walkAgain(w)} />
+                ))}
+              </ul>
               {recentReady && recent.length === 0 ? (
-                <div className="tk-empty md:col-span-2">
+                <div className="tk-empty tk-hcard md:col-span-2">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src="/images/traike/accessories/footprints.png" alt="" aria-hidden />
                   <span>{t.noWalks}</span>

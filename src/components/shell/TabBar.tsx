@@ -29,7 +29,7 @@ export function TabBar({
   return (
     <nav
       aria-label="App"
-      className="tk-navfill fixed inset-x-0 bottom-0 z-[1000] grid grid-cols-5 gap-1 border-t-[1.5px] border-[var(--tk-ctl)] bg-cream p-1 pb-[max(4px,env(safe-area-inset-bottom))] lg:hidden"
+      className="tk-navfill fixed inset-x-0 bottom-0 z-[1000] grid grid-cols-5 gap-1 border-t-2 border-[var(--tk-edge)] bg-[var(--tk-dock)] p-1 pb-[max(4px,env(safe-area-inset-bottom))] lg:hidden"
     >
       {NAV_ITEMS.map((i) => {
         const Icon = NAV_ICONS[i.id];

@@ -33,7 +33,7 @@ export function ScreenBand({ art, actions, tall = false, children }: { art: Band
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={SCENES[art]} alt="" className="absolute inset-y-0 start-0 h-full w-full object-cover object-bottom rtl:-scale-x-100 min-[430px]:w-[403px] min-[430px]:[mask-image:linear-gradient(to_right,#000_82%,transparent)] min-[600px]:[mask-image:linear-gradient(to_right,transparent,#000_10%,#000_82%,transparent)] dark:brightness-[0.55] dark:saturate-[0.85]" />
           </div>
-          <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-[32%] bg-gradient-to-b from-transparent to-cream" />
+          <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-[32%] bg-gradient-to-b from-transparent to-[var(--tk-pg,var(--tk-cream))]" />
         </>
       )}
       <div className="tk-page relative px-4 pb-4 pt-[max(14px,env(safe-area-inset-top))]">

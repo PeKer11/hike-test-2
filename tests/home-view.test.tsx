@@ -58,7 +58,7 @@ function heroImages(file: string): HTMLImageElement[] {
 describe("Home hero picture", () => {
   it("keeps the approved portrait pair for phones, hidden from md up", () => {
     setup();
-    const [day, night, ...more] = heroImages("/images/traike/home-forest.jpg");
+    const [day, night, ...more] = heroImages("/images/traike/home-forest-v2.jpg");
     expect(more).toHaveLength(0);
     for (const img of [day, night]) {
       expect(img.getAttribute("sizes")).toBe("100vw");
@@ -85,7 +85,7 @@ describe("Home hero picture", () => {
     window.history.replaceState(null, "", "/app?homebg=forward");
     setup();
     expect(heroImages("/images/traike/home-forest-forward.jpg")).toHaveLength(2);
-    expect(heroImages("/images/traike/home-forest.jpg")).toHaveLength(0);
+    expect(heroImages("/images/traike/home-forest-v2.jpg")).toHaveLength(0);
     expect(heroImages("/images/traike/home-forest-wide.jpg")).toHaveLength(1);
   });
 

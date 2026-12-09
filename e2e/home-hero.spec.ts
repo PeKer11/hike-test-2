@@ -9,7 +9,7 @@ import { expect, test, type Page } from "@playwright/test";
  */
 
 // The scene pictures only: the Traike mark (traike-icon.png) is also an aria-hidden img inside the header since the icon round.
-const HERO = "header img[aria-hidden=true]:not([src*='traike-icon'])";
+const HERO = "header img[aria-hidden=true]:not([src*='traike-icon']):not([src*='guide-cut'])";
 
 async function drawnHeroPictures(page: Page) {
   await page.goto("/app");
@@ -59,7 +59,7 @@ test.describe("phone", () => {
   test("keeps the approved portrait and never draws the wide landscape", async ({ page }) => {
     const pics = await drawnHeroPictures(page);
     expect(pics).toHaveLength(1);
-    expect(pics[0].file).toBe("home-forest.jpg");
+    expect(pics[0].file).toBe("home-forest-v2.jpg");
     const wideRequests = await page.evaluate(() => performance.getEntriesByType("resource").filter((e) => e.name.includes("home-forest-wide")).length);
     expect(wideRequests).toBe(0);
   });

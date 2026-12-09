@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Assistant, Fraunces, Frank_Ruhl_Libre, Heebo, Manrope, Secular_One } from "next/font/google";
+import { Assistant, Fraunces, Frank_Ruhl_Libre, Heebo, Karantina, Manrope, Playpen_Sans_Hebrew, Rubik, Secular_One } from "next/font/google";
 import { ThemeSync } from "@/components/theme/ThemeSync";
 import { THEME_INIT_SCRIPT } from "@/lib/theme/theme";
 import "./globals.css";
@@ -22,6 +22,11 @@ const manrope = Manrope({ subsets: ["latin"], variable: "--font-manrope", displa
 // Round 13 Hebrew pairing: Assistant under Manrope, Frank Ruhl Libre under Fraunces.
 const assistant = Assistant({ subsets: ["hebrew", "latin"], variable: "--font-assistant", display: "swap" });
 const frank = Frank_Ruhl_Libre({ subsets: ["hebrew", "latin"], variable: "--font-frank", display: "swap" });
+
+// Round 22: the one display voice (Karantina), the Home tile names (Rubik Black) and the Plan category labels (Playpen Sans Hebrew).
+const karantina = Karantina({ weight: "700", subsets: ["hebrew", "latin"], variable: "--font-karantina", display: "swap" });
+const rubik = Rubik({ weight: "900", subsets: ["hebrew", "latin"], variable: "--font-rubik", display: "swap" });
+const playpen = Playpen_Sans_Hebrew({ weight: "700", subsets: ["hebrew", "latin"], variable: "--font-playpen", display: "swap", adjustFontFallback: false });
 
 export const metadata: Metadata = {
   title: "Traike — Your Personal Hiking Companion",
@@ -53,7 +58,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body
-        className={`${heebo.variable} ${secular.variable} ${fraunces.variable} ${manrope.variable} ${assistant.variable} ${frank.variable} antialiased`}
+        className={`${heebo.variable} ${secular.variable} ${fraunces.variable} ${manrope.variable} ${assistant.variable} ${frank.variable} ${karantina.variable} ${rubik.variable} ${playpen.variable} antialiased`}
       >
         <ThemeSync />
         {children}

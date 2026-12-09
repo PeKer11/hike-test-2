@@ -139,7 +139,7 @@ export function MeView({
   };
 
   return (
-    <div className="fixed inset-0 z-[900] overflow-y-auto bg-cream font-app-sans text-charcoal lg:start-[72px]">
+    <div className="tk-me fixed inset-0 z-[900] overflow-y-auto bg-[var(--tk-pg,var(--tk-cream))] font-app-sans text-charcoal lg:start-[72px]">
       <ScreenBand art="sky" actions={<LocationChip lang={lang} onClick={() => window.history.pushState(null, "", "/app?view=plan")} />}>
         <div className="mt-[18px] flex items-center gap-[14px]">
           <span aria-hidden className="relative grid h-[52px] w-[52px] shrink-0 place-items-center rounded-full border-2 border-[var(--tk-ctl)] bg-paper font-app-serif text-[22px] font-bold text-tk-ink shadow-[0_2px_0_var(--tk-lip)]">
@@ -214,7 +214,7 @@ export function MeView({
         {/* The sheet's closing buttons: sign out is a secondary at full width, log in the one primary. */}
         <div className="flex flex-col gap-[10px] px-4 pb-4 pt-[14px]">
           {signedIn ? (
-            <LogoutButton className="tk-btn tk-btn-secondary w-full disabled:opacity-50" labels={t.logout} />
+            <LogoutButton className="tk-me-logout w-full disabled:opacity-50" labels={t.logout} />
           ) : (
             <Link href="/login" className={`${PRIMARY} w-full`}>
               {t.logIn}
