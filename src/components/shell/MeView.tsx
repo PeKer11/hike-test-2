@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { PersonIcon, RefreshIcon } from "@/components/shell/icons";
+import { PhotoCredits } from "@/components/shell/PhotoCredits";
 import { LocationChip } from "@/components/shell/LocationChip";
 import { BandTitle, ScreenBand } from "@/components/shell/ScreenBand";
 import { SegRow } from "@/components/ui/SegRow";
@@ -239,6 +240,7 @@ export function MeView({
         <section aria-label={t.remembers}>
           <StandingFactsPanel isSignedIn={signedIn} learnPreferences={settings?.preferenceLearningEnabled ?? false} lang={lang} />
         </section>
+        <PhotoCredits lang={lang} />
         </div>
         </div>
 
