@@ -21,7 +21,7 @@ import { aheadBounds, REAIM_MAX_ZOOM } from "@/lib/map/route-ahead";
 import { WALK_FOLLOW_ZOOM } from "@/lib/walk/walk-cadence";
 import { useIsPhone } from "@/lib/hooks/useIsPhone";
 import { CurrentPositionMarker } from "@/components/map/CurrentPositionMarker";
-import { MapMarkers } from "@/components/map/MapMarkers";
+import { MapMarkers, type StopFocus } from "@/components/map/MapMarkers";
 import { OptionPreviewLines, type PreviewRoute } from "@/components/map/OptionPreviewLines";
 import { ExtraAttribution } from "@/components/map/ExtraAttribution";
 import { PoiCallouts } from "@/components/map/PoiCallouts";
@@ -102,6 +102,10 @@ export interface MapViewProps {
   fitPath?: Coordinates[];
   /** The screen's language, for the labels on the map's own controls. */
   lang?: "he" | "en";
+  /** Pan to this stop and open its popup (a new `seq` repeats it). */
+  focusStop?: StopFocus | null;
+  /** A stop's popup closed (by the walker, or because another opened). */
+  onStopPopupClose?: (waypointId: string) => void;
 }
 
 function MapViewport({ center, zoom, focusTick = 0 }: { center: Coordinates; zoom: number; focusTick?: number }) {
@@ -298,6 +302,8 @@ export default function MapView({
   addedIds,
   fitPath,
   lang,
+  focusStop,
+  onStopPopupClose,
 }: MapViewProps) {
   const isPhone = useIsPhone();
   const theme = useResolvedTheme();
@@ -347,6 +353,8 @@ export default function MapView({
         onRemoveStop={onRemoveStop}
         visitedIds={visitedIds}
         lang={lang}
+        focusStop={focusStop}
+        onPopupClose={onStopPopupClose}
       />
       <PreviewMarkers places={previewPlaces ?? []} />
       <RecommendedLayer onAddToWalk={onAddToWalk} addedIds={addedIds} />

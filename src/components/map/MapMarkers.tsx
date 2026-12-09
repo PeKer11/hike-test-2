@@ -1,8 +1,10 @@
 "use client";
 
 import L from "leaflet";
-import { Marker, Popup, Tooltip } from "react-leaflet";
+import { useEffect, useRef } from "react";
+import { Marker, Popup, Tooltip, useMap } from "react-leaflet";
 
+import { DistanceFromYou } from "@/components/map/DistanceFromYou";
 import { canRemoveStop, pinHint, removeStopLabel } from "@/components/map/pin-hint";
 import { isGpsDebugOn } from "@/lib/geo/gps-debug";
 import type { Waypoint } from "@/lib/types";
@@ -26,6 +28,16 @@ interface MapMarkersProps {
   visitedIds?: string[];
   /** The walker's language for the pin hint; English when absent. */
   lang?: string;
+  /** Pan to this stop and open its popup (a new `seq` repeats it). */
+  focusStop?: StopFocus | null;
+  /** A stop's popup closed. */
+  onPopupClose?: (waypointId: string) => void;
+}
+
+/** A request to show one stop: the map pans to it (keeping its zoom) and opens the stop's own popup. */
+export interface StopFocus {
+  id: string;
+  seq: number;
 }
 
 function createMarkerIcon(label: string, pinned: boolean, finish: boolean) {
@@ -38,6 +50,19 @@ function createMarkerIcon(label: string, pinned: boolean, finish: boolean) {
   });
 }
 
+/** Pans the map to the focused stop (keeping the zoom) and opens that stop's own popup. */
+function StopFocuser({ focus, markers }: { focus: StopFocus; markers: { current: Map<string, L.Marker> } }) {
+  const map = useMap();
+  useEffect(() => {
+    const marker = markers.current.get(focus.id);
+    if (!marker) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    map.panTo(marker.getLatLng(), { animate: !reduce });
+    marker.openPopup();
+  }, [focus, map, markers]);
+  return null;
+}
+
 export function MapMarkers({
   waypoints,
   pinnedIds = [],
@@ -45,9 +70,13 @@ export function MapMarkers({
   onRemoveStop,
   visitedIds,
   lang = "en",
+  focusStop,
+  onPopupClose,
 }: MapMarkersProps) {
+  const markers = useRef(new Map<string, L.Marker>());
   return (
     <>
+      {focusStop ? <StopFocuser focus={focusStop} markers={markers} /> : null}
       {waypoints.map((waypoint, index) => {
         const label = waypoint.destination ? "" : String(index + 1); // order of visit; the destination has a flag instead
         const isPinned = pinnedIds.includes(waypoint.id);
@@ -57,14 +86,17 @@ export function MapMarkers({
             key={waypoint.id}
             position={[waypoint.coordinates.lat, waypoint.coordinates.lng]}
             icon={createMarkerIcon(label, isPinned, waypoint.destination === true)}
+            ref={(m) => {
+              if (m) markers.current.set(waypoint.id, m);
+              else markers.current.delete(waypoint.id);
+            }}
             // The popup still opens on the same tap, and that is deliberate:
             // a divIcon has nowhere to put a label, so the popup is the only
             // place the map can say out loud which way the pin just went.
-            eventHandlers={
-              onTogglePin
-                ? { click: () => onTogglePin(waypoint.id) }
-                : undefined
-            }
+            eventHandlers={{
+              ...(onTogglePin ? { click: () => onTogglePin(waypoint.id) } : {}),
+              ...(onPopupClose ? { popupclose: () => onPopupClose(waypoint.id) } : {}),
+            }}
           >
             {/* Always-on label beside the marker: "E – <place name>". */}
             <Tooltip permanent direction="right" offset={[18, -28]} opacity={0.95}>
@@ -75,6 +107,7 @@ export function MapMarkers({
             <Popup>
               <div className="space-y-1">
                 <div className="text-sm font-semibold">{waypoint.name}</div>
+                <DistanceFromYou at={waypoint.coordinates} />
                 {onTogglePin && (
                   <div data-testid="pin-hint" className="text-[13px] text-amber-700">
                     {pinHint(lang, isPinned)}

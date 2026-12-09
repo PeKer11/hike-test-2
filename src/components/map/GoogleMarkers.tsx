@@ -3,6 +3,7 @@
 import { AdvancedMarker, InfoWindow, useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
 import { useEffect, useRef, useState } from "react";
 
+import { DistanceFromYou } from "@/components/map/DistanceFromYou";
 import { canRemoveStop, pinHint, removeStopLabel } from "@/components/map/pin-hint";
 import { isGpsDebugOn } from "@/lib/geo/gps-debug";
 import { calloutHtml } from "@/components/map/PoiCallouts";
@@ -25,6 +26,8 @@ export function GoogleStopMarkers({
   nextStopId,
   lang = "en",
   finishStopId,
+  focusStop,
+  onPopupClose,
 }: {
   /** The walk ends at this stop: its pin carries the flag. */
   finishStopId?: string;
@@ -37,10 +40,26 @@ export function GoogleStopMarkers({
   /** Walking: only this stop shows its name (null = none). Undefined = every stop is labelled. */
   nextStopId?: string | null;
   lang?: string;
+  /** Pan to this stop and open its info window (a new `seq` repeats it). */
+  focusStop?: { id: string; seq: number } | null;
+  /** A stop's info window closed. */
+  onPopupClose?: (waypointId: string) => void;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const open = waypoints.find((w) => w.id === openId);
   const openIndex = open ? waypoints.indexOf(open) : -1;
+  const map = useMap();
+  useEffect(() => {
+    if (!focusStop || !map) return;
+    const target = waypoints.find((w) => w.id === focusStop.id);
+    if (!target) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) map.setCenter(target.coordinates);
+    else map.panTo(target.coordinates);
+    setOpenId(target.id);
+    // Only a new request moves the map; the stops list changing underneath must not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusStop, map]);
 
   return (
     <>
@@ -74,9 +93,10 @@ export function GoogleStopMarkers({
         );
       })}
       {open ? (
-        <InfoWindow position={open.coordinates} pixelOffset={[OFFSET.width, OFFSET.height]} onCloseClick={() => setOpenId(null)}>
+        <InfoWindow position={open.coordinates} pixelOffset={[OFFSET.width, OFFSET.height]} onCloseClick={() => { setOpenId(null); onPopupClose?.(open.id); }}>
           <div className="space-y-1">
             <div className="text-sm font-semibold">{open.name}</div>
+            <DistanceFromYou at={open.coordinates} />
             {onTogglePin ? (
               <div data-testid="pin-hint" className="text-[13px] text-amber-700">
                 {pinHint(lang, pinnedIds.includes(open.id))}
@@ -141,6 +161,7 @@ export function GooglePreviewMarkers({ places }: { places: Attraction[] }) {
         <InfoWindow position={open.coordinates} pixelOffset={[0, -12]} onCloseClick={() => setOpenId(null)}>
           <div className="space-y-1">
             <div className="text-sm font-semibold">{open.name}</div>
+            <DistanceFromYou at={open.coordinates} />
             <div className="text-[13px] text-amber-700">Candidate stop — not in your walk yet</div>
             <div className="text-[13px] text-charcoal/80">
               {open.coordinates.lat.toFixed(5)}, {open.coordinates.lng.toFixed(5)}

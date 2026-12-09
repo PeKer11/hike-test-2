@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { GROUPS, type Group } from "@/components/map/top-rated-groups";
+import { DistanceFromYou } from "@/components/map/DistanceFromYou";
 import { GooglePlaceCard } from "@/components/map/GooglePlaceCard";
 import { CheckIcon, PlusIcon, StarIcon } from "@/components/ui/icons";
 import { distanceM } from "@/lib/places/match";
@@ -281,6 +282,7 @@ export function GoogleRecommendedLayer({ enabled, showAll = false, onNote, onAdd
         <InfoWindow position={{ lat: open.lat, lng: open.lng }} pixelOffset={[0, -16]} onCloseClick={() => { setOpenKey(null); setReviewsFor(null); }}>
           <div dir={lang === "he" ? "rtl" : "ltr"} className="space-y-1" style={{ minWidth: 240 }}>
             <div className="text-sm font-semibold">{open.name}</div>
+            <DistanceFromYou at={{ lat: open.lat, lng: open.lng }} />
             <div className="text-[13px] text-charcoal/80">
               {GROUPS[open.group].label}
               {open.rating !== undefined ? (

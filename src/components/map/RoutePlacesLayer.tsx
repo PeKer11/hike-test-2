@@ -4,6 +4,7 @@ import { AdvancedMarker, InfoWindow, useMap } from "@vis.gl/react-google-maps";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { DistanceFromYou } from "@/components/map/DistanceFromYou";
 import { CheckIcon, FoodIcon, HolyIcon, MuseumIcon, PinIcon, PlusIcon, TreeIcon, ViewpointIcon } from "@/components/ui/icons";
 import { clusterPlaces, labelledKeys, pickPlaces, shortName } from "@/lib/map/place-clusters";
 import { distanceM, namesOverlap } from "@/lib/places/match";
@@ -334,6 +335,7 @@ export function RoutePlacesLayer({ enabled, routePlaces = [], ratedSpots = [], o
         <InfoWindow position={{ lat: open.lat, lng: open.lng }} pixelOffset={[0, -16]} onCloseClick={() => setOpenKey(null)}>
           <div dir={lang === "he" ? "rtl" : "ltr"} className="space-y-1" style={{ minWidth: 200 }}>
             <div className="text-sm font-semibold">{open.name}</div>
+            <DistanceFromYou at={{ lat: open.lat, lng: open.lng }} />
             {open.source === "route" ? (
               <div className="text-[13px] text-charcoal/80">
                 {(t.kinds as Record<string, string>)[open.attraction.category] ?? t.kinds.landmark} · {open.offRouteM ? t.off(open.offRouteM) : t.onRoute}

@@ -1,5 +1,6 @@
 "use client";
 
+import { DistanceFromYou } from "@/components/map/DistanceFromYou";
 import L from "leaflet";
 import { useState } from "react";
 import { Marker, Popup, useMap } from "react-leaflet";
@@ -156,6 +157,7 @@ export function RecommendedLayer({ onAddToWalk, addedIds = [] }: { onAddToWalk?:
           <Popup>
             <div className="space-y-1">
               <div className="text-sm font-semibold">{p.name}</div>
+              <DistanceFromYou at={{ lat: p.lat, lng: p.lng }} />
               <div className="text-[13px] text-charcoal/80">Notable place · {p.kind}</div>
               <a className="text-[13px] underline" href={`https://www.wikidata.org/wiki/${p.id}`} target="_blank" rel="noreferrer">
                 Source: Wikidata
@@ -171,6 +173,7 @@ export function RecommendedLayer({ onAddToWalk, addedIds = [] }: { onAddToWalk?:
           <Popup>
             <div className="space-y-1">
               <div className="text-sm font-semibold">{p.name}</div>
+              <DistanceFromYou at={{ lat: p.lat, lng: p.lng }} />
               <div className="text-[13px] text-charcoal/80">{p.supporters === 1 ? "Recommended by a Traike user" : `Recommended by ${p.supporters} Traike users`}</div>
               {p.tags.length ? <div className="text-[13px] text-charcoal/80">{p.tags.join(" · ")}</div> : null}
               {p.reviews.map((r, i) => (

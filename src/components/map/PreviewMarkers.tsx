@@ -3,6 +3,7 @@
 import L from "leaflet";
 import { Marker, Popup } from "react-leaflet";
 
+import { DistanceFromYou } from "@/components/map/DistanceFromYou";
 import type { Attraction } from "@/lib/types";
 
 interface PreviewMarkersProps {
@@ -30,6 +31,7 @@ export function PreviewMarkers({ places }: PreviewMarkersProps) {
           <Popup>
             <div className="space-y-1">
               <div className="text-sm font-semibold">{place.name}</div>
+              <DistanceFromYou at={place.coordinates} />
               <div className="text-[13px] text-amber-700">
                 Candidate stop — not in your walk yet
               </div>
