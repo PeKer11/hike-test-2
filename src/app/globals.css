@@ -903,6 +903,8 @@ button.tk-stop-main { cursor: pointer; }
 .tk-wcards + *, .tk-wcards { color: var(--tk-pg-ink); }
 [data-view="walks"] .tk-bar { margin-block: 4px; }
 .tk-me section { margin: 18px 16px 0; overflow: hidden; border: 2px solid var(--tk-edge); border-radius: 16px; background: var(--tk-card2); color: var(--tk-card2-ink); }
+/* A section whose panel has nothing to show (e.g. nothing remembered yet) draws no empty frame. */
+.tk-me section:empty { display: none; }
 .tk-me section > .tk-bar { min-height: 0; padding: 12px 16px 4px; border: 0; border-radius: 0; background: transparent; font-family: var(--tk-disp); font-size: 24px; font-weight: 700; line-height: 1.05; letter-spacing: 0.01em; }
 .tk-me section .tk-row { border-bottom-color: var(--tk-card2-line); color: var(--tk-card2-ink); }
 .tk-me .tk-btn-secondary { color: var(--tk-btn2-ink); }
