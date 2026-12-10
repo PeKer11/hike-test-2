@@ -48,80 +48,24 @@ describe("Home", () => {
   });
 });
 
-// The hero picture. The phone look is approved and must not move; tablet and desktop get a sharp landscape.
-function heroImages(file: string): HTMLImageElement[] {
-  return [...document.querySelectorAll<HTMLImageElement>("header img[aria-hidden='true']")].filter((img) =>
-    decodeURIComponent(img.getAttribute("src") ?? "").includes(file),
-  );
-}
-
-describe("Home hero picture", () => {
-  it("keeps the approved portrait pair for phones, hidden from md up", () => {
+describe("Home look (round 33)", () => {
+  it("has no hero photo: the plan strip is the one action block", () => {
     setup();
-    const [day, night, ...more] = heroImages("/images/traike/home-forest-v2.jpg");
-    expect(more).toHaveLength(0);
-    for (const img of [day, night]) {
-      expect(img.getAttribute("sizes")).toBe("100vw");
-      expect(img.className).toContain("object-cover");
-      expect(img.className).toContain("object-[50%_38%]");
-    }
-    expect(day.className).toContain("dark:hidden");
-    expect(day.className).toContain("md:hidden");
-    expect(night.className).toMatch(/(^|\s)hidden(\s|$)/);
-    expect(night.className).toContain("max-md:dark:block");
+    expect(document.querySelector("header")).toBeNull();
+    expect(document.querySelector("section.r33-strip")).toBeTruthy();
   });
 
-  it("serves a sharp wide landscape from md up only, mirrored for Hebrew", () => {
+  it("shows the vibe carousel only when signed in, in the approved order", () => {
     setup();
-    const wide = heroImages("/images/traike/home-forest-wide.jpg");
-    expect(wide).toHaveLength(1);
-    expect(wide[0].className).toMatch(/(^|\s)hidden(\s|$)/);
-    expect(wide[0].className).toContain("md:block");
-    expect(wide[0].className).toContain("rtl:-scale-x-100");
-    expect(wide[0].getAttribute("sizes")).toContain("calc(100vw - 72px)");
+    expect(screen.queryByTestId("home-vibes")).toBeNull();
+    cleanup();
+    render(<HomeView greetingName={null} lang="he" bridge={new PlannerBridge()} walkLive={false} signedIn onNavigate={vi.fn()} />);
+    const banners = [...screen.getByTestId("home-vibes").querySelectorAll("button")].map((b) => b.textContent);
+    expect(banners).toEqual(["תצפיות ונוף", "אוכל ושווקים", "אתרי חובה", "טבע ופארקים", "פינות נסתרות"]);
   });
+});
 
-  it("?homebg=forward swaps only the phone picture", () => {
-    window.history.replaceState(null, "", "/app?homebg=forward");
-    setup();
-    expect(heroImages("/images/traike/home-forest-forward.jpg")).toHaveLength(2);
-    expect(heroImages("/images/traike/home-forest-v2.jpg")).toHaveLength(0);
-    expect(heroImages("/images/traike/home-forest-wide.jpg")).toHaveLength(1);
-  });
-
-  it("?homebg=city is unchanged: its own pair at every width, no wide picture", () => {
-    window.history.replaceState(null, "", "/app?homebg=city");
-    setup();
-    expect(heroImages("/images/traike/home-city.jpg")[0].className).not.toContain("md:hidden");
-    expect(heroImages("/images/traike/home-city-night.jpg")[0].className).toContain("dark:block");
-    expect(heroImages("/images/traike/home-forest-wide.jpg")).toHaveLength(0);
-  });
-
-  it("puts the numbers and the button on the end side from md, clear of the traveler, and keeps the phone block as it was", () => {
-    setup();
-    const button = screen.getByRole("button", { name: /Plan my walk/ });
-    const block = button.parentElement as HTMLElement;
-    // Phone: the same block as before. md and up: the end side of the band (mirrored with the picture in Hebrew), 440px wide.
-    expect(block.className).toContain("mt-4");
-    for (const c of ["md:ms-auto", "md:mt-auto", "md:max-w-[440px]"]) expect(block.className).toContain(c);
-    // The header column is the shared page column, a flex column from md so the block can sit at the bottom.
-    expect(document.querySelector("header > div.relative")?.className).toContain("tk-page");
-  });
-
-  it("?homebg=city keeps its own 560px column and block at every width", () => {
-    window.history.replaceState(null, "", "/app?homebg=city");
-    setup();
-    const block = screen.getByRole("button", { name: /Plan my walk/ }).parentElement as HTMLElement;
-    expect(block.className).not.toContain("md:ms-auto");
-    expect(document.querySelector("header > div.relative")?.className).toContain("max-w-[560px]");
-  });
-
-  it("lays the content out in the page column", () => {
-    setup();
-    const content = document.querySelector("section[aria-label]")?.closest("div.tk-page");
-    expect(content).toBeTruthy();
-  });
-
+describe("Home pictures", () => {
   it("ships the wide picture big enough to stay sharp and small enough to load", () => {
     // Read the JPEG's frame header: no image library needed.
     const size = (file: string) => {

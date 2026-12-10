@@ -304,13 +304,20 @@ export function HomeView({
         {incomingRequest ? contextRow(socialCopy[lang].wantsToWalk(incomingRequest.otherName)) : walkingNames.length > 0 ? contextRow(socialCopy[lang].friendsWalking(walkingNames.join(lang === "he" ? " ו" : ", "))) : null}
 
         <section aria-label={t.recent}>
-          <div className="r33-sec">
-            <h2>{signedIn ? t.recent : t.myWalks}</h2>
-            <button type="button" onClick={() => onNavigate("walks")} className="r33-all">
-              {signedIn ? t.allWalks : null}
-              {chevron}
+          {signedIn ? (
+            <div className="r33-sec">
+              <h2>{t.recent}</h2>
+              <button type="button" onClick={() => onNavigate("walks")} className="r33-all">
+                {t.allWalks}
+                {chevron}
+              </button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => onNavigate("walks")} className="r33-sec w-full text-start">
+              <h2>{t.myWalks}</h2>
+              <span className="r33-all" aria-hidden>{chevron}</span>
             </button>
-          </div>
+          )}
           {signedIn ? (
             <div className="r33-list">
               {recent.map((w) => (
