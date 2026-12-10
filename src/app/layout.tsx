@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Assistant, Fraunces, Frank_Ruhl_Libre, Heebo, Karantina, Manrope, Playpen_Sans_Hebrew, Rubik, Secular_One } from "next/font/google";
+import { Alef, Assistant, Fraunces, Frank_Ruhl_Libre, Heebo, Jost, Karantina, Manrope, Playpen_Sans_Hebrew, Rubik, Secular_One } from "next/font/google";
 import { ThemeSync } from "@/components/theme/ThemeSync";
 import { THEME_INIT_SCRIPT } from "@/lib/theme/theme";
 import "./globals.css";
@@ -27,6 +27,10 @@ const frank = Frank_Ruhl_Libre({ subsets: ["hebrew", "latin"], variable: "--font
 const karantina = Karantina({ weight: "700", subsets: ["hebrew", "latin"], variable: "--font-karantina", display: "swap" });
 const rubik = Rubik({ weight: "900", subsets: ["hebrew", "latin"], variable: "--font-rubik", display: "swap" });
 const playpen = Playpen_Sans_Hebrew({ weight: "700", subsets: ["hebrew", "latin"], variable: "--font-playpen", display: "swap", adjustFontFallback: false });
+
+// Round 33 look: Jost for numbers, the TRAIKE word mark and English banner captions; Alef 700 for Hebrew banner captions.
+const jost = Jost({ weight: ["400", "500", "600"], subsets: ["latin"], variable: "--font-jost", display: "swap" });
+const alef = Alef({ weight: "700", subsets: ["hebrew", "latin"], variable: "--font-alef", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Traike — Your Personal Hiking Companion",
@@ -58,7 +62,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body
-        className={`${heebo.variable} ${secular.variable} ${fraunces.variable} ${manrope.variable} ${assistant.variable} ${frank.variable} ${karantina.variable} ${rubik.variable} ${playpen.variable} antialiased`}
+        className={`${heebo.variable} ${secular.variable} ${fraunces.variable} ${manrope.variable} ${assistant.variable} ${frank.variable} ${karantina.variable} ${rubik.variable} ${playpen.variable} ${jost.variable} ${alef.variable} antialiased`}
       >
         <ThemeSync />
         {children}

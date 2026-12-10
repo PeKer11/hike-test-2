@@ -11,7 +11,21 @@ export function LiveDot({ className = "" }: { className?: string }) {
 
 export const NAV_ICONS = { home: HomeIcon, plan: PlanIcon, walk: WalkIcon, walks: WalksIcon, me: PersonIcon } as const;
 
-/** Phone bottom bar (round 13): Home, Plan, Walk, Walks, Me. The tab for the screen you are on is filled pine. */
+/** Round 33 tab-bar glyphs (24px, stroke 1.6, drawn by the stylesheet). The desktop rail keeps NAV_ICONS. */
+const BAR_PATHS = {
+  home: <path d="M4 10.5 12 4l8 6.5V20H4z" />,
+  plan: <path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z" />,
+  walk: <path d="M12 3l7 17-7-4-7 4z" />,
+  walks: <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" />,
+  me: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />
+    </>
+  ),
+} as const;
+
+/** Phone bottom bar: Home, Plan, Walk, Walks, Me. Light bar, a hairline on top; the current tab has a wash pill behind an accent icon. */
 export function TabBar({
   view,
   lang,
@@ -27,20 +41,18 @@ export function TabBar({
 }) {
   const current = navFor(view);
   return (
-    <nav
-      aria-label="App"
-      className="tk-navfill fixed inset-x-0 bottom-0 z-[1000] grid grid-cols-5 gap-1 border-t-2 border-[var(--tk-edge)] bg-[var(--tk-dock)] p-1 pb-[max(4px,env(safe-area-inset-bottom))] lg:hidden"
-    >
+    <nav aria-label="App" className="r33-tabs lg:hidden">
       {NAV_ITEMS.map((i) => {
-        const Icon = NAV_ICONS[i.id];
         const on = current === i.id;
         return (
-          <button key={i.id} type="button" onClick={() => onNavigate(navTarget(i.id, walkLive))} aria-current={on ? "page" : undefined} className="tk-tab">
-            <Icon />
+          <button key={i.id} type="button" onClick={() => onNavigate(navTarget(i.id, walkLive))} aria-current={on ? "page" : undefined} className="r33-tab">
+            <i>
+              <svg viewBox="0 0 24 24" aria-hidden>{BAR_PATHS[i.id]}</svg>
+            </i>
             {i[lang]}
-            {i.id === "walk" && walkLive ? <LiveDot className="end-[30%] top-1.5" /> : null}
+            {i.id === "walk" && walkLive ? <LiveDot className="end-[28%] top-1" /> : null}
             {i.id === "walks" && friendBadge > 0 ? (
-              <span className="absolute end-[22%] top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-terra px-1 text-[13px] font-semibold leading-none text-on-accent">
+              <span className="absolute end-[20%] top-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-terra px-1 text-[15px] font-semibold leading-none text-on-accent">
                 {friendBadge}
               </span>
             ) : null}

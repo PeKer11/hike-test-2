@@ -933,3 +933,83 @@ button.tk-stop-main { cursor: pointer; }
 .tk-banner { display: flex; align-items: center; gap: 12px; padding: 14px; }
 .tk-btn-ink { background: var(--tk-sel); color: var(--tk-on-sel); border-color: var(--tk-edge); box-shadow: 0 4px 0 var(--tk-edge); }
 .tk-btn-ink:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--tk-edge); }
+
+/* ============================================================================
+   Round 33 look (phase 1: shell + Home). Light, warm; night swaps the tokens.
+   Used by Home (.r33-home) and the tab bar (.r33-tabs).
+   ============================================================================ */
+:root {
+  --r-ground: #FBF9F4;
+  --r-ink: #1F1B16;
+  --r-muted: #6B645A;
+  --r-line: #E2DDD3;
+  --r-accent: #D4421A;
+  --r-wash: #FBE7DD;
+  --r-tabbar: #FFFFFF;
+  --r-tab-on: #D4421A;
+}
+:root[data-theme="dark"] {
+  --r-ground: #1B1815;
+  --r-ink: #F2EDE4;
+  --r-muted: #A89F92;
+  --r-line: #36302A;
+  --r-wash: #3A2319;
+  --r-tabbar: #1F1C18;
+  --r-tab-on: #F07A50;
+}
+.r33-home {
+  --pw: min(100vw, 560px);
+  --gut: min(calc(var(--pw) * .0616), 34px);
+  background: var(--r-ground);
+  color: var(--r-ink);
+  font-family: var(--font-heebo), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+@media (min-width: 1024px) { .r33-home { --pw: min(calc(100vw - 72px), 560px); } }
+.r33-col { max-width: 560px; margin-inline: auto; padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+.r33-top { direction: ltr; display: flex; justify-content: space-between; align-items: center; height: 44px; padding: 0 var(--gut); margin-top: calc(env(safe-area-inset-top, 0px) + 14px); }
+.r33-wm { font: 500 16px/1 var(--font-jost), sans-serif; letter-spacing: .4em; }
+.r33-city { display: inline-flex; align-items: center; gap: 8px; height: 44px; min-width: 44px; max-width: 64%; font-size: 17px; font-weight: 500; background: none; border: 0; color: inherit; cursor: pointer; }
+.r33-city span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r33-city svg, .r33-all svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.r33-hello { padding: 10px var(--gut) 0; font-size: 32px; font-weight: 500; line-height: 1.2; }
+.r33-q { padding: 20px var(--gut) 0; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.r33-rail { display: flex; gap: 12px; margin-top: 10px; padding: 0 var(--gut); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--gut); scrollbar-width: none; }
+.r33-rail::-webkit-scrollbar { display: none; }
+.r33-ban { position: relative; flex: none; width: calc(var(--pw) - var(--gut) - 40px); height: 184px; border: 0; border-radius: 10px; overflow: hidden; display: grid; place-items: center; background: #EEEBE4; cursor: pointer; scroll-snap-align: start; color: #fff; }
+.r33-ban img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: saturate(1.08); }
+.r33-ban::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse 62% 46% at 50% 50%, rgba(20,12,4,.4), rgba(20,12,4,.1) 100%); }
+.r33-ban span { position: relative; z-index: 1; font: 700 32px/1.2 var(--font-alef), sans-serif; letter-spacing: .09em; padding: 0 .59em 0 .5em; text-align: center; text-shadow: 0 2px 18px rgba(0,0,0,.55), 0 1px 3px rgba(0,0,0,.35); }
+.r33-en .r33-ban span { font: 600 24px/1.2 var(--font-jost), sans-serif; letter-spacing: .16em; text-transform: uppercase; padding: 0 .5em 0 .66em; }
+.r33-prog { position: relative; height: 1px; margin: 18px var(--gut) 0; background: var(--r-line); }
+.r33-prog::after { content: ""; position: absolute; inset-inline-start: 0; top: -1px; width: 20%; height: 2px; background: var(--r-accent); }
+.r33-strip { margin-top: 24px; background: #D4421A; color: #fff; height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 var(--gut); }
+.r33-strip p { font-size: clamp(16px, calc(var(--pw) * .046), 18px); font-weight: 500; white-space: nowrap; }
+.r33-pill { flex: none; height: 48px; border: 0; border-radius: 24px; background: #FBF9F4; color: #1F1B16; display: inline-flex; align-items: center; gap: 9px; padding: 0 18px; font: 600 17px/1 var(--font-heebo), sans-serif; white-space: nowrap; cursor: pointer; }
+.r33-pill svg { fill: none; stroke: #D4421A; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.r33-en .r33-pill svg, .r33-en .r33-all svg { transform: scaleX(-1); }
+.r33-sec { display: flex; justify-content: space-between; align-items: center; min-height: 44px; margin-top: 30px; padding: 0 var(--gut); }
+.r33-sec h2 { font-size: 22px; font-weight: 700; }
+.r33-all { display: inline-flex; align-items: center; gap: 8px; height: 44px; min-width: 44px; font-size: 16px; color: inherit; background: none; border: 0; cursor: pointer; white-space: nowrap; }
+.r33-list { padding: 0 var(--gut); }
+.r33-row { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 12px; min-height: 78px; padding: 0; border: 0; border-top: 1px solid var(--r-line); background: none; color: inherit; text-align: start; cursor: pointer; font: inherit; }
+.r33-row .t { min-width: 0; }
+.r33-row .t b { display: block; font-size: 19px; font-weight: 500; line-height: 1.3; }
+.r33-row .t span { display: block; font-size: 16px; color: var(--r-muted); }
+.r33-km { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; flex: none; direction: ltr; }
+.r33-km b { font: 400 34px/1 var(--font-jost), sans-serif; }
+.r33-km i { font-style: normal; font-size: 16px; color: var(--r-muted); }
+.r33-km.xl b { font-size: clamp(48px, calc(var(--pw) * .1436), 56px); }
+.r33-empty { border-top: 1px solid var(--r-line); padding: 22px 0; font-size: 18px; color: var(--r-muted); }
+.r33-ctx { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; margin-top: 24px; padding: 0 var(--gut); background: none; border: 0; color: inherit; text-align: start; font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; }
+.r33-stats { margin-top: 26px; background: var(--r-wash); padding: 30px var(--gut); display: flex; justify-content: space-between; align-items: center; }
+.r33-stats p { font-size: 18px; line-height: 1.65; }
+.r33-stats p b { font: 400 23px/1 var(--font-jost), sans-serif; margin-inline-end: 4px; }
+.r33-stats { margin-top: 42px; padding-top: 44px; padding-bottom: 44px; }
+
+.r33-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000; display: flex; padding: 8px 6px env(safe-area-inset-bottom); min-height: 84px; background: var(--r-tabbar); border-top: 1px solid var(--r-line); }
+.r33-tab { --tk-nav-fill: var(--r-tabbar); position: relative; flex: 1; min-width: 0; min-height: 60px; display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0; color: var(--r-muted); font: 400 15px/1.2 var(--font-heebo), sans-serif; white-space: nowrap; cursor: pointer; }
+.r33-tab i { width: 56px; height: 32px; border-radius: 16px; display: grid; place-items: center; }
+.r33-tab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.r33-tab[aria-current="page"] { color: var(--r-ink); font-weight: 600; }
+.r33-tab[aria-current="page"] i { background: var(--r-wash); color: var(--r-tab-on); }
