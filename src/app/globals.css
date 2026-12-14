@@ -1036,6 +1036,10 @@ button.tk-stop-main { cursor: pointer; }
 .r34-splash { position: fixed; inset: 0; z-index: 3000; overflow: hidden; background: radial-gradient(130% 75% at 50% 32%, #E2582D 0%, #D4421A 55%, #BF3814 100%); transition: opacity .45s ease; cursor: pointer; }
 :root[data-theme="dark"] .r34-splash { background: radial-gradient(130% 75% at 50% 32%, #C24A24 0%, #B23A17 55%, #8F2E12 100%); }
 .r34-splash.is-fading { opacity: 0; pointer-events: none; }
+html[data-splash-seen] .r34-splash { display: none; }
+/* CSS-only safety net: if JS never runs, the overlay still leaves by itself. */
+.r34-splash { animation: sp-out .45s ease 2.3s forwards; }
+@keyframes sp-out { to { opacity: 0; visibility: hidden; pointer-events: none; } }
 .r34-splash .sp-art { position: absolute; left: 50%; top: 50%; width: 390px; height: 844px; margin: -422px 0 0 -195px; }
 .r34-splash svg { position: absolute; inset: 0; }
 .sp-fp { fill: #fff; opacity: 0; transform-box: fill-box; transform-origin: center; animation: sp-press .22s cubic-bezier(.2,.9,.3,1) var(--d) forwards, sp-trail .9s ease-in calc(var(--d) + .35s) forwards; }
@@ -1052,8 +1056,11 @@ button.tk-stop-main { cursor: pointer; }
 .sp-halo { fill: #fff; fill-opacity: .22; transform-box: fill-box; transform-origin: center; transform: scale(0); animation: sp-drop .5s ease-out 1.155s forwards; }
 .sp-name { position: absolute; left: 0; right: 0; top: 396px; text-align: center; font: 500 24px/1 var(--font-jost), sans-serif; letter-spacing: .7em; padding-left: .7em; direction: ltr; color: #fff; opacity: 0; animation: sp-open .7s cubic-bezier(.2,.8,.2,1) 1.24s forwards; }
 @keyframes sp-open { to { opacity: 1; letter-spacing: .45em; padding-left: .45em; } }
-/* reduced motion: the final frame, no movement */
-.r34-splash.is-still .sp-fp { animation: none; opacity: var(--o); transform: none; }
-.r34-splash.is-still .sp-stop, .r34-splash.is-still .sp-pin, .r34-splash.is-still .sp-halo { animation: none; opacity: 1; transform: none; }
-.r34-splash.is-still .sp-ring { animation: none; opacity: 0; }
-.r34-splash.is-still .sp-name { animation: none; opacity: 1; letter-spacing: .45em; padding-left: .45em; }
+/* reduced motion: the final frame, no movement, gone after 600 ms */
+@media (prefers-reduced-motion: reduce) {
+  .r34-splash { animation-delay: .6s; }
+  .r34-splash .sp-fp { animation: none; opacity: var(--o); transform: none; }
+  .r34-splash .sp-stop, .r34-splash .sp-pin, .r34-splash .sp-halo { animation: none; opacity: 1; transform: none; }
+  .r34-splash .sp-ring { animation: none; opacity: 0; }
+  .r34-splash .sp-name { animation: none; opacity: 1; letter-spacing: .45em; padding-left: .45em; }
+}

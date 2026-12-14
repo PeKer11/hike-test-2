@@ -9,19 +9,20 @@ export const SPLASH_KEY = "traike.splashSeen";
  * (sessionStorage), about 2.2 s, then it fades out over Home. A tap skips it. With reduced motion: the final frame for 600 ms.
  */
 export function Splash() {
-  const [phase, setPhase] = useState<"off" | "show" | "fade">("off");
-  const [still, setStill] = useState(false);
+  const [phase, setPhase] = useState<"off" | "show" | "fade">("show");
 
+  // Rendered by the server and hidden by CSS before first paint when this session has already seen it (see SPLASH_INIT_SCRIPT).
   useEffect(() => {
-    try {
-      if (window.sessionStorage.getItem(SPLASH_KEY)) return;
-      window.sessionStorage.setItem(SPLASH_KEY, "1");
-    } catch {
+    if (document.documentElement.hasAttribute("data-splash-seen")) {
+      setPhase("off");
       return;
     }
+    try {
+      window.sessionStorage.setItem(SPLASH_KEY, "1");
+    } catch {
+      // blocked: the init script already hid it
+    }
     const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setStill(reduced);
-    setPhase("show");
     const toFade = window.setTimeout(() => setPhase("fade"), reduced ? 600 : 2300);
     return () => window.clearTimeout(toFade);
   }, []);
@@ -35,7 +36,7 @@ export function Splash() {
   if (phase === "off") return null;
   return (
     <div
-      className={`r34-splash${still ? " is-still" : ""}${phase === "fade" ? " is-fading" : ""}`}
+      className={`r34-splash${phase === "fade" ? " is-fading" : ""}`}
       data-testid="splash"
       role="presentation"
       onClick={() => setPhase((p) => (p === "show" ? "fade" : p))}

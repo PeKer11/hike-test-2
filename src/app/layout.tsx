@@ -4,6 +4,8 @@ import { ThemeSync } from "@/components/theme/ThemeSync";
 import { THEME_INIT_SCRIPT } from "@/lib/theme/theme";
 import "./globals.css";
 
+const SPLASH_INIT_SCRIPT = `(function(){try{if(sessionStorage.getItem("traike.splashSeen"))document.documentElement.setAttribute("data-splash-seen","")}catch(e){document.documentElement.setAttribute("data-splash-seen","")}})()`;
+
 const heebo = Heebo({
   subsets: ["hebrew", "latin"],
   variable: "--font-heebo",
@@ -63,6 +65,8 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        {/* Before first paint: this session has already seen the opening (or sessionStorage is blocked), so the splash is hidden by CSS. */}
+        <script dangerouslySetInnerHTML={{ __html: SPLASH_INIT_SCRIPT }} />
       </head>
       <body
         className={`${heebo.variable} ${secular.variable} ${fraunces.variable} ${manrope.variable} ${assistant.variable} ${frank.variable} ${karantina.variable} ${rubik.variable} ${playpen.variable} ${jost.variable} ${alef.variable} ${openSans.variable} antialiased`}

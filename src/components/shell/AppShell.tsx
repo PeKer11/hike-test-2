@@ -150,7 +150,7 @@ function Shell({ greetingName, suggestedPace, suggestedCategories }: AppShellPro
         </ScreenBoundary>
       ) : null}
 
-      {live.walkLive && view !== "walk" && view !== "home" && !live.chatFull && !live.mapFull ? <WalkingBar lang={lang} onBack={() => navigate("walk")} /> : null}
+      {live.walkLive && view !== "walk" && view !== "home" && view !== "plan" && !live.chatFull && !live.mapFull ? <WalkingBar lang={lang} onBack={() => navigate("walk")} /> : null}
       {live.chatFull || live.mapFull ? null : <TabBar view={view} lang={lang} friendBadge={live.friendRequests} walkLive={live.walkLive} onNavigate={navigate} />}
       <Splash />
       <Rail view={view} lang={lang} friendBadge={live.friendRequests} walkLive={live.walkLive} onNavigate={navigate} />
