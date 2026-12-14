@@ -27,6 +27,8 @@ test("the cream UI stays light under forced dark mode", async ({ page }) => {
   });
   await page.goto("/app?view=plan");
   await expect(page.getByRole("button", { name: "Build walking route" })).toBeVisible();
+  // The opening footsteps cover the page for a moment on a first visit; sample after they are gone.
+  await expect(page.getByTestId("splash")).toHaveCount(0);
   // The top of the Plan is the painted header; sample the cream form body below it, at the screen's left edge.
   const painted = luminance(await paintedRgb(page, 4, 600));
   // Cream #fbf8f4 is about 0.97; a repainted card is near black.

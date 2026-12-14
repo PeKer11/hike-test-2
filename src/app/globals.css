@@ -1020,6 +1020,8 @@ button.tk-stop-main { cursor: pointer; }
 .r33-tab[aria-current="page"] { background: var(--wash); color: var(--ink); font-weight: 600; }
 .r33-tab[aria-current="page"] svg { color: var(--tab-on); }
 
+@media (min-width: 1024px) { .r33-tabs { display: none; } }
+
 /* walking bar */
 .r34-mini { position: fixed; left: 12px; right: 12px; bottom: calc(14px + 66px + 8px + env(safe-area-inset-bottom)); z-index: 1000; height: 62px; border-radius: 31px; background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); box-shadow: 0 0 0 .5px rgba(31,27,22,.07), 0 12px 32px -14px rgba(48,32,16,.34); display: flex; align-items: center; gap: 12px; padding: 0 8px; border: 0; color: var(--ink); text-align: start; font-family: var(--font-opensans), sans-serif; cursor: pointer; }
 .r34-mini .r34-thumb { width: 46px; height: 46px; border-radius: 50%; }

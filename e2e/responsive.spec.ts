@@ -82,8 +82,9 @@ for (const vp of WIDTHS) {
         expect(b.width).toBeCloseTo(72, 0);
         expect(b.x).toBeCloseTo(0, 0);
       } else {
-        expect(b.width).toBeCloseTo(vp.width, 0);
-        expect(b.y + b.height).toBeCloseTo(vp.height, 0);
+        // Round 34: a floating capsule, 12px from each side and 14px above the bottom.
+        expect(b.width).toBeCloseTo(vp.width - 24, 0);
+        expect(b.y + b.height).toBeCloseTo(vp.height - 14, 0);
       }
     });
 
