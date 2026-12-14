@@ -152,7 +152,6 @@ function Shell({ greetingName, suggestedPace, suggestedCategories }: AppShellPro
 
       {live.walkLive && view !== "walk" && view !== "home" && view !== "plan" && !live.chatFull && !live.mapFull ? <WalkingBar lang={lang} onBack={() => navigate("walk")} /> : null}
       {live.chatFull || live.mapFull ? null : <TabBar view={view} lang={lang} friendBadge={live.friendRequests} walkLive={live.walkLive} onNavigate={navigate} />}
-      <Splash />
       <Rail view={view} lang={lang} friendBadge={live.friendRequests} walkLive={live.walkLive} onNavigate={navigate} />
     </div>
   );
@@ -161,8 +160,12 @@ function Shell({ greetingName, suggestedPace, suggestedCategories }: AppShellPro
 export function AppShell(props: AppShellProps) {
   // useSearchParams needs a Suspense boundary for prerendering in this Next version.
   return (
-    <Suspense fallback={null}>
-      <Shell {...props} />
-    </Suspense>
+    <>
+      {/* Outside the Suspense boundary so the server renders it: the opening is there from the first byte. */}
+      <Splash />
+      <Suspense fallback={null}>
+        <Shell {...props} />
+      </Suspense>
+    </>
   );
 }
