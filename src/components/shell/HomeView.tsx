@@ -65,6 +65,9 @@ function greetingKey(hour: number): "morning" | "afternoon" | "evening" {
 const ARROW = <path d="M21 6H2M7 1 2 6l5 5" />;
 
 /** The route as a small line on the stone square, drawn from the route's own points (no map tiles). Without a route: the bare square. */
+/** A walk title as shown: the Hebrew auto title joins its parts with a middle dot, which this look does not use. */
+export const plainTitle = (n: string) => n.replace(/\s·\s/g, ", ");
+
 export function RouteThumb({ geometry }: { geometry?: readonly { lat: number; lng: number }[] | null }) {
   let d = "";
   if (geometry && geometry.length >= 2) {
@@ -166,7 +169,6 @@ export function HomeView({
   const greeting = t[greetingKey(hour)];
   const dir = lang === "he" ? "rtl" : "ltr";
   const kmUnit = units === "miles" ? distanceUnitLabel(lang, units) : t.km;
-  const inProgress = walkLive || snapshot !== null;
 
   // The card: the walk in progress if there is one, else the most recent saved walk. Nothing at all if neither exists.
   const last = recent[0] ?? null;
@@ -239,25 +241,11 @@ export function HomeView({
         <h1 className="r33-hello" dir="auto">{greeting}</h1>
 
         <section className="r33-strip" aria-label={t.planMyWalk}>
-          <p>{walkLive ? t.underway : t.whereToday}</p>
-          <button
-            type="button"
-            onClick={() => {
-              if (inProgress) {
-                if (!walkLive && snapshot) bridge.actions?.resumeWalk(snapshot);
-                onNavigate("walk");
-              } else onNavigate("plan");
-            }}
-            className="r33-pill"
-          >
-            <span>{inProgress ? (walkLive ? t.backToWalk : t.continueWalk) : t.planMyWalk}</span>
+          <p>{t.whereToday}</p>
+          <button type="button" onClick={() => onNavigate("plan")} className="r33-pill">
+            <span>{t.planMyWalk}</span>
             <svg aria-hidden width="22" height="12" viewBox="0 0 22 12">{ARROW}</svg>
           </button>
-          {inProgress ? (
-            <button type="button" onClick={() => onNavigate("plan")} className="sr-only">
-              {t.planMyWalk}
-            </button>
-          ) : null}
         </section>
 
         {incomingRequest ? contextRow(socialCopy[lang].wantsToWalk(incomingRequest.otherName)) : walkingNames.length > 0 ? contextRow(socialCopy[lang].friendsWalking(walkingNames.join(lang === "he" ? " ו" : ", "))) : null}
@@ -273,7 +261,7 @@ export function HomeView({
                   {card.live ? arrow : <svg className="r34-tri" width="18" height="20" viewBox="0 0 18 20"><path d="M2 2.2v15.6c0 .9 1 1.5 1.8 1L16.3 11c.7-.5.7-1.5 0-2L3.8 1.2C3 .7 2 1.3 2 2.2z" /></svg>}
                 </span>
               </span>
-              <span className="r34-nm"><bdi>{card.name}</bdi></span>
+              <span className="r34-nm"><bdi>{plainTitle(card.name)}</bdi></span>
               {card.live && card.minLeft !== null && card.kmLeft !== null && card.arrival ? (
                 <span className="r34-nums">
                   <span><b>{timeFmt(card.arrival)}</b><i>{t.arrival}</i></span>

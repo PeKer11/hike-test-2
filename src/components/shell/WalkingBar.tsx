@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { RouteThumb } from "@/components/shell/HomeView";
+import { plainTitle, RouteThumb } from "@/components/shell/HomeView";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
 import { useUnits } from "@/lib/utils/use-units";
 import { loadActiveWalk, type ActiveWalkSnapshot } from "@/lib/walk/active-walk-store";
@@ -40,7 +40,7 @@ export function WalkingBar({ lang, onBack }: { lang: "he" | "en"; onBack: () => 
     <button type="button" onClick={onBack} className="r34-mini" data-testid="walking-bar" aria-label={`${name}, ${t.back}`}>
       <RouteThumb geometry={snap?.geometry} />
       <span className="r34-mini-t">
-        <b><bdi>{name}</bdi></b>
+        <b><bdi>{plainTitle(name)}</bdi></b>
         {line ? <span><bdi>{line}</bdi></span> : null}
       </span>
       <span className="r34-play" aria-hidden>

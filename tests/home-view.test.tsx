@@ -81,10 +81,33 @@ describe("Home look (round 34)", () => {
   it("while a walk is live: back to the walk, and Plan stays reachable", () => {
     const onNavigate = vi.fn();
     render(<HomeView greetingName={null} lang="en" bridge={new PlannerBridge()} walkLive signedIn={false} onNavigate={onNavigate} />);
-    fireEvent.click(screen.getAllByRole("button", { name: /Back to the walk/ })[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Back to the walk/ }));
     expect(onNavigate).toHaveBeenLastCalledWith("walk");
     fireEvent.click(screen.getByRole("button", { name: /^Plan my walk$/ }));
     expect(onNavigate).toHaveBeenLastCalledWith("plan");
+  });
+});
+
+describe("Home last-walk card", () => {
+  it("shows the walk in progress with real stops and resumes it on tap", () => {
+    const a = (id: string, name: string) => ({ id, name, coordinates: { lat: 32.08, lng: 34.77 }, category: "landmark", avgVisitMinutes: 5, tags: {} });
+    const snap = {
+      plan: { orderedAttractions: [a("1", "Park"), a("2", "Cafe"), a("3", "Market")], segments: [], totalDistanceMeters: 900, totalMinutes: 40, feasible: true, droppedAttractions: [] },
+      geometry: [{ lat: 32.07, lng: 34.77 }, { lat: 32.08, lng: 34.78 }],
+      input: {}, visitedIds: ["1"], startedAt: Date.now(), savedAt: Date.now(),
+    };
+    const store = new Map<string, string>([["traike.activeWalk.v1", JSON.stringify(snap)]]);
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+    const bridge = new PlannerBridge();
+    const resumeWalk = vi.fn();
+    bridge.publish({}, undefined, { resumeWalk } as never);
+    const onNavigate = vi.fn();
+    render(<HomeView greetingName={null} lang="en" bridge={bridge} walkLive={false} signedIn={false} onNavigate={onNavigate} />);
+    expect(screen.getByText("1 of 3 stops")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Continue walk/ }));
+    expect(resumeWalk).toHaveBeenCalled();
+    expect(onNavigate).toHaveBeenLastCalledWith("walk");
+    vi.unstubAllGlobals();
   });
 });
 
