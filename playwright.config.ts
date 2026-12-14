@@ -72,7 +72,7 @@ export default defineConfig({
     baseURL: BASE_URL,
     trace: "on-first-retry",
     // The opening footsteps show once per launch; with reduced motion they are one still frame for 600 ms, so the specs start at once.
-    reducedMotion: "reduce",
+    contextOptions: { reducedMotion: "reduce" },
     // Every test starts as a walker who already answered the one-time consent screen, so the modal
     // does not cover the page. consent.spec.ts opts out to test the screen itself.
     storageState: {

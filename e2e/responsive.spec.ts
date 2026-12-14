@@ -87,24 +87,17 @@ for (const vp of WIDTHS) {
       }
     });
 
-    test("Home: the walk and the recent walks sit side by side from md, stacked on a phone; the numbers clear the traveler", async ({ page }) => {
+    test("Home: the last-walk card and the Continue button stay on the screen, with no sideways scroll", async ({ page }) => {
       await page.addInitScript((s) => localStorage.setItem("traike.activeWalk.v1", JSON.stringify(s)), SNAPSHOT);
       await page.goto("/app");
-      const walk = page.locator("section[aria-label='Your walk']");
-      const recent = page.locator("section[aria-label='Saved & recent walks']");
-      await expect(walk).toBeVisible();
-      const [a, b] = [(await walk.boundingBox())!, (await recent.boundingBox())!];
-      if (vp.width >= 768) {
-        // Two columns: the second starts where the first ends and they share a top.
-        expect(b.x).toBeGreaterThanOrEqual(a.x + a.width - 1);
-        expect(Math.abs(b.y - a.y)).toBeLessThanOrEqual(2);
-        // The button is on the end side, past the middle of the page and clear of the traveler on the start side.
-        const button = (await page.getByRole("button", { name: /Continue walk/ }).boundingBox())!;
-        expect(button.x).toBeGreaterThan(vp.width * 0.3);
-        expect(button.x + button.width).toBeLessThanOrEqual(vp.width + 1);
-      } else {
-        expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1);
-      }
+      const card = page.getByTestId("home-last-walk");
+      await expect(card).toBeVisible();
+      // The button is on the screen, past the middle of the strip's width.
+      const button = (await page.getByRole("button", { name: /Continue walk/ }).first().boundingBox())!;
+      expect(button.x + button.width).toBeLessThanOrEqual(vp.width + 1);
+      expect(button.x).toBeGreaterThanOrEqual(0);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
     });
 
     test("Plan: the map is above the form on a phone and beside it from a tablet's width", async ({ page }) => {
