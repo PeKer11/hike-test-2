@@ -5622,7 +5622,7 @@ export function WalkPlannerApp({
             <CollapseIcon className="h-4 w-4" />
           </button>
         ) : null}
-        <div className={`relative z-10 ${walksScreen ? "tk-page" : "mx-auto max-w-[440px]"} ${hubTab && !isSignedIn ? "hidden " : ""}${walkMode ? "flex flex-col gap-[15px]" : `space-y-[15px] px-4 pb-6 ${walksScreen ? "pt-1" : bandScreen ? "pt-0" : ""}`}`}>
+        <div className={`relative z-10 ${walksScreen ? "tk-page" : "mx-auto max-w-[440px]"} ${hubTab && !isSignedIn ? "hidden " : ""}${walkMode ? "flex flex-col gap-[15px]" : `space-y-[15px] px-4 pb-6 ${walksScreen ? "r34-end pt-1" : bandScreen ? "pt-0" : ""}`}`}>
           {!walkMode && !hubTab && !isAdvancedOpen && googleMap && (!view || view === "plan") ? (
             <button
               type="button"
@@ -6734,7 +6734,7 @@ export function WalkPlannerApp({
               {uiLang === "he" ? "חזרה להליכה" : "Back to your walk"}
             </button>
           </div>
-          <div className="tk-page space-y-[15px] px-4 pb-6">
+          <div className="tk-page r34-end space-y-[15px] px-4 pb-6">
             {isSignedIn ? (
               <>
                 <WalksTabs

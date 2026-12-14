@@ -945,6 +945,9 @@ button.tk-stop-main { cursor: pointer; }
   --sh: 0 1px 2px rgba(48,32,16,.05), 0 10px 28px -14px rgba(48,32,16,.20);
   --glass: rgba(255,255,255,.9);
   --tab-on: #D4421A;
+  /* the floating tab bar's footprint from the bottom of the screen; PlannerFrame still reserves 62px + the safe area for the old bar */
+  --r34-bar: calc(14px + 66px + env(safe-area-inset-bottom));
+  --r34-bar-extra: calc(var(--r34-bar) - 62px - env(safe-area-inset-bottom) + 8px);
 }
 :root[data-theme="dark"] {
   --ground: #171513; --card: #221F1B; --stone: #2D2924;
@@ -1021,9 +1024,17 @@ button.tk-stop-main { cursor: pointer; }
 .r33-tab[aria-current="page"] svg { color: var(--tab-on); }
 
 @media (min-width: 1024px) { .r33-tabs { display: none; } }
+/* the planner's scrolling sheets get the extra room, so their last line ends 8px above the floating bar; the map is not touched */
+@media (max-width: 1023px) {
+  body:has(nav.r33-tabs) [data-testid=walk-sheet-body] { padding-bottom: var(--r34-bar-extra); }
+  body:has(nav.r33-tabs) .tk-plan-scroll.is-phone-plan { padding-bottom: var(--r34-bar-extra); }
+  /* Walks lists: clear the tab bar, and the walking bar too while it shows (62px + its 8px gap) */
+  body:has(nav.r33-tabs) .r34-end { padding-bottom: var(--r34-bar-extra); }
+  body:has(.r34-mini) .r34-end { padding-bottom: calc(var(--r34-bar-extra) + 70px); }
+}
 
 /* walking bar */
-.r34-mini { position: fixed; left: 12px; right: 12px; bottom: calc(14px + 66px + 8px + env(safe-area-inset-bottom)); z-index: 1000; height: 62px; border-radius: 31px; background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); box-shadow: 0 0 0 .5px rgba(31,27,22,.07), 0 12px 32px -14px rgba(48,32,16,.34); display: flex; align-items: center; gap: 12px; padding: 0 8px; border: 0; color: var(--ink); text-align: start; font-family: var(--font-opensans), sans-serif; cursor: pointer; }
+.r34-mini { position: fixed; left: 12px; right: 12px; bottom: calc(var(--r34-bar) + 8px); z-index: 1000; height: 62px; border-radius: 31px; background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); box-shadow: 0 0 0 .5px rgba(31,27,22,.07), 0 12px 32px -14px rgba(48,32,16,.34); display: flex; align-items: center; gap: 12px; padding: 0 8px; border: 0; color: var(--ink); text-align: start; font-family: var(--font-opensans), sans-serif; cursor: pointer; }
 .r34-mini .r34-thumb { width: 46px; height: 46px; border-radius: 50%; }
 .r34-mini .r34-thumb svg { transform: scale(.82); transform-origin: center; }
 .r34-mini-t { flex: 1; min-width: 0; }
