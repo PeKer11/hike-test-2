@@ -1,10 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { useStartLabel } from "@/components/shell/LocationChip";
-import { VIBES } from "@/components/route/plan-copy";
-import { THEMES } from "@/components/assistant/AssistantChat";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
 import { useUnits } from "@/lib/utils/use-units";
 import type { PlannerBridge, AppView } from "@/lib/shell/planner-bridge";
@@ -15,96 +13,46 @@ import { presenceEnabled } from "@/lib/social/flag";
 import { fetchWalkingNow } from "@/lib/social/presence";
 import { getMyProfile } from "@/lib/social/profiles";
 import { incomingPending, type WalkRequest } from "@/lib/social/walk-requests";
-import { displayWalkTitle, withWalkClient } from "@/lib/walks/walk-history";
-import { listRunsForWalks, recordRun } from "@/lib/walks/walk-runs";
+import { displayWalkTitle, stopsFromAttractions, titleForWalk, withWalkClient } from "@/lib/walks/walk-history";
+import { recordRun } from "@/lib/walks/walk-runs";
 import type { SavedWalk } from "@/lib/walks/saved-walks";
 
 const COPY = {
   en: {
-    suggestTitle: "Your walk in progress",
+    underway: "Your walk is underway",
     lastTitle: "Last walk",
-    stat: { km: "km", stops: "stops", done: "done" },
-    routeBar: "Your walk",
-    routeLast: "Last walk's stops",
-    start: "Start",
-    next: "Next",
-    passed: "Passed",
-    finish: "Finish",
-    recent: "Saved & recent walks",
-    allWalks: "All walks",
-    walk: "Walk",
-    route: "Route of",
-    stopsWord: "stops",
     morning: "Good morning",
     afternoon: "Good afternoon",
     evening: "Good evening",
-    newRoute: "New route",
-    newRouteCta: "How much time do you have?",
     planMyWalk: "Plan my walk",
     own: "My own walk",
-    noWalks: "No walks yet",
-    myWalks: "My walks",
-    myWalksLine: "Walked and saved",
-    invite: "Invite a friend",
-    inviteLine: "Walk together",
+    around: "What's around",
     continueWalk: "Continue walk",
     backToWalk: "Back to the walk",
     stops: (done: number, total: number) => `${done} of ${total} stops`,
-    stopsLabel: "stops done",
-    resume: "Continue",
-    open: "Open",
-    last: "Last walk",
-    again: "Walk again",
+    stopsOnly: (total: number) => `${total} ${total === 1 ? "stop" : "stops"}`,
+    arrival: "arrival",
     km: "km",
     min: "min",
-    question: "What vibe are you in the mood for?",
     whereToday: "Where to today?",
-    walksWord: "walks",
-    hoursWord: "hours",
-    vibeGroup: "Walk vibe",
   },
   he: {
-    suggestTitle: "ההליכה שלכם בעיצומה",
+    underway: "ההליכה שלכם בעיצומה",
     lastTitle: "ההליכה האחרונה",
-    stat: { km: "ק״מ", stops: "תחנות", done: "הושלמו" },
-    routeBar: "ההליכה שלכם",
-    routeLast: "תחנות ההליכה האחרונה",
-    start: "התחלה",
-    next: "הבאה",
-    passed: "עברתם",
-    finish: "סיום",
-    recent: "שמורים ואחרונים",
-    allWalks: "לכל המסלולים",
-    walk: "צא",
-    route: "מסלול",
-    stopsWord: "תחנות",
     morning: "בוקר טוב",
     afternoon: "צהריים טובים",
     evening: "ערב טוב",
-    newRoute: "מסלול חדש",
-    newRouteCta: "כמה זמן יש לכם?",
     planMyWalk: "תכנן לי הליכה",
     own: "הליכה משלי",
-    noWalks: "עוד אין הליכות",
-    myWalks: "ההליכות שלי",
-    myWalksLine: "מה שהלכתם ושמרתם",
-    invite: "הזמנת חבר",
-    inviteLine: "הולכים ביחד",
+    around: "מה יש סביבי",
     continueWalk: "המשך הליכה",
     backToWalk: "חזרה להליכה",
     stops: (done: number, total: number) => `${done} מתוך ${total} תחנות`,
-    stopsLabel: "תחנות הושלמו",
-    resume: "המשך",
-    open: "פתיחה",
-    last: "ההליכה האחרונה",
-    again: "הולכים שוב",
+    stopsOnly: (total: number) => `${total} תחנות`,
+    arrival: "הגעה",
     km: 'ק"מ',
     min: "דק׳",
-    question: "איזו אווירה מתחשקת לכם?",
     whereToday: "לאן בא לכם היום?",
-    walksWord: "הליכות",
-    hoursWord: "שעות",
-    vibeGroup: "אווירת המסלול",
   },
 } as const;
 
@@ -116,12 +64,34 @@ function greetingKey(hour: number): "morning" | "afternoon" | "evening" {
 
 const ARROW = <path d="M21 6H2M7 1 2 6l5 5" />;
 
-/** Banner order of the approved look; each is the vibe of the same id (its theme id is found by picture name). */
-const BANNER_ORDER = ["viewpoints", "food", "must-see", "nature", "hidden"] as const;
+/** The route as a small line on the stone square, drawn from the route's own points (no map tiles). Without a route: the bare square. */
+export function RouteThumb({ geometry }: { geometry?: readonly { lat: number; lng: number }[] | null }) {
+  let d = "";
+  if (geometry && geometry.length >= 2) {
+    const lat0 = geometry.reduce((n, p) => n + p.lat, 0) / geometry.length;
+    const k = Math.cos((lat0 * Math.PI) / 180);
+    const xs = geometry.map((p) => p.lng * k);
+    const ys = geometry.map((p) => -p.lat);
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    const span = Math.max(maxX - minX, maxY - minY) || 1;
+    const scale = 36 / span; // a 10px margin inside the 56px square
+    const ox = 10 + (36 - (maxX - minX) * scale) / 2;
+    const oy = 10 + (36 - (maxY - minY) * scale) / 2;
+    const step = Math.max(1, Math.floor(geometry.length / 80));
+    const idxs = geometry.map((_, i) => i).filter((i) => i % step === 0 || i === geometry.length - 1);
+    d = idxs.map((j, n) => `${n === 0 ? "M" : "L"}${(ox + (xs[j] - minX) * scale).toFixed(1)} ${(oy + (ys[j] - minY) * scale).toFixed(1)}`).join("");
+  }
+  return (
+    <span className="r34-thumb" data-testid="home-thumb" aria-hidden>
+      {d ? (
+        <svg viewBox="0 0 56 56" width="56" height="56"><path d={d} /></svg>
+      ) : null}
+    </span>
+  );
+}
 
-/** Home (round 33 look): greeting, the vibe carousel, the one plan strip, the saved and recent walks as a price list, and the walker's totals. */
+/** Home (round 34 look): greeting, the one plan strip, the last (or live) walk as one card, and two shortcuts. */
 export function HomeView({
-  greetingName,
   lang,
   bridge,
   walkLive,
@@ -129,12 +99,13 @@ export function HomeView({
   requests = [],
   onNavigate,
 }: {
-  greetingName: string | null;
+  /** Kept for the shell's call; the round 34 greeting carries no name. */
+  greetingName?: string | null;
   lang: "he" | "en";
   bridge: PlannerBridge;
   walkLive: boolean;
   signedIn: boolean;
-  /** Walk-together requests; an incoming one is the first context row. */
+  /** Walk-together requests; an incoming one is a context row under the strip. */
   requests?: readonly WalkRequest[];
   onNavigate: (view: AppView) => void;
 }) {
@@ -142,12 +113,11 @@ export function HomeView({
   const units = useUnits();
   const [snapshot, setSnapshot] = useState<ActiveWalkSnapshot | null>(null);
   const [recent, setRecent] = useState<SavedWalk[]>([]);
-  const [recentReady, setRecentReady] = useState(false);
-  const [totals, setTotals] = useState<{ walks: number; minutes: number; km: number } | null>(null);
   const startLabel = useStartLabel(lang);
   const [hour, setHour] = useState(12);
-  const [socialName, setSocialName] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const [walkingNames, setWalkingNames] = useState<string[]>([]);
+  const exploreAvailable = useSyncExternalStore(bridge.subscribe, () => bridge.getState().exploreAvailable, () => false);
 
   // Read on the client only: the server cannot know the time of day or this device's storage.
   useEffect(() => {
@@ -160,56 +130,31 @@ export function HomeView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  // The last walk the walker started (signed in): one row is enough, the rest is on the Walks tab.
+  useEffect(() => {
     if (!signedIn) return;
     let live = true;
     void withWalkClient(async (client, userId) => {
       const saved = await import("@/lib/walks/saved-walks");
-      // A short page of rows: the last three walks, never the whole history.
       return saved.listMyWalks(client, userId, 3);
     }).then((rows) => {
       if (live && rows) setRecent(rows);
-      if (live) setRecentReady(true);
     });
     return () => {
       live = false;
     };
   }, [signedIn]);
 
-  // The totals block: finished runs of the walker's own walks. Nothing is shown unless it comes from these rows.
-  useEffect(() => {
-    if (!signedIn) return;
-    let live = true;
-    void withWalkClient(async (client, userId) => {
-      const saved = await import("@/lib/walks/saved-walks");
-      const walks = await saved.listMyWalks(client, userId, 200);
-      return listRunsForWalks(client, walks.map((w) => w.id));
-    })
-      .then((runs) => {
-        if (!live || !runs) return;
-        const done = runs.filter((r) => r.finishedAt !== null);
-        setTotals({
-          walks: done.length,
-          minutes: done.reduce((n, r) => n + (r.minutes ?? 0), 0),
-          km: done.reduce((n, r) => n + (r.distanceM ?? 0), 0) / 1000,
-        });
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [signedIn]);
-
-  // The chosen social name wins over the account's first name (never the email).
+  // Friends walking now: only when I share too (no lurking) and the feature is on.
   useEffect(() => {
     if (!signedIn || !socialProfilesEnabled()) return;
     let live = true;
     void withWalkClient((client, userId) => getMyProfile(client, userId)).then((p) => {
-      if (live && p?.status === "ok") {
-        setSocialName(p.profile.displayName);
-        // Friends walking now: only when I share too (no lurking) and the feature is on.
-        if (presenceEnabled() && p.profile.presenceAudience !== "off") {
-          void fetchWalkingNow().then((r) => live && setWalkingNames(r.rows.slice(0, 3).map((x) => x.displayName)));
-        }
+      if (live && p?.status === "ok" && presenceEnabled() && p.profile.presenceAudience !== "off") {
+        void fetchWalkingNow().then((r) => live && setWalkingNames(r.rows.slice(0, 3).map((x) => x.displayName)));
       }
     });
     return () => {
@@ -218,25 +163,68 @@ export function HomeView({
   }, [signedIn]);
 
   const incomingRequest = incomingPending(requests)[0];
-
-  const done = snapshot ? snapshot.visitedIds.length : 0;
-  const total = snapshot ? snapshot.plan.orderedAttractions.length : 0;
-  const inProgress = walkLive || snapshot !== null;
-  const greeting = `${t[greetingKey(hour)]}${socialName ?? greetingName ? `, ${socialName ?? greetingName}` : ""}`;
+  const greeting = t[greetingKey(hour)];
   const dir = lang === "he" ? "rtl" : "ltr";
   const kmUnit = units === "miles" ? distanceUnitLabel(lang, units) : t.km;
-  const hours = totals ? Math.round(totals.minutes / 60) : 0;
+  const inProgress = walkLive || snapshot !== null;
+
+  // The card: the walk in progress if there is one, else the most recent saved walk. Nothing at all if neither exists.
+  const last = recent[0] ?? null;
+  const card = (() => {
+    if (snapshot) {
+      const stops = snapshot.plan.orderedAttractions;
+      const savedMatch = snapshot.walkId ? recent.find((w) => w.id === snapshot.walkId) : undefined;
+      const name = savedMatch
+        ? displayWalkTitle(savedMatch, lang)
+        : titleForWalk(stopsFromAttractions(stops), new Date(snapshot.walkBeganAt ?? snapshot.startedAt), lang);
+      const done = snapshot.visitedIds.length;
+      const total = stops.length;
+      const elapsed = (now - snapshot.startedAt) / 60000 + (snapshot.legOffsetMin ?? 0);
+      const minLeft = Math.max(0, Math.round(snapshot.plan.totalMinutes - elapsed));
+      const metersLeft = snapshot.plan.segments.slice(done).reduce((n, s) => n + s.distanceMeters, 0);
+      return {
+        name,
+        geometry: snapshot.geometry,
+        total,
+        done,
+        pct: total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null,
+        live: walkLive,
+        minLeft,
+        kmLeft: metersLeft / 1000,
+        arrival: new Date(now + minLeft * 60000),
+        snapshot,
+        walk: null as SavedWalk | null,
+      };
+    }
+    if (walkLive) {
+      return { name: t.backToWalk, geometry: null, total: 0, done: 0, pct: null, live: true, minLeft: null, kmLeft: null, arrival: null, snapshot: null, walk: null as SavedWalk | null };
+    }
+    if (last) {
+      return { name: displayWalkTitle(last, lang), geometry: last.geometry ?? null, total: last.stops.length, done: 0, pct: null, live: false, minLeft: null, kmLeft: null, arrival: null, snapshot: null, walk: last };
+    }
+    return null;
+  })();
+
+  const openCard = () => {
+    if (!card) return;
+    if (card.snapshot) {
+      if (!walkLive) bridge.actions?.resumeWalk(card.snapshot);
+      onNavigate("walk");
+    } else if (walkLive) onNavigate("walk");
+    else if (card.walk) {
+      bridge.actions?.walkAgain(card.walk);
+    }
+  };
 
   const contextRow = (text: string) => (
     <button type="button" onClick={() => onNavigate("social")} className="r33-ctx">
       <span>{text}</span>
-      <svg aria-hidden width="8" height="12" viewBox="0 0 8 12" className="r33-all" style={{ width: 8, height: 12 }}><path d="M6.5 1 1.5 6l5 5" /></svg>
+      <svg aria-hidden width="22" height="12" viewBox="0 0 22 12" className="r33-all">{ARROW}</svg>
     </button>
   );
 
-  const chevron = (
-    <svg aria-hidden width="8" height="12" viewBox="0 0 8 12"><path d="M6.5 1 1.5 6l5 5" /></svg>
-  );
+  const arrow = <svg aria-hidden className="r34-arrow" width="22" height="12" viewBox="0 0 22 12">{ARROW}</svg>;
+  const timeFmt = (d: Date) => d.toLocaleTimeString(lang === "he" ? "he-IL" : "en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
 
   return (
     <div dir={dir} className={`r33-home font-app-sans fixed inset-0 z-[900] overflow-y-auto lg:start-[72px]${lang === "en" ? " r33-en" : ""}`}>
@@ -250,37 +238,8 @@ export function HomeView({
         </div>
         <h1 className="r33-hello" dir="auto">{greeting}</h1>
 
-        {signedIn ? (
-          <>
-            <p className="r33-q">{t.question}</p>
-            <div className="r33-rail" role="group" aria-label={t.vibeGroup} data-testid="home-vibes">
-              {BANNER_ORDER.map((id) => {
-                const vibe = VIBES.find((v) => v.id === id);
-                const th = THEMES.find((x) => x.image.endsWith(`/${id}.jpg`));
-                if (!vibe || !th) return null;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      bridge.actions?.planWithTheme(th.id);
-                      onNavigate("plan");
-                    }}
-                    className="r33-ban"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={`/images/traike/vibes-r33/${id}.jpg`} alt="" aria-hidden />
-                    <span>{vibe[lang]}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="r33-prog" aria-hidden />
-          </>
-        ) : null}
-
         <section className="r33-strip" aria-label={t.planMyWalk}>
-          <p>{snapshot && !walkLive ? t.stops(done, total) : walkLive ? t.suggestTitle : t.whereToday}</p>
+          <p>{walkLive ? t.underway : t.whereToday}</p>
           <button
             type="button"
             onClick={() => {
@@ -303,48 +262,44 @@ export function HomeView({
 
         {incomingRequest ? contextRow(socialCopy[lang].wantsToWalk(incomingRequest.otherName)) : walkingNames.length > 0 ? contextRow(socialCopy[lang].friendsWalking(walkingNames.join(lang === "he" ? " ו" : ", "))) : null}
 
-        <section aria-label={t.recent}>
-          {signedIn ? (
-            <div className="r33-sec">
-              <h2>{t.recent}</h2>
-              <button type="button" onClick={() => onNavigate("walks")} className="r33-all">
-                {t.allWalks}
-                {chevron}
-              </button>
+        {card ? (
+          <section aria-label={card.live ? t.underway : t.lastTitle}>
+            <h2 className="r34-sec">{card.live ? t.underway : t.lastTitle}</h2>
+            <div className="r34-card r34-resume" data-testid="home-last-walk">
+              <button type="button" className="r34-resume-hit" onClick={openCard} aria-label={`${card.name}, ${card.live ? t.backToWalk : t.continueWalk}`} />
+              <span className="r34-r1">
+                <RouteThumb geometry={card.geometry} />
+                <span className="r34-play" aria-hidden>
+                  {card.live ? arrow : <svg className="r34-tri" width="18" height="20" viewBox="0 0 18 20"><path d="M2 2.2v15.6c0 .9 1 1.5 1.8 1L16.3 11c.7-.5.7-1.5 0-2L3.8 1.2C3 .7 2 1.3 2 2.2z" /></svg>}
+                </span>
+              </span>
+              <span className="r34-nm"><bdi>{card.name}</bdi></span>
+              {card.live && card.minLeft !== null && card.kmLeft !== null && card.arrival ? (
+                <span className="r34-nums">
+                  <span><b>{timeFmt(card.arrival)}</b><i>{t.arrival}</i></span>
+                  <span><b>{card.minLeft}</b><i>{t.min}</i></span>
+                  <span><b>{convertKm(card.kmLeft, units).toFixed(1)}</b><i>{kmUnit}</i></span>
+                </span>
+              ) : card.total > 0 ? (
+                <span className="r34-sub">{card.snapshot ? t.stops(card.done, card.total) : t.stopsOnly(card.total)}</span>
+              ) : null}
+              {card.pct !== null ? <span className="r34-prog" aria-hidden><i style={{ width: `${card.pct}%` }} /></span> : null}
             </div>
-          ) : (
-            <button type="button" onClick={() => onNavigate("walks")} className="r33-sec w-full text-start">
-              <h2>{t.myWalks}</h2>
-              <span className="r33-all" aria-hidden>{chevron}</span>
-            </button>
-          )}
-          {signedIn ? (
-            <div className="r33-list">
-              {recent.map((w) => (
-                <button key={w.id} type="button" className="r33-row" onClick={() => bridge.actions?.walkAgain(w)}>
-                  <span className="t">
-                    <b><bdi>{displayWalkTitle(w, lang)}</bdi></b>
-                    {w.totalMin !== null ? <span>{Math.round(w.totalMin)} {t.min}</span> : null}
-                  </span>
-                  {w.distanceM !== null ? (
-                    <span className="r33-km"><b>{convertKm(w.distanceM / 1000, units).toFixed(1)}</b><i>{kmUnit}</i></span>
-                  ) : null}
-                </button>
-              ))}
-              {recentReady && recent.length === 0 ? <p className="r33-empty">{t.noWalks}</p> : null}
-            </div>
-          ) : null}
-        </section>
-
-        {signedIn && totals && totals.walks > 0 ? (
-          <section className="r33-stats" aria-label={t.myWalks}>
-            <div>
-              <p><b>{totals.walks}</b>{t.walksWord}</p>
-              {hours >= 1 ? <p><b>{hours}</b>{t.hoursWord}</p> : null}
-            </div>
-            {totals.km > 0 ? <span className="r33-km xl"><b>{convertKm(totals.km, units).toFixed(1)}</b><i>{kmUnit}</i></span> : null}
           </section>
         ) : null}
+
+        <div className="r34-duo">
+          <button type="button" className="r34-card r34-qt" onClick={() => onNavigate("plan")}>
+            <b>{t.own}</b>
+            {arrow}
+          </button>
+          {exploreAvailable ? (
+            <button type="button" className="r34-card r34-qt" onClick={() => { bridge.actions?.openExplore(); onNavigate("plan"); }}>
+              <b>{t.around}</b>
+              {arrow}
+            </button>
+          ) : null}
+        </div>
       </div>
     </div>
   );

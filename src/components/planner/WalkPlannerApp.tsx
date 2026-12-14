@@ -1312,9 +1312,10 @@ export function WalkPlannerApp({
         friendRequests: friendRequests + incomingPending(inbox.requests).length,
         walkRequests: inbox.requests,
         requestsAvailable: inbox.available,
+        exploreAvailable: googleMap,
       },
       setWalkSettings,
-      { walkAgain: walkAgainFromSaved, resumeWalk: resumeActiveWalk, planSharedWalk, refreshInbox: inbox.refresh, meetingChoices, addMeetingToWalk, planWithTheme },
+      { walkAgain: walkAgainFromSaved, resumeWalk: resumeActiveWalk, planSharedWalk, refreshInbox: inbox.refresh, meetingChoices, addMeetingToWalk, planWithTheme, openExplore: () => setExploreOpen("plan") },
     );
     // The actions are rebuilt every render and always read the latest state; publishing them each render is the point.
   });

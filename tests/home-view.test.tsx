@@ -3,7 +3,7 @@ import { statSync, readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { HomeView } from "@/components/shell/HomeView";
+import { HomeView, RouteThumb } from "@/components/shell/HomeView";
 import { PlannerBridge } from "@/lib/shell/planner-bridge";
 
 afterEach(() => {
@@ -20,48 +20,81 @@ function setup(over: { greetingName?: string | null; lang?: "he" | "en" } = {}) 
 }
 
 describe("Home", () => {
-  it("offers the plan button in the hero and a way to the walks list", () => {
+  it("offers the plan button in the strip, and the two shortcuts go to Plan", () => {
     const onNavigate = setup();
     fireEvent.click(screen.getByRole("button", { name: /Plan my walk/ }));
     expect(onNavigate).toHaveBeenLastCalledWith("plan");
-    fireEvent.click(screen.getByRole("button", { name: /My walks/ }));
-    expect(onNavigate).toHaveBeenLastCalledWith("walks");
+    fireEvent.click(screen.getByRole("button", { name: /My own walk/ }));
+    expect(onNavigate).toHaveBeenLastCalledWith("plan");
   });
 
-  it("greets by name when there is one, and never shows an email", () => {
+  it("opens the city chooser from the city chip", () => {
+    const onNavigate = setup();
+    const chip = document.querySelector(".r33-city") as HTMLButtonElement;
+    fireEvent.click(chip);
+    expect(onNavigate).toHaveBeenLastCalledWith("plan");
+  });
+
+  it("greets with the time of day only: no name, no email", () => {
     setup({ greetingName: "Dana" });
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Dana");
-    cleanup();
-    setup();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).not.toMatch(/@/);
+    const h1 = screen.getByRole("heading", { level: 1 }).textContent ?? "";
+    expect(h1).toMatch(/Good (morning|afternoon|evening)/);
+    expect(h1).not.toContain("Dana");
+    expect(h1).not.toMatch(/@/);
   });
 
-  it("has at most four blocks", () => {
+  it("has at most four blocks, and no last-walk section when there is no walk", () => {
     setup();
-    // greeting + the walks bar (signed out: no walk to continue, no timeline, no context row)
     expect(document.querySelectorAll("h1, section").length).toBeLessThanOrEqual(4);
+    expect(screen.queryByTestId("home-last-walk")).toBeNull();
   });
 
   it("speaks Hebrew", () => {
     setup({ lang: "he" });
-    expect(screen.getByRole("button", { name: /ההליכות שלי/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /תכנן לי הליכה/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /הליכה משלי/ })).toBeTruthy();
+  });
+
+  it("shows the What's around tile only when that feature exists, and opens it", () => {
+    const bridge = new PlannerBridge();
+    const openExplore = vi.fn();
+    bridge.publish({ exploreAvailable: true }, undefined, { openExplore } as never);
+    const onNavigate = vi.fn();
+    render(<HomeView greetingName={null} lang="en" bridge={bridge} walkLive={false} signedIn={false} onNavigate={onNavigate} />);
+    fireEvent.click(screen.getByRole("button", { name: /What's around/ }));
+    expect(openExplore).toHaveBeenCalled();
+    expect(onNavigate).toHaveBeenLastCalledWith("plan");
+    cleanup();
+    setup();
+    expect(screen.queryByRole("button", { name: /What's around/ })).toBeNull();
   });
 });
 
-describe("Home look (round 33)", () => {
-  it("has no hero photo: the plan strip is the one action block", () => {
+describe("Home look (round 34)", () => {
+  it("has no hero photo and no vibe carousel: the plan strip is the one action block", () => {
     setup();
     expect(document.querySelector("header")).toBeNull();
     expect(document.querySelector("section.r33-strip")).toBeTruthy();
+    expect(screen.queryByTestId("home-vibes")).toBeNull();
   });
 
-  it("shows the vibe carousel only when signed in, in the approved order", () => {
-    setup();
-    expect(screen.queryByTestId("home-vibes")).toBeNull();
+  it("while a walk is live: back to the walk, and Plan stays reachable", () => {
+    const onNavigate = vi.fn();
+    render(<HomeView greetingName={null} lang="en" bridge={new PlannerBridge()} walkLive signedIn={false} onNavigate={onNavigate} />);
+    fireEvent.click(screen.getAllByRole("button", { name: /Back to the walk/ })[0]);
+    expect(onNavigate).toHaveBeenLastCalledWith("walk");
+    fireEvent.click(screen.getByRole("button", { name: /^Plan my walk$/ }));
+    expect(onNavigate).toHaveBeenLastCalledWith("plan");
+  });
+});
+
+describe("Route thumbnail", () => {
+  it("draws a line from the route points, and is a bare square without them", () => {
+    const { container } = render(<RouteThumb geometry={[{ lat: 32, lng: 34 }, { lat: 32.01, lng: 34.01 }, { lat: 32.02, lng: 34 }]} />);
+    expect(container.querySelector("path")?.getAttribute("d")).toMatch(/^M/);
     cleanup();
-    render(<HomeView greetingName={null} lang="he" bridge={new PlannerBridge()} walkLive={false} signedIn onNavigate={vi.fn()} />);
-    const banners = [...screen.getByTestId("home-vibes").querySelectorAll("button")].map((b) => b.textContent);
-    expect(banners).toEqual(["תצפיות ונוף", "אוכל ושווקים", "אתרי חובה", "טבע ופארקים", "פינות נסתרות"]);
+    const bare = render(<RouteThumb geometry={null} />);
+    expect(bare.container.querySelector("path")).toBeNull();
   });
 });
 

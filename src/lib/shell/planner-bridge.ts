@@ -31,6 +31,8 @@ export interface PlannerActions {
   addMeetingToWalk: (place: MeetPlace) => void;
   /** Home's vibe tile: the plan chat starts with that vibe picked (the same as tapping the tile on the plan screen). */
   planWithTheme: (themeId: string) => void;
+  /** Home's "What's around" tile: open the same full screen the plan map's button opens. */
+  openExplore: () => void;
 }
 
 interface BridgeState {
@@ -45,6 +47,8 @@ interface BridgeState {
   /** Walk-together requests (last 24 h), and whether the feature is available (flag on and migration C applied). */
   walkRequests: readonly WalkRequest[];
   requestsAvailable: boolean;
+  /** "What's around" exists (it needs the Google map); Home shows its tile only then. */
+  exploreAvailable: boolean;
 }
 
 /**
@@ -52,7 +56,7 @@ interface BridgeState {
  * The planner owns all walk state; the shell only reads this and calls `actions`.
  */
 export class PlannerBridge {
-  private state: BridgeState = { walkLive: false, chatFull: false, mapFull: false, settings: null, signedIn: false, friendRequests: 0, walkRequests: [], requestsAvailable: false };
+  private state: BridgeState = { walkLive: false, chatFull: false, mapFull: false, settings: null, signedIn: false, friendRequests: 0, walkRequests: [], requestsAvailable: false, exploreAvailable: false };
   private listeners = new Set<() => void>();
   /** Rebuilt by the planner every render and read only on a tap, so it never notifies. */
   actions: PlannerActions | null = null;
