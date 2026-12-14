@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Alef, Assistant, Fraunces, Frank_Ruhl_Libre, Heebo, Jost, Karantina, Manrope, Playpen_Sans_Hebrew, Rubik, Secular_One } from "next/font/google";
+import { Alef, Assistant, Fraunces, Frank_Ruhl_Libre, Heebo, Jost, Karantina, Manrope, Open_Sans, Playpen_Sans_Hebrew, Rubik, Secular_One } from "next/font/google";
 import { ThemeSync } from "@/components/theme/ThemeSync";
 import { THEME_INIT_SCRIPT } from "@/lib/theme/theme";
 import "./globals.css";
@@ -32,6 +32,9 @@ const playpen = Playpen_Sans_Hebrew({ weight: "700", subsets: ["hebrew", "latin"
 const jost = Jost({ weight: ["400", "500", "600"], subsets: ["latin"], variable: "--font-jost", display: "swap" });
 const alef = Alef({ weight: "700", subsets: ["hebrew", "latin"], variable: "--font-alef", display: "swap" });
 
+// Round 34 look: Open Sans is the UI font everywhere (Hebrew + Latin); Heebo stays for the Home greeting and section titles, Jost 500 for the word mark.
+const openSans = Open_Sans({ weight: ["400", "500", "600", "700"], subsets: ["hebrew", "latin"], variable: "--font-opensans", display: "swap" });
+
 export const metadata: Metadata = {
   title: "Traike — Your Personal Hiking Companion",
   description:
@@ -62,7 +65,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body
-        className={`${heebo.variable} ${secular.variable} ${fraunces.variable} ${manrope.variable} ${assistant.variable} ${frank.variable} ${karantina.variable} ${rubik.variable} ${playpen.variable} ${jost.variable} ${alef.variable} antialiased`}
+        className={`${heebo.variable} ${secular.variable} ${fraunces.variable} ${manrope.variable} ${assistant.variable} ${frank.variable} ${karantina.variable} ${rubik.variable} ${playpen.variable} ${jost.variable} ${alef.variable} ${openSans.variable} antialiased`}
       >
         <ThemeSync />
         {children}

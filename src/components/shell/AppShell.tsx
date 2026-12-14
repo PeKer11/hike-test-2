@@ -9,6 +9,8 @@ import { SocialView } from "@/components/social/SocialView";
 import { Rail } from "@/components/shell/Rail";
 import { navTarget } from "@/components/shell/nav";
 import { TabBar } from "@/components/shell/TabBar";
+import { Splash } from "@/components/shell/Splash";
+import { WalkingBar } from "@/components/shell/WalkingBar";
 import { shellLang } from "@/components/shell/useShellLang";
 import { ScreenBoundary } from "@/components/ui/ScreenBoundary";
 import { PlannerFrame } from "@/components/planner/PlannerFrame";
@@ -148,7 +150,9 @@ function Shell({ greetingName, suggestedPace, suggestedCategories }: AppShellPro
         </ScreenBoundary>
       ) : null}
 
+      {live.walkLive && view !== "walk" && view !== "home" && !live.chatFull && !live.mapFull ? <WalkingBar lang={lang} onBack={() => navigate("walk")} /> : null}
       {live.chatFull || live.mapFull ? null : <TabBar view={view} lang={lang} friendBadge={live.friendRequests} walkLive={live.walkLive} onNavigate={navigate} />}
+      <Splash />
       <Rail view={view} lang={lang} friendBadge={live.friendRequests} walkLive={live.walkLive} onNavigate={navigate} />
     </div>
   );
