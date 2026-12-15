@@ -1233,6 +1233,8 @@ html[data-splash-seen] .r34-splash { display: none; }
 .tk-model { border-color: transparent !important; background: #DCE6EF !important; color: var(--ink) !important; box-shadow: none !important; }
 :root[data-theme="dark"] .tk-model { background: #1E2B3A !important; }
 [data-view="plan"] .fixed.bg-cream:has(> .tk-planner) { background: var(--ground); }
+/* round 36: Walks (the strip behind the tab bar) and the Friends tab take the same page ground */
+[data-view="walks"] .fixed.bg-cream:has(> .tk-planner), [data-view="social"] > .fixed.bg-cream { background: var(--ground); }
 /* the vibes row scrolls edge to edge inside the column's side padding */
 .tk-tiles.is-cats { width: calc(100% + 32px); margin-inline: -16px; padding-inline: 16px; }
 

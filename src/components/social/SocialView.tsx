@@ -200,8 +200,8 @@ export function SocialView({
           <Avatar id={mine.profile.avatar} size={40} seed={session?.userId} />
         </button>
       ) : null}
-      <button type="button" aria-label={t.invite} onClick={() => void invite()} className={`${BTN_ALT_SM} !px-0 w-11 text-[22px] leading-none`}>
-        +
+      <button type="button" aria-label={t.invite} onClick={() => void invite()} className="r36-add">
+        <svg aria-hidden width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
       </button>
     </>
   );

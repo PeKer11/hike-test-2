@@ -1,5 +1,6 @@
 "use client";
 
+import { Fragment } from "react";
 import { RouteSketch } from "@/components/walks/RouteSketch";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
 import type { Units } from "@/lib/utils/units";
@@ -55,7 +56,7 @@ export function WalkCard({
       </span>
       <span className="t">
         <b><bdi>{title}</bdi></b>
-        {parts.length > 0 ? <span><bdi>{parts.join(", ")}</bdi></span> : null}
+        {parts.length > 0 ? <span>{parts.map((p, i) => <Fragment key={i}>{i > 0 ? ", " : null}<bdi className="whitespace-nowrap">{p}</bdi></Fragment>)}</span> : null}
       </span>
     </>
   );

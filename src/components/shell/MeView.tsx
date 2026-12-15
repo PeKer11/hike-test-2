@@ -265,7 +265,7 @@ export function MeView({
           {signedIn ? (
             <div className="r36-card"><LogoutButton className="r36-out" labels={t.logout} /></div>
           ) : (
-            <Link href="/login" className={`${PRIMARY} w-full`}>{t.logIn}</Link>
+            <div className="flex justify-center"><Link href="/login" className="tk-start-pill no-underline">{t.logIn}</Link></div>
           )}
         </div>
       </div>
