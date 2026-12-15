@@ -1246,3 +1246,76 @@ html[data-splash-seen] .r34-splash { display: none; }
   body:has(nav.r33-tabs):has(.r35-pc) .tk-plan-scroll.is-phone-plan > aside form.tk-dock { margin-bottom: var(--r34-bar-extra); }
 }
 .tk-model { font-family: var(--r35-font) !important; font-weight: 600 !important; font-size: 15px !important; letter-spacing: 0 !important; text-transform: none !important; }
+
+/* ============================================================================
+   Round 36: the signed-in phone Plan is chat first. A short map strip (edge to edge, sticky), a page-ground chat under it with the
+   greeting, the vibes, the exchange, the plan card and the stops; the model line and the composer stay at the bottom.
+   Values from computed-r36.json. Scoped to .is-chat-plan, so the signed-out Plan, the desktop Plan and the Walk screen do not change.
+   ============================================================================ */
+.tk-plan-scroll.is-chat-plan { --mapH: 200px; --lip: 22px; --gut: min(calc(min(100vw, 560px) * .0616), 34px); --blue: #DCE6EF; --blue-night: #26303B; }
+@media (max-height: 699px) { .tk-plan-scroll.is-chat-plan { --mapH: 172px; } }
+.tk-rnd { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.96); color: #1F1B16; box-shadow: 0 6px 18px -8px rgba(0,0,0,.4); cursor: pointer; }
+@container (max-width: 47.99rem) {
+  /* the map strip: full width, no frame, the same height on every phone, and it stays while the chat scrolls under it */
+  .tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-plan-map { order: 0; position: sticky; top: 0; z-index: 30; flex: none; width: 100%; height: calc(var(--mapH) + 2px); min-height: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; overflow: visible; }
+  .tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-plan-map > section { flex: none; z-index: 0; height: var(--mapH); background: var(--stone); }
+  :root[data-theme="dark"] .tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-plan-map > section { background: #2E3843; }
+  /* the credit line is the chat's first line: its rounded top is the lip over the map */
+  .tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-plan-map > .tk-plan-credit { position: absolute; inset: auto 0 0 0; z-index: 5; display: grid; place-items: center; height: 24px; margin: 0; padding: 0 8px; border-radius: var(--lip) var(--lip) 0 0; background: var(--ground); color: var(--muted); font-size: 10px; line-height: 11px; letter-spacing: -.01em; }
+  .tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-plan-map > .tk-plan-credit > span { display: block; }
+  .tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-plan-map .tk-rnd { right: 12px; top: 12px; }
+  /* the greeting, then the sheet; the vibes sit right under the greeting */
+  .tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-host { order: 1; width: auto; margin: 14px var(--gut) 0; align-items: flex-end; gap: 10px; }
+  .tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-host .tk-guide-avatar { width: 40px; height: 40px; }
+  .tk-plan-scroll.is-chat-plan.is-phone-plan > aside.planner-sidebar { padding-inline: calc(var(--gut) - 16px); padding-top: 14px; }
+  .tk-plan-scroll.is-chat-plan.is-phone-plan > aside.planner-sidebar > .bg-cream > div { gap: 12px; }
+}
+.tk-plan-scroll.is-chat-plan .tk-host-bubble { position: relative; padding: 9px 15px; font-size: 17px; line-height: 1.4; }
+.tk-plan-scroll.is-chat-plan .tk-host-bubble::before { content: ""; position: absolute; bottom: 0; inset-inline-start: -8px; width: 20px; height: 20px; background: #DCE6EF; }
+.tk-plan-scroll.is-chat-plan .tk-host-bubble::after { content: ""; position: absolute; bottom: 0; inset-inline-start: -10px; width: 10px; height: 20px; background: var(--ground); }
+.tk-plan-scroll.is-chat-plan .tk-host[data-lang="he"] .tk-host-bubble::before { border-bottom-left-radius: 15px; }
+.tk-plan-scroll.is-chat-plan .tk-host[data-lang="he"] .tk-host-bubble::after { border-bottom-left-radius: 10px; }
+.tk-plan-scroll.is-chat-plan .tk-host[data-lang="en"] .tk-host-bubble::before { border-bottom-right-radius: 15px; }
+.tk-plan-scroll.is-chat-plan .tk-host[data-lang="en"] .tk-host-bubble::after { border-bottom-right-radius: 10px; }
+:root[data-theme="dark"] .tk-plan-scroll.is-chat-plan .tk-host-bubble::before { background: #26303B; }
+/* the chat column: vibes row edge to edge, the exchange on the gutter, the card and the stops as white cards */
+.tk-plan-scroll.is-chat-plan .tk-tiles.is-cats { width: calc(100% + 2 * var(--gut)); margin: 0 calc(-1 * var(--gut)); padding: 0 var(--gut); }
+.tk-plan-scroll.is-chat-plan .tk-exchange { padding-inline: 0; }
+.tk-plan-scroll.is-chat-plan .r35-pc { order: 12; margin: 0; padding: 16px 18px 18px; border-radius: 22px; background: var(--card); box-shadow: none; }
+.tk-plan-scroll.is-chat-plan .r35-pmx { margin-top: 10px; }
+.tk-plan-scroll.is-chat-plan .r35-pgo { padding-inline-end: 6px; }
+.tk-plan-scroll.is-chat-plan .r35-psave { font-size: 17px; }
+.tk-plan-scroll.is-chat-plan .tk-stops-card { border: 0; border-radius: 22px; background: var(--card); padding: 0 18px; box-shadow: none; }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop { min-height: 60px; border-bottom: 1px solid var(--sep); }
+.tk-plan-scroll.is-chat-plan .tk-stop-main { grid-template-columns: 28px minmax(0, 1fr) auto; column-gap: 14px; min-height: 60px; padding: 0; padding-inline: 0 4px; font-family: var(--r35-font); }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop .ring { width: 28px; height: 28px; background: #173F31; color: #fff; font-family: var(--r35-font); font-size: 15px; font-weight: 700; }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop .name { font-family: var(--r35-font); font-size: 17px; font-weight: 600; line-height: 1.35; letter-spacing: 0; }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop .tag { font-family: var(--r35-font); font-size: 15px; font-weight: 400; line-height: 1.35; color: var(--muted); }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop .tk-iconbtn { width: 44px; height: 44px; margin-inline: 0 -14px; color: var(--muted); }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop.is-picked { margin-inline: -18px; padding-inline: 18px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: inherit; box-shadow: none; }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop.is-picked .tk-iconbtn { color: var(--muted); }
+/* the dock: the ground fades in under it, the model is a quiet line above the composer */
+@media (max-width: 47.99rem) {
+  .tk-plan-scroll.is-chat-plan.is-phone-plan > aside form.tk-dock { margin-inline: calc(-1 * var(--gut)); padding: 10px 12px 12px; background: linear-gradient(to bottom, transparent, var(--ground) 18px); }
+}
+.tk-plan-scroll.is-chat-plan .tk-model { min-height: 44px; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; color: var(--muted) !important; font-size: 15px !important; font-weight: 500 !important; gap: 6px; box-shadow: none !important; display: inline-flex; align-items: center; }
+.tk-plan-scroll.is-chat-plan .tk-model .tk-model-chev { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tk-plan-scroll.is-chat-plan .tk-dock-row:has(> .tk-model) { padding-inline: calc(var(--gut) - 12px); }
+/* chips on the strip: "What's around" and "Recommended" are white chips at the bottom, over the lip */
+.tk-plan-small .tk-mappill, .tk-plan-full .tk-mappill { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: rgba(255,255,255,.96); color: #1F1B16; font-size: 15px; font-weight: 600; letter-spacing: 0; box-shadow: 0 6px 18px -8px rgba(0,0,0,.35); }
+.tk-plan-small .tk-mappill .tk-champagne-ring, .tk-plan-full .tk-mappill .tk-champagne-ring { display: none; }
+.tk-plan-small .tk-mappill[aria-pressed="true"], .tk-plan-full .tk-mappill[aria-pressed="true"] { background: var(--fill-o); color: #fff; box-shadow: 0 6px 18px -8px rgba(150,62,8,.6); }
+.tk-plan-small .tk-plan-chips, .tk-plan-full .tk-plan-chips { top: auto; bottom: calc(var(--lip) + 10px); justify-content: flex-start; }
+.tk-plan-full .tk-plan-chips { bottom: 12px; }
+.tk-plan-small .tk-plan-chips .tk-near, .tk-plan-full .tk-plan-chips .tk-near { margin-inline-start: auto; }
+.tk-plan-chips.is-off { display: none; }
+/* Leaflet's own "Recommended" control moves to the bottom right with the same look; no stop names on the small map, numbered pins only */
+.tk-plan-small .leaflet-top.leaflet-right { top: auto; bottom: calc(var(--lip) + 10px); }
+.tk-plan-small .leaflet-top.leaflet-right > .leaflet-control { margin: 0 12px 0 0 !important; }
+.tk-plan-small .leaflet-tooltip-pane { display: none; }
+.tk-plan-small.has-plan .leaflet-top.leaflet-right > .leaflet-control:has(.tk-mappill) { display: none; }
+.tk-plan-scroll.is-chat-plan > aside .tk-exchange { margin-top: 0; }
+body:has(.r35-pc) .tk-plan-scroll.is-chat-plan.is-phone-plan > aside .tk-exchange { margin-top: 0; }
+/* The chat sits in a <details> (it must stay mounted through a walk). On the Plan its content box is dissolved, so the exchange, the plan card, the stops and the dock all take part in the sheet's one column and order. */
+.tk-plan-scroll.is-chat-plan details::details-content { display: contents; }
+.tk-plan-scroll.is-chat-plan.is-phone-plan > aside .tk-dock { order: 100; margin-top: auto; }

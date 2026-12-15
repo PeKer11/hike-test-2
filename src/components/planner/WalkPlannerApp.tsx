@@ -5349,6 +5349,8 @@ export function WalkPlannerApp({
     : [];
   // On a phone the Plan map is the top block, above the chat and the form, from the first moment (and never in the live walk).
   const mapTop = !walkMode && !mapFull && !hubTab;
+  // Round 36: the signed-in phone Plan is chat first (a short map strip, the chat under it). Signed out keeps the older page.
+  const chatPlan = mapTop && isSignedIn;
   // An idle Plan (nothing planned, no tap on a place layer in this visit) shows the map but starts no Google search by itself:
   // its pills are not pressed and the layer stays quiet until a tap, which searches as it always did.
   const ratedQuiet = !walkMode && !walkPlan && !walkPreview && previewPlaces.length === 0 && !route?.geometry?.length && waypoints.length === 0 && ratedTap === 0;
@@ -5414,6 +5416,26 @@ export function WalkPlannerApp({
   };
   // Route ready: the header carries the totals once, the one Start and the Save.
   const readyPlan = isSignedIn && !walkMode && !isAdvancedOpen && walkPlan && walkPlan.orderedAttractions.length > 0 ? walkPlan : null;
+  const planCardEl = readyPlan && !hubTab ? (
+    <PlanCard
+      lang={planLang}
+      title={plainTitle(titleForWalk(stopsFromAttractions(readyPlan.orderedAttractions), new Date(), planLang))}
+      meters={readyPlan.totalDistanceMeters}
+      minutes={readyPlan.totalMinutes}
+      stops={readyPlan.orderedAttractions.length}
+      startLabel={planCopy.startWalkShort}
+      onStart={() => handleStartWalk()}
+      startDisabled={isWalkPlanLoading}
+      saveLabel={isSignedIn && savedWalkIdRef.current ? (walkBookmarked ? planCopy.saved : planCopy.save) : undefined}
+      saveDisabled={walkBookmarked}
+      onSave={() => {
+        setWalkBookmarked(true);
+        void savedWalkIdRef.current
+          ?.then((id) => (id ? updateWalk(id, { status: "saved" }) : false))
+          .then(() => setWalksVersion((v) => v + 1));
+      }}
+    />
+  ) : null;
   const planHeader = (
     <div className="r35-ph">
       {!compact && (
@@ -5427,26 +5449,6 @@ export function WalkPlannerApp({
         />
       )}
       {isAdvancedOpen ? <h1 dir="auto" className="r35-advtitle">{planCopy.advanced}</h1> : <h1 className="sr-only">{planCopy.where}</h1>}
-      {readyPlan ? (
-        <PlanCard
-          lang={planLang}
-          title={plainTitle(titleForWalk(stopsFromAttractions(readyPlan.orderedAttractions), new Date(), planLang))}
-          meters={readyPlan.totalDistanceMeters}
-          minutes={readyPlan.totalMinutes}
-          stops={readyPlan.orderedAttractions.length}
-          startLabel={planCopy.startWalkShort}
-          onStart={() => handleStartWalk()}
-          startDisabled={isWalkPlanLoading}
-          saveLabel={isSignedIn && savedWalkIdRef.current ? (walkBookmarked ? planCopy.saved : planCopy.save) : undefined}
-          saveDisabled={walkBookmarked}
-          onSave={() => {
-            setWalkBookmarked(true);
-            void savedWalkIdRef.current
-              ?.then((id) => (id ? updateWalk(id, { status: "saved" }) : false))
-              .then(() => setWalksVersion((v) => v + 1));
-          }}
-        />
-      ) : null}
     </div>
   );
   const directionSheet = optionsOffer ? (
@@ -5488,9 +5490,9 @@ export function WalkPlannerApp({
           narrow frame it is hidden until "Details" lifts it as a bottom sheet;
           from @4xl up it is simply the sidebar it always was. */}
       {/* Phone Plan: the map card and the sheet scroll together (CSS in globals.css, `.tk-plan-scroll`); everywhere else this wrapper adds no box. */}
-      <div className={`tk-plan-scroll${mapTop ? " is-phone-plan" : ""}`}>
+      <div className={`tk-plan-scroll${mapTop ? " is-phone-plan" : ""}${chatPlan ? " is-chat-plan" : ""}`}>
       {mapTop && isSignedIn && chatEmpty && !walkPlan && !isWalkPlanLoading ? (
-        <div className="tk-host" data-testid="plan-host">
+        <div className="tk-host" data-testid="plan-host" data-lang={planLang}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/images/traike/guide-avatar.jpg" alt="" aria-hidden className="tk-guide-avatar dark:hidden" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -6087,6 +6089,8 @@ export function WalkPlannerApp({
                 />
               )}
               {/* While walking, the stops list in "The walk" replaces the plan card. */}
+              {/* Round 36: the ready plan card sits in the chat, between the exchange and the stops (phone only; the desktop sidebar has its own results). */}
+              {planCardEl ? <div className="contents @3xl:hidden">{planCardEl}</div> : null}
               <div className={walkMode ? "hidden" : "contents"}>
                 <WalkPlanResults
                   plan={walkPlan}
@@ -6748,7 +6752,7 @@ export function WalkPlannerApp({
       {/* The wrapper is the flex item the map section used to be. Our routing credit sits in flow right under the map
           (Plan) or at the bottom of the walk sheet (Live Walk), never on the map's edge. */}
       <div
-        className={`tk-plan-map ${walkMode || mapFull ? "tk-walk-map " : ""}flex-col ${walkMode ? "@4xl:order-2 @4xl:h-full @4xl:min-h-0 @4xl:flex-1" : "@3xl:order-2 @3xl:h-full @3xl:min-h-0 @3xl:flex-1"} ${
+        className={`tk-plan-map ${walkMode || mapFull ? "tk-walk-map " : ""}${chatPlan ? "tk-plan-small " : ""}${mapFull && !walkMode && isSignedIn ? "tk-plan-full " : ""}${readyPlan ? "has-plan " : ""}flex-col ${walkMode ? "@4xl:order-2 @4xl:h-full @4xl:min-h-0 @4xl:flex-1" : "@3xl:order-2 @3xl:h-full @3xl:min-h-0 @3xl:flex-1"} ${
           walkMode || mapFull
             ? "order-1 h-full min-h-0 flex-1"
             : "order-1 h-[40%] min-h-[200px] shrink-0 border-b-[1.5px] border-[var(--tk-ctl)] @3xl:border-b-0"
@@ -6801,10 +6805,11 @@ export function WalkPlannerApp({
             type="button"
             onClick={() => setMapFull((v) => !v)}
             aria-pressed={mapFull}
-            className="tk-champagne tk-mappill absolute bottom-3 start-3 z-[700] @3xl:!hidden"
+            aria-label={isSignedIn ? PLAN_COPY[uiLang === "he" ? "he" : "en"][mapFull ? "backToPlan" : "fullMap"] : undefined}
+            className={isSignedIn ? "tk-rnd absolute right-3 top-3 z-[700] @3xl:!hidden" : "tk-champagne tk-mappill absolute bottom-3 start-3 z-[700] @3xl:!hidden"}
           >
-            {mapFull ? <CollapseIcon className="h-4 w-4" /> : <ExpandIcon className="h-4 w-4" />}
-            {PLAN_COPY[uiLang === "he" ? "he" : "en"][mapFull ? "backToPlan" : "fullMap"]}
+            {mapFull ? <CollapseIcon className={isSignedIn ? "h-5 w-5" : "h-4 w-4"} /> : <ExpandIcon className={isSignedIn ? "h-5 w-5" : "h-4 w-4"} />}
+            {isSignedIn ? null : PLAN_COPY[uiLang === "he" ? "he" : "en"][mapFull ? "backToPlan" : "fullMap"]}
           </button>
         ) : null}
         {!walkMode && !hubTab && googleMap ? (
@@ -6815,13 +6820,13 @@ export function WalkPlannerApp({
             onAll={setGoogleAllLayer}
             lang={uiLang === "he" ? "he" : "en"}
             searchSlot={setRatedSearchSlot}
-            className="inset-x-3 top-3 justify-end"
+            className={`tk-plan-chips inset-x-3 top-3 justify-end ${readyPlan && !mapFull ? "is-off" : ""}`}
           >
             <button
               type="button"
               onClick={() => setExploreOpen("plan")}
               aria-label={uiLang === "he" ? "מה יש סביבי, מהמפה" : "What's around, from the map"}
-              className="pointer-events-auto tk-champagne tk-mappill"
+              className="pointer-events-auto tk-champagne tk-mappill tk-near"
             >
               <span aria-hidden className="tk-champagne-ring" />
               {uiLang === "he" ? "מה יש סביבי" : "What's around"}
@@ -6885,7 +6890,7 @@ export function WalkPlannerApp({
           visitedIds={visitedAttractionIds}
           hudInset={walkMode}
           mapType={mapType}
-          nextStopId={walkMode ? (stopsAhead(waypoints, visitedAttractionIds)[0]?.id ?? null) : undefined}
+          nextStopId={walkMode ? (stopsAhead(waypoints, visitedAttractionIds)[0]?.id ?? null) : mapFull ? undefined : null}
           topRated={(topRated || googleAll) && !ratedQuiet}
           googleAll={googleAll && !ratedQuiet}
           // Mid-walk a place is a change to the walk: one card in the chat, approved or not there.
@@ -7014,7 +7019,7 @@ export function WalkPlannerApp({
           /></ScreenBoundary>
         )}
       </section>
-      {!walkMode ? <MapCredits extra={mapCreditExtras} className="shrink-0 bg-paper px-3 py-1" /> : null}
+      {!walkMode ? <MapCredits extra={mapCreditExtras} className="tk-plan-credit shrink-0 bg-paper px-3 py-1" /> : null}
       </div>
       </div>
       {/* Outside the aside (below the fold on a phone) and outside the map wrapper (hidden there once the walk is gone):

@@ -649,8 +649,8 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
     } else if (lastRole === "assistant") setShowNewest(true);
   }, [messages.length, lastRole, pending, walkReady, isBuilding]);
 
-  // Plan on a phone: the page scrolls, not the list above. When a plan lands, keep the dock clear of the tab bar (short screens);
-  // when a message is added to a ready plan, bring it above the dock.
+  // Plan on a phone (round 36): the sheet under the map strip scrolls, not the list. When a plan lands, scroll so the whole plan card
+  // (the start button included) is above the dock; when a message is added to a ready plan, bring it into view between the map and the dock.
   const planSeenRef = useRef({ count: 0, ready: false });
   useLayoutEffect(() => {
     const seen = planSeenRef.current;
@@ -658,19 +658,28 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
     const page = listRef.current?.closest<HTMLElement>(".tk-plan-scroll.is-phone-plan");
     const dock = formRef.current;
     if (!page || !dock || !walkReady) return;
-    const box = page.getBoundingClientRect();
-    const end = box.bottom - parseFloat(getComputedStyle(page).paddingBottom);
+    const room = () => {
+      const map = page.querySelector<HTMLElement>(".tk-plan-map");
+      return { top: Math.max(page.getBoundingClientRect().top, map?.getBoundingClientRect().bottom ?? 0) + 12, bottom: dock.getBoundingClientRect().top - 12 };
+    };
+    const scrollTo = (el: HTMLElement | null | undefined) => {
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      const { top, bottom } = room();
+      const down = r.bottom - bottom;
+      const up = r.top - top;
+      // Taller than the room: its first line wins.
+      const move = down > 0 ? Math.min(down, up) : up < 0 ? up : 0;
+      if (move !== 0) page.scrollTop += move;
+      return true;
+    };
     if (!seen.ready) {
-      const hidden = dock.getBoundingClientRect().bottom - end;
-      if (hidden > 16) page.scrollTop += hidden;
+      const find = () => page.querySelector<HTMLElement>('[data-testid="plan-header-totals"]');
+      if (!scrollTo(find())) window.requestAnimationFrame(() => scrollTo(find()));
       return;
     }
     if (seen.count === 0 || messages.length <= seen.count) return;
-    const last = listRef.current?.querySelector("[data-last-message]")?.getBoundingClientRect();
-    if (!last) return;
-    // A reply taller than the room opens at its first line.
-    const move = Math.min(last.bottom - (end - dock.offsetHeight), last.top - box.top - 12);
-    if (move > 0) page.scrollTop += move;
+    scrollTo(listRef.current?.querySelector<HTMLElement>("[data-last-message]"));
   }, [messages.length, walkReady]);
 
   const boxRef = useRef<HTMLDivElement>(null);
@@ -1058,6 +1067,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
     className={`${BTN_ALT_SM} !w-auto shrink-0 !px-3 ${planMode ? "tk-model " : "!text-[14px] "}${modelOpen ? "!border-terra !text-terra" : ""}`}
             >
     {modelChoiceLabel(defaults, lang)}
+    {planMode ? <svg aria-hidden className="tk-model-chev" width="11" height="7" viewBox="0 0 12 8"><path d="M1 1.5 6 6.5l5-5" /></svg> : null}
             </button>
   );
 
