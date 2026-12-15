@@ -1228,3 +1228,9 @@ html[data-splash-seen] .r34-splash { display: none; }
 [data-view="plan"] .fixed.bg-cream:has(> .tk-planner) { background: var(--ground); }
 /* the vibes row scrolls edge to edge inside the column's side padding */
 .tk-tiles.is-cats { width: calc(100% + 32px); margin-inline: -16px; padding-inline: 16px; }
+
+/* Round 35b fixes: ready plan. The history starts below the composer, so no half bubble shows at rest; scrolling still reaches it. */
+@media (max-width: 47.99rem) {
+  body:has(.r35-pc) .tk-plan-scroll.is-phone-plan > aside .tk-exchange { margin-top: 176px; padding-bottom: 140px; }
+}
+.tk-model { font-family: var(--r35-font) !important; font-weight: 600 !important; font-size: 15px !important; letter-spacing: 0 !important; text-transform: none !important; }
