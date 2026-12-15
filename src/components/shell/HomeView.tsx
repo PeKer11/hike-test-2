@@ -35,6 +35,8 @@ const COPY = {
     km: "km",
     min: "min",
     whereToday: "Where to today?",
+    time: "Time",
+    distance: "Distance",
   },
   he: {
     underway: "ההליכה שלכם בעיצומה",
@@ -53,6 +55,8 @@ const COPY = {
     km: 'ק"מ',
     min: "דק׳",
     whereToday: "לאן בא לכם היום?",
+    time: "זמן",
+    distance: "מרחק",
   },
 } as const;
 
@@ -189,6 +193,9 @@ export function HomeView({
         geometry: snapshot.geometry,
         total,
         done,
+        legs: snapshot.plan.segments.length,
+        subKm: snapshot.plan.totalDistanceMeters / 1000 as number | null,
+        subMin: Math.round(snapshot.plan.totalMinutes) as number | null,
         pct: total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null,
         live: walkLive,
         minLeft,
@@ -199,10 +206,10 @@ export function HomeView({
       };
     }
     if (walkLive) {
-      return { name: t.backToWalk, geometry: null, total: 0, done: 0, pct: null, live: true, minLeft: null, kmLeft: null, arrival: null, snapshot: null, walk: null as SavedWalk | null };
+      return { name: t.backToWalk, geometry: null, total: 0, done: 0, legs: 0, subKm: null as number | null, subMin: null as number | null, pct: null, live: true, minLeft: null, kmLeft: null, arrival: null, snapshot: null, walk: null as SavedWalk | null };
     }
     if (last) {
-      return { name: displayWalkTitle(last, lang), geometry: last.geometry ?? null, total: last.stops.length, done: 0, pct: null, live: false, minLeft: null, kmLeft: null, arrival: null, snapshot: null, walk: last };
+      return { name: displayWalkTitle(last, lang), geometry: last.geometry ?? null, total: last.stops.length, done: 0, legs: 0, subKm: last.distanceM != null ? last.distanceM / 1000 : null, subMin: last.totalMin != null ? Math.round(last.totalMin) : null, pct: null, live: false, minLeft: null, kmLeft: null, arrival: null, snapshot: null, walk: last };
     }
     return null;
   })();
@@ -228,65 +235,102 @@ export function HomeView({
   const arrow = <svg aria-hidden className="r34-arrow" width="22" height="12" viewBox="0 0 22 12">{ARROW}</svg>;
   const timeFmt = (d: Date) => d.toLocaleTimeString(lang === "he" ? "he-IL" : "en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
 
+  const dateLine = new Intl.DateTimeFormat(lang === "he" ? "he-IL" : "en-US", { weekday: "long", day: "numeric", month: "long" }).format(new Date(now));
+  const ringPct = card && card.total > 0 ? Math.min(1, card.done / card.total) : 0;
+  const RING_LEN = 2 * Math.PI * 25;
+  const subLine = card
+    ? [card.subKm != null ? `${convertKm(card.subKm, units).toFixed(1)} ${kmUnit}` : null, card.subMin != null ? `${card.subMin} ${t.min}` : null].filter(Boolean).join(", ")
+    : "";
+  const legCount = card?.legs ?? 0;
+  const curLeg = card ? Math.min(card.done, Math.max(0, legCount - 1)) : 0;
+
   return (
     <div dir={dir} className={`r33-home font-app-sans fixed inset-0 z-[900] overflow-y-auto lg:start-[72px]${lang === "en" ? " r33-en" : ""}`}>
-      <div className="r33-col">
-        <div className="r33-top">
-          <span className="r33-wm">TRAIKE</span>
-          <button type="button" onClick={() => onNavigate("plan")} className="r33-city" dir={dir}>
-            <svg aria-hidden width="12" height="8" viewBox="0 0 12 8"><path d="M1 1.5 6 6.5l5-5" /></svg>
-            <span>{startLabel}</span>
-          </button>
-        </div>
-        <h1 className="r33-hello" dir="auto">{greeting}</h1>
+      <div className="r35-page">
+        <img className="r35-art" src="/images/traike/band-walks-final.svg" alt="" aria-hidden />
+        <div className="r33-col">
+          <div className="r33-top">
+            <span className="r33-wm">TRAIKE</span>
+            <button type="button" onClick={() => onNavigate("plan")} className="r33-city" dir={dir}>
+              <svg aria-hidden width="12" height="8" viewBox="0 0 12 8"><path d="M1 1.5 6 6.5l5-5" /></svg>
+              <span>{startLabel}</span>
+            </button>
+          </div>
+          <div className="r35-hd">
+            <p className="r35-date">{dateLine}</p>
+            <h1 className="r33-hello" dir="auto">{greeting}</h1>
+          </div>
 
-        <section className="r33-strip" aria-label={t.planMyWalk}>
-          <p>{t.whereToday}</p>
-          <button type="button" onClick={() => onNavigate("plan")} className="r33-pill">
-            <span>{t.planMyWalk}</span>
-            <svg aria-hidden width="22" height="12" viewBox="0 0 22 12">{ARROW}</svg>
-          </button>
-        </section>
-
-        {incomingRequest ? contextRow(socialCopy[lang].wantsToWalk(incomingRequest.otherName)) : walkingNames.length > 0 ? contextRow(socialCopy[lang].friendsWalking(walkingNames.join(lang === "he" ? " ו" : ", "))) : null}
-
-        {card ? (
-          <section aria-label={card.live ? t.underway : t.lastTitle}>
-            <h2 className="r34-sec">{card.live ? t.underway : t.lastTitle}</h2>
-            <div className="r34-card r34-resume" data-testid="home-last-walk">
-              <button type="button" className="r34-resume-hit" onClick={openCard} aria-label={`${card.name}, ${card.live ? t.backToWalk : t.continueWalk}`} />
-              <span className="r34-r1">
-                <RouteThumb geometry={card.geometry} />
-                <span className="r34-play" aria-hidden>
-                  {card.live ? arrow : <svg className="r34-tri" width="18" height="20" viewBox="0 0 18 20"><path d="M2 2.2v15.6c0 .9 1 1.5 1.8 1L16.3 11c.7-.5.7-1.5 0-2L3.8 1.2C3 .7 2 1.3 2 2.2z" /></svg>}
-                </span>
-              </span>
-              <span className="r34-nm"><bdi>{plainTitle(card.name)}</bdi></span>
-              {card.live && card.minLeft !== null && card.kmLeft !== null && card.arrival ? (
-                <span className="r34-nums">
-                  <span><b>{timeFmt(card.arrival)}</b><i>{t.arrival}</i></span>
-                  <span><b>{card.minLeft}</b><i>{t.min}</i></span>
-                  <span><b>{convertKm(card.kmLeft, units).toFixed(1)}</b><i>{kmUnit}</i></span>
-                </span>
-              ) : card.total > 0 ? (
-                <span className="r34-sub">{card.snapshot ? t.stops(card.done, card.total) : t.stopsOnly(card.total)}</span>
-              ) : null}
-              {card.pct !== null ? <span className="r34-prog" aria-hidden><i style={{ width: `${card.pct}%` }} /></span> : null}
-            </div>
+          <section className="r33-strip" aria-label={t.planMyWalk}>
+            <p>{t.whereToday}</p>
+            <button type="button" onClick={() => onNavigate("plan")} className="r33-pill">
+              <span>{t.planMyWalk}</span>
+              <svg aria-hidden width="22" height="12" viewBox="0 0 22 12">{ARROW}</svg>
+            </button>
           </section>
-        ) : null}
 
-        <div className="r34-duo">
-          <button type="button" className="r34-card r34-qt" onClick={() => onNavigate("plan")}>
-            <b>{t.own}</b>
-            {arrow}
-          </button>
-          {exploreAvailable ? (
-            <button type="button" className="r34-card r34-qt" onClick={() => { bridge.actions?.openExplore(); onNavigate("plan"); }}>
-              <b>{t.around}</b>
+          {incomingRequest ? contextRow(socialCopy[lang].wantsToWalk(incomingRequest.otherName)) : walkingNames.length > 0 ? contextRow(socialCopy[lang].friendsWalking(walkingNames.join(lang === "he" ? " ו" : ", "))) : null}
+
+          {card ? (
+            <section aria-label={card.live ? t.underway : t.lastTitle}>
+              <button type="button" className="r35-sh" onClick={() => onNavigate(card.live ? "walk" : "walks")}>
+                <h2>{card.live ? t.underway : t.lastTitle}</h2>
+                <svg aria-hidden className="r35-chev" width="9" height="16" viewBox="0 0 9 16"><path d="M8 1 1.5 8 8 15" /></svg>
+              </button>
+              <div className="r34-card r34-resume r35-wc" data-testid="home-last-walk">
+                <button type="button" className="r34-resume-hit" onClick={openCard} aria-label={`${card.name}, ${card.live ? t.backToWalk : t.continueWalk}`} />
+                {card.live ? (
+                  <>
+                    <span className="r35-wl">
+                      <span className="r35-wn"><bdi>{plainTitle(card.name)}</bdi></span>
+                      <svg aria-hidden className="r34-arrow" width="22" height="12" viewBox="0 0 22 12">{ARROW}</svg>
+                    </span>
+                    {card.minLeft !== null && card.kmLeft !== null && card.arrival ? (
+                      <span className="r35-mx">
+                        <span><i>{t.arrival}</i><b>{timeFmt(card.arrival)}</b></span>
+                        <span><i>{t.time}</i><b>{card.minLeft}<small>{t.min}</small></b></span>
+                        <span><i>{t.distance}</i><b>{convertKm(card.kmLeft, units).toFixed(1)}<small>{kmUnit}</small></b></span>
+                      </span>
+                    ) : null}
+                    {legCount > 0 ? (
+                      <span className="r35-legs" aria-hidden data-testid="home-legs">
+                        {Array.from({ length: legCount }, (_, k) => (
+                          <i key={k} className={k < curLeg ? "done" : k === curLeg ? "cur" : undefined}>{k === curLeg ? <em /> : null}</i>
+                        ))}
+                      </span>
+                    ) : null}
+                  </>
+                ) : (
+                  <span className="r35-row">
+                    <span className="r35-txt">
+                      <span className="r35-wv"><bdi>{plainTitle(card.name)}</bdi></span>
+                      {subLine ? <span className="r35-ws">{subLine}</span> : null}
+                    </span>
+                    <span className="r35-ring" aria-hidden data-testid="home-ring">
+                      <svg viewBox="0 0 58 58" width="58" height="58">
+                        <circle className="tr" cx="29" cy="29" r="25" />
+                        {ringPct > 0 ? <circle className="pr" cx="29" cy="29" r="25" strokeDasharray={`${(ringPct * RING_LEN).toFixed(1)} 400`} /> : null}
+                      </svg>
+                      <svg className="tri" width="18" height="20" viewBox="0 0 18 20"><path d="M2 2.2v15.6c0 .9 1 1.5 1.8 1L16.3 11c.7-.5.7-1.5 0-2L3.8 1.2C3 .7 2 1.3 2 2.2z" /></svg>
+                    </span>
+                  </span>
+                )}
+              </div>
+            </section>
+          ) : null}
+
+          <div className="r34-duo">
+            <button type="button" className="r34-card r34-qt" onClick={() => onNavigate("plan")}>
+              <b>{t.own}</b>
               {arrow}
             </button>
-          ) : null}
+            {exploreAvailable ? (
+              <button type="button" className="r34-card r34-qt" onClick={() => { bridge.actions?.openExplore(); onNavigate("plan"); }}>
+                <b>{t.around}</b>
+                {arrow}
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

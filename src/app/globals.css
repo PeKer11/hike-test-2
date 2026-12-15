@@ -939,23 +939,24 @@ button.tk-stop-main { cursor: pointer; }
    Used by Home (.r33-home), the floating tab bar (.r33-tabs), the walking bar (.r34-mini) and the splash.
    ============================================================================ */
 :root {
-  --ground: #F6F4EF; --card: #FFFFFF; --stone: #EEEBE4;
+  --ground: #EDF2F6; --card: #FFFFFF; --stone: #EEEBE4;
   --ink: #1F1B16; --muted: #6E675D; --sep: rgba(31,27,22,.08);
-  --accent: #D4421A; --wash: #FBE7DD; --off: #D9D3C8;
+  --accent: #EF8532; --fill-o: #E97A25; --wash: #FCE9D8; --off: #D9D3C8;
+  --r35-font: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Noto Sans Hebrew", sans-serif;
   --sh: 0 1px 2px rgba(48,32,16,.05), 0 10px 28px -14px rgba(48,32,16,.20);
   --glass: rgba(255,255,255,.9);
-  --tab-on: #D4421A;
+  --tab-on: var(--accent);
   /* the floating tab bar's footprint from the bottom of the screen; PlannerFrame still reserves 62px + the safe area for the old bar */
   --r34-bar: calc(14px + 66px + env(safe-area-inset-bottom));
   --r34-bar-extra: calc(var(--r34-bar) - 62px - env(safe-area-inset-bottom) + 8px);
 }
 :root[data-theme="dark"] {
-  --ground: #171513; --card: #221F1B; --stone: #2D2924;
+  --ground: #0F1318; --card: #1A2028; --stone: #2E3843;
   --ink: #F2EDE4; --muted: #A89F92; --sep: rgba(255,245,230,.08);
-  --wash: #3A2319; --off: #4A423A;
-  --sh: 0 0 0 .5px rgba(255,245,230,.05);
-  --glass: rgba(34,31,27,.9);
-  --tab-on: #F07A50;
+  --wash: #3B2716; --off: #3A4652;
+  --sh: 0 0 0 .5px rgba(220,235,255,.06);
+  --glass: rgba(26,32,40,.92);
+  --tab-on: var(--accent);
 }
 .r33-home {
   --pw: min(100vw, 560px);
@@ -1075,3 +1076,68 @@ html[data-splash-seen] .r34-splash { display: none; }
   .r34-splash .sp-ring { animation: none; opacity: 0; }
   .r34-splash .sp-name { animation: none; opacity: 1; letter-spacing: .45em; padding-left: .45em; }
 }
+
+/* ============================================================================
+   Round 35 look: one system font, one orange (thin = --accent, big fills = --fill-o), Home with the Jaffa horizon.
+   Values from the approved mockup (computed-r35.json). Walk, Walks and Profile (round 36) only pick up the tokens.
+   ============================================================================ */
+.font-app-sans, .r33-home, .r33-tabs, .r33-tab, .r34-mini, .r33-pill { font-family: var(--r35-font); }
+.r33-home { font-family: var(--r35-font); }
+.r33-top { margin-top: calc(env(safe-area-inset-top, 0px) + 8px); }
+.r33-city { position: relative; isolation: isolate; padding: 0 14px; font-size: 16px; font-weight: 600; }
+.r33-city::before { content: ""; position: absolute; z-index: -1; inset: 5px 0; border-radius: 17px; background: #fff; }
+:root[data-theme="dark"] .r33-city::before { background: #1A2028; }
+.r35-page { position: relative; min-height: 100%; padding-bottom: 300px; }
+.r35-art { position: absolute; left: 0; bottom: 0; width: 100%; height: 340px; object-fit: cover; object-position: 50% 100%; pointer-events: none; z-index: 0; }
+:root[data-theme="dark"] .r35-art { filter: brightness(.6) saturate(.9); }
+.r33-col { position: relative; z-index: 1; padding-bottom: 0; }
+.r35-hd { padding: 14px var(--gut) 0; }
+.r35-date { font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--muted); }
+.r33-hello { padding: 1px 0 0; font: 700 34px/1.2 var(--r35-font); }
+.r33-en .r33-hello { letter-spacing: -.02em; }
+.r33-strip { position: relative; overflow: hidden; margin-top: 22px; background: var(--fill-o); box-shadow: 0 10px 24px -12px rgba(170,90,20,.5); }
+.r33-strip p { font-weight: 700; position: relative; z-index: 1; }
+.r33-strip .r33-pill { z-index: 1; }
+.r33-strip::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.26) 50%, transparent 70%) -150% 0 / 60% 100% no-repeat; animation: sheen 5s ease-in-out infinite; }
+@keyframes sheen { 0%, 55% { background-position: -150% 0; } 100% { background-position: 250% 0; } }
+@media (prefers-reduced-motion: reduce) { .r33-strip::after { animation: none; } }
+.r33-pill { border-color: #FBE3CC; box-shadow: inset 0 0 0 1px #F5C79C, 0 5px 11px -8px rgba(130,60,10,.35); }
+.r33-pill svg { stroke: var(--accent); }
+.r35-sh { display: flex; align-items: center; justify-content: space-between; width: calc(100% - 2 * var(--gut)); height: 44px; margin: 24px var(--gut) 6px; padding: 0; background: none; border: 0; color: inherit; cursor: pointer; text-align: start; font: inherit; }
+.r35-sh h2 { font-size: 22px; font-weight: 700; line-height: 1.35; }
+.r33-en .r35-sh h2 { letter-spacing: -.02em; }
+.r35-chev { flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.r33-en .r35-chev { transform: scaleX(-1); }
+.r34-card { box-shadow: none; }
+.r35-wc { background: #DCE6EF; padding: 16px 18px 18px; }
+:root[data-theme="dark"] .r35-wc, :root[data-theme="dark"] .r34-qt { background: #1E2B3A; }
+.r34-qt { background: #DCE6EF; height: 78px; padding: 16px 18px; }
+.r34-qt b { font-size: 17px; font-weight: 600; }
+.r34-qt .r34-arrow { color: #4F5B68; }
+:root[data-theme="dark"] .r34-qt .r34-arrow { color: #A3ADB8; }
+.r35-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; pointer-events: none; }
+.r35-txt { min-width: 0; flex: 1; display: block; }
+.r35-wv { display: block; font-size: 20px; font-weight: 600; line-height: 25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r35-ws { display: block; margin-top: 3px; font-size: 15px; color: #56606B; }
+:root[data-theme="dark"] .r35-ws, :root[data-theme="dark"] .r35-wl, :root[data-theme="dark"] .r35-mx i, :root[data-theme="dark"] .r35-mx small { color: #A3ADB8; }
+.r35-ring { position: relative; flex: none; display: grid; place-items: center; width: 58px; height: 58px; }
+.r35-ring > svg:first-child { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke-width: 6; stroke-linecap: round; }
+.r35-ring .tr { stroke: #C3D1DE; }
+:root[data-theme="dark"] .r35-ring .tr { stroke: #33435A; }
+.r35-ring .pr { stroke: var(--accent); }
+.r35-ring .tri { position: relative; fill: var(--accent); margin-inline-start: 4px; }
+.r35-wl { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 600; color: #56606B; pointer-events: none; }
+.r35-wn { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r35-wl .r34-arrow { flex: none; stroke-width: 1.8; }
+.r35-mx { display: flex; gap: 12px; margin-top: 14px; pointer-events: none; }
+.r35-mx > span { flex: 1; display: block; }
+.r35-mx i { display: block; font-style: normal; font-size: 15px; color: #56606B; }
+.r35-mx b { display: block; font-size: 26px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.r35-mx small { font-size: 15px; font-weight: 500; color: #56606B; margin-inline-start: 3px; }
+.r35-legs { display: flex; gap: 6px; margin-top: 14px; height: 24px; align-items: center; pointer-events: none; }
+.r35-legs i { position: relative; flex: 1; height: 8px; border-radius: 4px; background: #D3E0EC; }
+:root[data-theme="dark"] .r35-legs i { background: #33435A; }
+.r35-legs i.done { background: var(--accent); }
+.r35-legs i.cur em { position: absolute; top: -8px; inset-inline-start: 0; margin-inline-start: -12px; width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; background: #DCE6EF; border: 3px solid var(--accent); box-shadow: 0 2px 6px -1px rgba(40,20,10,.3); }
+:root[data-theme="dark"] .r35-legs i.cur em { background: #1E2B3A; }
+.r33-tab[aria-current="page"] svg { color: var(--accent); }

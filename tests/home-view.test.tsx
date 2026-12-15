@@ -103,7 +103,11 @@ describe("Home last-walk card", () => {
     bridge.publish({}, undefined, { resumeWalk } as never);
     const onNavigate = vi.fn();
     render(<HomeView greetingName={null} lang="en" bridge={bridge} walkLive={false} signedIn={false} onNavigate={onNavigate} />);
-    expect(screen.getByText("1 of 3 stops")).toBeTruthy();
+    // 1 of 3 stops reached: the ring carries it (a third of the circle), the sub-line carries distance and duration.
+    expect(screen.getByText("0.9 km, 40 min")).toBeTruthy();
+    const progress = document.querySelector("[data-testid=home-ring] .pr");
+    expect(Number(progress?.getAttribute("stroke-dasharray")?.split(" ")[0])).toBeCloseTo((2 * Math.PI * 25) / 3, 0);
+    expect(document.querySelector(".r35-art")?.getAttribute("aria-hidden")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: /Continue walk/ }));
     expect(resumeWalk).toHaveBeenCalled();
     expect(onNavigate).toHaveBeenLastCalledWith("walk");
