@@ -1141,3 +1141,57 @@ html[data-splash-seen] .r34-splash { display: none; }
 .r35-legs i.cur em { position: absolute; top: -8px; inset-inline-start: 0; margin-inline-start: -12px; width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; background: #DCE6EF; border: 3px solid var(--accent); box-shadow: 0 2px 6px -1px rgba(40,20,10,.3); }
 :root[data-theme="dark"] .r35-legs i.cur em { background: #1E2B3A; }
 .r33-tab[aria-current="page"] svg { color: var(--accent); }
+
+/* ---- Round 35 Plan: vibes row, composer, bubbles, plan start button. The map and the header are not touched. ---- */
+/* vibes: suggestion cards in one horizontal row */
+.tk-tiles.is-cats { contain: inline-size; width: 100%; display: flex; flex-wrap: nowrap; gap: 10px; overflow-x: auto; padding: 10px 0 14px; scrollbar-width: none; background: var(--ground); }
+.tk-tiles.is-cats::-webkit-scrollbar { display: none; }
+.tk-tiles.is-cats .tk-tile { flex: none; flex-direction: row-reverse; align-items: center; gap: 12px; height: 68px; min-height: 0; padding: 0 10px 0 18px; padding-inline: 18px 10px; border: 0; border-radius: 20px; background: #DCE6EF; color: var(--ink); box-shadow: none; font-family: var(--r35-font); font-size: 16px; font-weight: 600; white-space: nowrap; }
+:root[data-theme="dark"] .tk-tiles.is-cats .tk-tile { background: #1E2B3A; }
+.tk-tiles.is-cats .tk-tile:active { transform: none; box-shadow: none; }
+.tk-tiles.is-cats .tk-tile img, .tk-tiles.is-cats .tk-tile img.tk-cat-own { order: 2; flex: none; width: 48px; height: 48px; padding: 0; border-radius: 14px; object-fit: cover; }
+.tk-tiles.is-cats .tk-tile.is-own img.tk-cat-own { object-fit: contain; padding: 6px; background: transparent; }
+.tk-tiles.is-cats .tk-cat-foot { order: 1; min-height: 0; padding: 0; border: 0; gap: 0; }
+.tk-tiles.is-cats .tk-cat-foot > svg { display: none; }
+.tk-tiles.is-cats .tk-tile.is-on { background: var(--fill-o); color: #fff; }
+.tk-tiles.is-cats .tk-tile.is-own { border: 0; }
+/* composer: a glass capsule, a round + beside it, mic or send inside */
+.tk-dock { border-top: 0; background: var(--ground); padding: 10px 12px 12px; }
+.tk-compose { align-items: center !important; gap: 8px; }
+.tk-plus { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 50%; background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); color: var(--ink); box-shadow: 0 0 0 .5px rgba(31,27,22,.14), 0 8px 22px -14px rgba(48,32,16,.35); cursor: pointer; }
+.tk-compose .tk-field { align-items: center; min-height: 48px; border: 0; border-radius: 24px; padding: 0 2px; background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); box-shadow: 0 0 0 .5px rgba(31,27,22,.14), 0 8px 22px -14px rgba(48,32,16,.35); }
+:root[data-theme="dark"] .tk-compose .tk-field, :root[data-theme="dark"] .tk-plus { background: rgba(44,54,66,.92); box-shadow: 0 0 0 .5px rgba(220,235,255,.14); }
+.tk-compose .tk-field:focus-within { box-shadow: 0 0 0 .5px rgba(31,27,22,.14), 0 8px 22px -14px rgba(48,32,16,.35); outline: none; }
+:root[data-theme="dark"] .tk-compose .tk-field:focus-within { box-shadow: 0 0 0 .5px rgba(220,235,255,.14); }
+.tk-compose .tk-field-input { flex: 1 1 0; width: 0; min-width: 0; min-height: 44px; padding-block: 10px; font-size: 17px; color: var(--ink); }
+.tk-compose .tk-field-input::placeholder { color: var(--muted); }
+.tk-compose .tk-field-input:placeholder-shown { field-sizing: fixed; height: 44px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tk-compose .tk-field button { color: var(--muted); }
+.tk-send-round { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 5px solid transparent; border-radius: 50%; background: var(--accent) padding-box; color: #fff; cursor: pointer; }
+.tk-send-round:disabled { opacity: .5; cursor: not-allowed; }
+/* chat: iMessage bubbles, tails drawn by the stylesheet, mirrored in English. Only the text bubbles. */
+.tk-exchange { padding-inline: 10px; }
+.tk-plan-scroll .tk-exchange [data-role] { position: relative; max-width: 82%; width: fit-content; padding: 9px 15px; border: 0; border-radius: 20px; font-size: 17px; line-height: 1.35; margin-inline: 0; }
+.tk-plan-scroll .tk-exchange [data-role="user"] { background: var(--fill-o); color: #fff; }
+.tk-plan-scroll .tk-exchange [data-role="assistant"] { background: #E8EDF2; color: var(--ink); }
+:root[data-theme="dark"] .tk-plan-scroll .tk-exchange [data-role="assistant"] { background: #26303B; }
+.tk-plan-scroll .tk-exchange [data-role="assistant"] a, .tk-plan-scroll .tk-exchange [data-role="assistant"] button { color: inherit; }
+.tk-plan-scroll .tk-exchange .tk-guide-avatar { display: none !important; }
+.tk-plan-scroll .tk-exchange [data-role]::before { content: ""; position: absolute; bottom: 0; width: 10px; height: 10px; }
+.tk-exchange[data-lang="he"] [data-role="user"], .tk-exchange[data-lang="en"] [data-role="assistant"] { margin-right: auto; }
+.tk-exchange[data-lang="he"] [data-role="assistant"], .tk-exchange[data-lang="en"] [data-role="user"] { margin-left: auto; }
+/* tail on the left: user in Hebrew, assistant in English */
+.tk-exchange[data-lang="he"] [data-role="user"]::before, .tk-exchange[data-lang="en"] [data-role="assistant"]::before { left: -10px; background: radial-gradient(circle at 0 0, transparent 10px, var(--tail) 10.5px); }
+.tk-exchange[data-lang="he"] [data-role="assistant"]::before, .tk-exchange[data-lang="en"] [data-role="user"]::before { right: -10px; background: radial-gradient(circle at 100% 0, transparent 10px, var(--tail) 10.5px); }
+.tk-exchange [data-role="user"] { --tail: var(--fill-o); }
+.tk-exchange [data-role="assistant"] { --tail: #E8EDF2; }
+:root[data-theme="dark"] .tk-exchange [data-role="assistant"] { --tail: #26303B; }
+/* plan start: the luxury pill in orange (rim, hairline, glint, warm shadow, star flares), same at night */
+.tk-start-pill { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 50px; padding: 0 22px; border: 2px solid #F6B27E; border-radius: 25px; color: #fff; font: 700 17px/1 var(--r35-font); cursor: pointer;
+  background: linear-gradient(90deg, transparent, rgba(255,236,210,.85) 50%, transparent) 50% calc(100% - 4px)/50% 1px no-repeat, linear-gradient(#F29148, #E97A25 55%, #E2711E);
+  box-shadow: inset 0 0 0 1px #C9601A, inset 0 -6px 9px -7px rgba(255,214,170,.9), 0 10px 16px -9px rgba(150,62,8,.55), 0 1px 0 rgba(255,255,255,.4); }
+.tk-start-pill:disabled { opacity: .6; }
+.tk-start-pill::before, .tk-start-pill::after { content: ""; position: absolute; top: 50%; width: 40px; height: 40px; margin-top: -20px; pointer-events: none; z-index: -1;
+  background: radial-gradient(circle, #fff 0 2px, rgba(255,240,225,.85) 3px, rgba(245,170,110,.38) 8px, transparent 14px), linear-gradient(90deg, transparent, rgba(239,133,50,.85), transparent) 50% 50%/100% 1px no-repeat, linear-gradient(0deg, transparent, rgba(239,133,50,.85), transparent) 50% 50%/1px 100% no-repeat; }
+.tk-start-pill::before { left: -20px; } .tk-start-pill::after { right: -20px; }
+.tk-start-pill svg { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

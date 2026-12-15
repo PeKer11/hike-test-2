@@ -141,16 +141,6 @@ interface AssistantChatProps {
   morePrefs?: ReactNode;
 }
 
-function MoreDotsIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden className="h-5 w-5" fill="currentColor">
-      <circle cx="5.5" cy="12" r="1.5" />
-      <circle cx="12" cy="12" r="1.5" />
-      <circle cx="18.5" cy="12" r="1.5" />
-    </svg>
-  );
-}
-
 const CHAT_KEY = "traike-assistant-chat";
 const NEAR_BOTTOM_PX = 48;
 const FULL_LABEL = { he: { enter: "צ׳אט במסך מלא", short: "מסך מלא", exit: "יציאה ממסך מלא" }, en: { enter: "Full-screen chat", short: "Full screen", exit: "Leave full screen" } } as const;
@@ -1006,6 +996,8 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
     return true;
   };
 
+  const canSend = text.trim().length > 0 || images.length > 0 || themes.length > 0;
+  const sendDisabled = !hydrated || pending || isBuilding || !canSend;
   const micButton = mic.supported ? (
     <button
       type="button"
@@ -1185,7 +1177,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
           className={planMode ? "tk-plan-chat" : "absolute inset-0 touch-pan-y overflow-y-auto px-[8px]"}
         >
           {/* At least as tall as the list, so the empty chat's cards can sit at its end. An auto margin, not justify-end: overflow stays scrollable. */}
-          <div className={planMode ? "tk-exchange flex flex-col gap-2" : "flex min-h-full flex-col space-y-2 py-[8px]"}>
+          <div data-lang={lang} className={planMode ? "tk-exchange flex flex-col gap-2" : "flex min-h-full flex-col space-y-2 py-[8px]"}>
           {messages.map((m, i) => (planMode && i !== answerIdx && !(i === answerIdx - 1 && m.role === "user") ? null : (
             <div
               key={i}
@@ -1435,18 +1427,16 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
               </span>
             ))}
             {!planMode ? micButton : null}
-            {planMode ? (
-              <>
-                <span className="grow" />
-                <button type="button" data-testid="more-open" aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)} className={`${BTN_ALT_SM} !w-auto shrink-0 gap-2 !px-3`}>
-                  <MoreDotsIcon />
-                  {t.more}
-                </button>
-              </>
-            ) : null}
+            {planMode ? <span className="grow" /> : null}
             {!planMode ? modelButton : null}
           </div>
-          <div className={planMode ? "tk-dock-row !items-end" : "flex items-end gap-[8px]"}>
+          <div className={planMode ? "tk-dock-row !items-end tk-compose" : "flex items-end gap-[8px]"}>
+            {planMode ? (
+              // The existing "more" button, now a round "+" beside the field (the start side, like iMessage). Same action, same label.
+              <button type="button" data-testid="more-open" aria-label={t.more} title={t.more} aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)} className="tk-plus">
+                <svg aria-hidden viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+              </button>
+            ) : null}
             <div className={planMode ? "tk-field" : "contents"}>
             {planMode ? imageButton : null}
             <textarea
@@ -1472,11 +1462,17 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
               placeholder={t.placeholder}
               className={`block max-h-[92px] min-h-12 min-w-0 flex-1 resize-none [field-sizing:content] px-3 py-[10px] text-[16px] leading-[1.5] text-tk-ink placeholder:text-charcoal/50 ${planMode ? "tk-field-input bg-transparent focus:outline-none" : "rounded-[10px] border-[1.5px] border-[var(--tk-ctl)] bg-cream focus:outline-2 focus:outline-offset-1 focus:outline-forest"}`}
             />
-            {planMode ? micButton : null}
+            {planMode && !canSend ? micButton : null}
+            {planMode && (canSend || !micButton) ? (
+              <button type="submit" disabled={sendDisabled} aria-label={isBuilding ? t.building : !hydrated ? t.loading : t.send} title={t.send} className="tk-send-round">
+                <svg aria-hidden viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" /></svg>
+              </button>
+            ) : null}
             </div>
             <button
+              hidden={planMode}
               type="submit"
-              disabled={!hydrated || pending || isBuilding || (!text.trim() && images.length === 0 && themes.length === 0)}
+              disabled={sendDisabled}
               className={planMode ? "tk-send" : "block h-12 shrink-0 rounded-full px-5 bg-terra text-[16px] font-semibold leading-none text-on-accent shadow-[0_3px_0_var(--tk-lip)] transition-colors hover:bg-terra/90 active:translate-y-[2px] active:shadow-[0_1px_0_var(--tk-lip)] disabled:cursor-not-allowed disabled:bg-terra/40 disabled:shadow-none"}
             >
               {isBuilding ? t.building : !hydrated ? t.loading : t.send}

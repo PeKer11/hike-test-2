@@ -5457,8 +5457,9 @@ export function WalkPlannerApp({
         )}
         {readyPlan ? (
           <div className="relative mt-3 flex gap-2 pe-[92px]">
-            <button type="button" onClick={() => handleStartWalk()} disabled={isWalkPlanLoading} className={`${BTN} min-w-0 flex-1`}>
+            <button type="button" onClick={() => handleStartWalk()} disabled={isWalkPlanLoading} className="tk-start-pill mx-5 min-w-[150px] shrink-0" data-testid="plan-start">
               {planCopy.startWalkShort}
+              <svg aria-hidden width="22" height="12" viewBox="0 0 22 12" className="ltr:-scale-x-100"><path d="M21 6H2M7 1 2 6l5 5" /></svg>
             </button>
             {isSignedIn && savedWalkIdRef.current ? (
               <button
@@ -5622,7 +5623,7 @@ export function WalkPlannerApp({
             <CollapseIcon className="h-4 w-4" />
           </button>
         ) : null}
-        <div className={`relative z-10 ${walksScreen ? "tk-page" : "mx-auto max-w-[440px]"} ${hubTab && !isSignedIn ? "hidden " : ""}${walkMode ? "flex flex-col gap-[15px]" : `space-y-[15px] px-4 pb-6 ${walksScreen ? "r34-end pt-1" : bandScreen ? "pt-0" : ""}`}`}>
+        <div className={`relative z-10 ${walksScreen ? "tk-page" : "mx-auto w-full max-w-[440px]"} ${hubTab && !isSignedIn ? "hidden " : ""}${walkMode ? "flex flex-col gap-[15px]" : `space-y-[15px] px-4 pb-6 ${walksScreen ? "r34-end pt-1" : bandScreen ? "pt-0" : ""}`}`}>
           {!walkMode && !hubTab && !isAdvancedOpen && googleMap && (!view || view === "plan") ? (
             <button
               type="button"
