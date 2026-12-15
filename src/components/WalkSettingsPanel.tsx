@@ -134,12 +134,15 @@ interface WalkSettingsPanelProps {
   onChange: (s: Partial<WalkSettings>) => void;
   /** Language of the route-order row (the rest of the panel is English). */
   lang?: "he" | "en";
+  /** Open from the start (the Profile page for these settings). */
+  defaultOpen?: boolean;
 }
 
 export function WalkSettingsPanel({
   settings,
   onChange,
   lang = "en",
+  defaultOpen = false,
 }: WalkSettingsPanelProps) {
   /**
    * Closed to start with, for the same reason the Recent requests scrollback
@@ -148,7 +151,7 @@ export function WalkSettingsPanel({
    * afresh for every walk. Left open, seven controls and their explanations sit
    * between the walker and the Build My Walk button on every single visit.
    */
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(defaultOpen);
   const [forgetState, setForgetState] = useState<"idle" | "working" | "done" | "failed">("idle");
   const he = lang === "he";
   const tx = (en: string, hebrew: string) => (he ? hebrew : en);

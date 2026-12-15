@@ -4,16 +4,15 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { LogoutButton } from "@/components/auth/LogoutButton";
-import { PersonIcon, RefreshIcon } from "@/components/shell/icons";
 import { PhotoCredits } from "@/components/shell/PhotoCredits";
-import { LocationChip } from "@/components/shell/LocationChip";
-import { BandTitle, ScreenBand } from "@/components/shell/ScreenBand";
-import { SegRow } from "@/components/ui/SegRow";
+import { PlanTopBar } from "@/components/shell/PlanTopBar";
 import { SocialMeCards } from "@/components/social/SocialMeCards";
 import { StandingFactsPanel } from "@/components/StandingFactsPanel";
 import { WalkSettingsPanel } from "@/components/WalkSettingsPanel";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import { BTN, BTN_ALT, SEC_BAR } from "@/components/ui/panel-style";
+import { BTN, BTN_ALT } from "@/components/ui/panel-style";
+import { useBackToClose } from "@/lib/hooks/useBackToClose";
+import { setChoice } from "@/lib/theme/theme";
+import { useResolvedTheme } from "@/lib/theme/useResolvedTheme";
 import type { PlannerBridge } from "@/lib/shell/planner-bridge";
 import { convertPace, paceUnitLabel } from "@/lib/utils/geo";
 import { setUnits } from "@/lib/utils/units";
@@ -24,6 +23,9 @@ import type { WalkSettings } from "@/lib/types/walk-settings";
 const COPY = {
   en: {
     title: "Me",
+    walking: "Walking",
+    walkSettings: "Walk settings",
+    back: "Back",
     walks: "walks",
     prefs: "Walking preferences",
     language: "Language",
@@ -48,6 +50,9 @@ const COPY = {
   },
   he: {
     title: "אני",
+    walking: "הליכה",
+    walkSettings: "הגדרות הליכה",
+    back: "חזרה",
     walks: "הליכות",
     prefs: "העדפות הליכה ותצוגה",
     language: "שפת ממשק",
@@ -72,8 +77,41 @@ const COPY = {
   },
 } as const;
 
-const ROW = "flex min-h-14 items-center justify-between gap-3 border-b border-tk-hair px-4 py-[10px] text-[16px] text-tk-ink";
 const PRIMARY = BTN;
+
+const Ico = ({ d, size = 23 }: { d: React.ReactNode; size?: number }) => (
+  <svg className="ico" aria-hidden width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">{d}</svg>
+);
+const IC = {
+  globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" /></>,
+  moon: <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />,
+  rul: <path d="M3 15.5 15.5 3 21 8.5 8.5 21zM7 11.5l2 2M10 8.5l2 2M13 5.5l2 2" />,
+  pace: <><circle cx="12" cy="13" r="8" /><path d="M12 13l3-3.5M10 3h4" /></>,
+  sl: <><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></>,
+  mem: <path d="M7 4h10v16l-5-3.6L7 20z" />,
+  mail: <><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M3.5 7l8.5 6 8.5-6" /></>,
+  key: <><circle cx="8" cy="15" r="4" /><path d="M11 12l9-9M16 7l3 3" /></>,
+  info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.6v.2" /></>,
+  ref: <path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" />,
+};
+const Chev = () => (
+  <svg className="ico fl" aria-hidden width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M6.5 1 1.5 6l5 5" /></svg>
+);
+
+/** A two-way segmented choice for a Profile row (round 36). */
+function Seg<T extends string>({ label, value, onChange, items }: { label: string; value: T; onChange: (id: T) => void; items: { id: T; label: string }[] }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="r36-mseg">
+      {items.map((it) => (
+        <button key={it.id} type="button" role="radio" aria-checked={value === it.id} className={value === it.id ? "on" : ""} onClick={() => onChange(it.id)}>
+          {it.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type InnerPage = "walk" | "memory" | "credits" | null;
 
 /** Me: account, display, walk settings, what Traike remembers, refresh, credits. */
 export function MeView({
@@ -98,6 +136,9 @@ export function MeView({
   const [name, setName] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [walkCount, setWalkCount] = useState<number | null>(null);
+  const [page, setPage] = useState<InnerPage>(null);
+  useBackToClose(page !== null, () => setPage(null), "traikeMePage");
+  const theme = useResolvedTheme();
 
   useEffect(() => {
     if (!signedIn) return;
@@ -139,145 +180,124 @@ export function MeView({
     window.location.reload();
   };
 
+  const initials = (name ?? email) ? (name ?? email ?? "").trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join("") : "";
+  const row = (icon: React.ReactNode, label: React.ReactNode, end?: React.ReactNode) => (
+    <>
+      <span className="si">{icon}</span>
+      <span className="t">{label}</span>
+      {end}
+    </>
+  );
+  const innerTitle = page === "walk" ? t.walkSettings : page === "memory" ? t.remembers : t.credits;
+
   return (
-    <div className="tk-me fixed inset-0 z-[900] overflow-y-auto bg-[var(--tk-pg,var(--tk-cream))] font-app-sans text-charcoal lg:start-[72px]">
-      <ScreenBand art="sky" actions={<LocationChip lang={lang} onClick={() => window.history.pushState(null, "", "/app?view=plan")} />}>
-        <div className="mt-[18px] flex items-center gap-[14px]">
-          <span aria-hidden className="relative grid h-[52px] w-[52px] shrink-0 place-items-center rounded-full border-2 border-[var(--tk-ctl)] bg-paper font-app-serif text-[22px] font-bold text-tk-ink shadow-[0_2px_0_var(--tk-lip)]">
-            {(name ?? email) ? (name ?? email ?? "").trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join("") : <PersonIcon className="h-6 w-6" />}
-            <span className="absolute -bottom-0.5 -end-0.5 h-3.5 w-3.5 rounded-full border-2 border-paper bg-[var(--tk-leather)]" />
+    <div dir={lang === "he" ? "rtl" : "ltr"} className="tk-me r36-me fixed inset-0 z-[900] overflow-y-auto font-app-sans lg:start-[72px]">
+      <div className="r36-col">
+        <PlanTopBar lang={lang} onCity={() => window.history.pushState(null, "", "/app?view=plan")} />
+        <div className="r36-who">
+          <span aria-hidden className="r36-ava">{initials || <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></svg>}</span>
+          <span className="r36-nm">
+            <b>{name ?? t.title}</b>
+            {walkCount !== null ? <span><em>{walkCount}</em> {t.walks}</span> : null}
           </span>
-          <div className="min-w-0 flex-1">
-            <BandTitle>{name ?? t.title}</BandTitle>
-            {email || walkCount !== null ? (
-              <p className="mt-1 text-[16px] font-semibold leading-[1.3] text-[#FFF7EC] [text-shadow:0_1px_10px_rgba(60,20,6,0.55)]">
-                {email ? <bdi dir="ltr">{email}</bdi> : null}
-                {email && walkCount !== null ? " · " : ""}
-                {walkCount !== null ? <><bdi>{walkCount}</bdi> {t.walks}</> : null}
-              </p>
+        </div>
+
+        <div className="r36-grp">
+          <div className="r36-card">
+            <div className="r36-row">
+              {row(<Ico d={IC.globe} />, t.language, (
+                <Seg label={t.language} value={(settings?.uiLanguage === "auto" || !settings ? lang : settings.uiLanguage) as "en" | "he"} onChange={(id) => bridge.setSettings({ uiLanguage: id })} items={[{ id: "he", label: "עברית" }, { id: "en", label: "EN" }]} />
+              ))}
+            </div>
+            <div className="r36-row">
+              {row(<Ico d={IC.moon} />, t.dayNight, (
+                <Seg label={t.dayNight} value={theme} onChange={(id) => setChoice(id)} items={[{ id: "light", label: t.themeLabels.light }, { id: "dark", label: t.themeLabels.dark }]} />
+              ))}
+            </div>
+            {suggestedPace ? (
+              <div className="r36-row">
+                {row(<Ico d={IC.pace} />, <><span className="block">{t.pace}</span><span className="r36-sub">{t.paceLine}</span></>, <span className="v"><bdi>{Number(convertPace(suggestedPace, units).toFixed(1))}</bdi> {paceUnitLabel(lang, units)}</span>)}
+              </div>
+            ) : null}
+            <div className="r36-row">
+              {row(<Ico d={IC.rul} />, t.units, <Seg label={t.units} value={units} onChange={setUnits} items={[{ id: "km", label: t.unitsKm }, { id: "miles", label: t.unitsMiles }]} />)}
+            </div>
+          </div>
+        </div>
+
+        {(
+          <div className="r36-grp">
+            <h2>{t.walking}</h2>
+            <div className="r36-card">
+              {settings ? (
+                <button type="button" className="r36-row" onClick={() => setPage("walk")}>{row(<Ico d={IC.sl} />, t.walkSettings, <span className="v"><Chev /></span>)}</button>
+              ) : null}
+              <button type="button" className="r36-row" onClick={() => setPage("memory")}>{row(<Ico d={IC.mem} />, t.remembers, <span className="v"><Chev /></span>)}</button>
+            </div>
+          </div>
+        )}
+
+        <div className="r36-grp">
+          <h2>{t.account}</h2>
+          <div className="r36-card">
+            {signedIn && email ? <div className="r36-row">{row(<Ico d={IC.mail} />, <bdi dir="ltr" className="r36-mail">{email}</bdi>)}</div> : null}
+            {signedIn ? (
+              <Link href="/forgot-password" className="r36-row">{row(<Ico d={IC.key} />, t.changePassword, <span className="v"><Chev /></span>)}</Link>
+            ) : null}
+            <button type="button" className="r36-row" onClick={() => setPage("credits")}>{row(<Ico d={IC.info} />, t.credits, <span className="v"><Chev /></span>)}</button>
+            {confirming ? (
+              <div className="r36-confirm">
+                <p>{t.refreshLive}</p>
+                <div className="flex gap-2">
+                  <button type="button" onClick={refresh} className={PRIMARY}>{t.refreshConfirm}</button>
+                  <button type="button" onClick={() => setConfirming(false)} className={BTN_ALT}>{t.cancel}</button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" className="r36-row" onClick={refresh}>{row(<Ico d={IC.ref} />, t.refresh)}</button>
+            )}
+          </div>
+        </div>
+
+        <SocialMeCards lang={lang} signedIn={signedIn} />
+
+        <div className="r36-grp">
+          {signedIn ? (
+            <div className="r36-card"><LogoutButton className="r36-out" labels={t.logout} /></div>
+          ) : (
+            <Link href="/login" className={`${PRIMARY} w-full`}>{t.logIn}</Link>
+          )}
+        </div>
+      </div>
+
+      {page ? (
+        <div className="r36-inner fixed inset-0 z-[910] overflow-y-auto lg:start-[72px]" dir={lang === "he" ? "rtl" : "ltr"} role="dialog" aria-label={innerTitle}>
+          <div className="r36-col">
+            <div className="r36-ih">
+              <button type="button" aria-label={t.back} onClick={() => window.history.back()} className="r36-back">
+                <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" className="rtl:-scale-x-100"><path d="M15 5l-7 7 7 7" /></svg>
+              </button>
+              <h1>{innerTitle}</h1>
+            </div>
+            {page === "walk" && settings ? <WalkSettingsPanel settings={settings} onChange={(next) => bridge.setSettings(next)} lang={lang} defaultOpen /> : null}
+            {page === "memory" ? <section aria-label={t.remembers}><StandingFactsPanel isSignedIn={signedIn} learnPreferences={settings?.preferenceLearningEnabled ?? false} lang={lang} defaultOpen /></section> : null}
+            {page === "credits" ? (
+              <section aria-label={t.credits} className="r36-credits">
+                <p>
+                  {lang === "he" ? (
+                    <>
+                מסלולים: © <bdi>openrouteservice</bdi> מאת <bdi>HeiGIT</bdi> | נתונים מ-<bdi>OpenStreetMap</bdi>, © תורמי <bdi>OpenStreetMap</bdi>. מזג אוויר: <bdi className="whitespace-nowrap">Open-Meteo</bdi>. מפות: <bdi>Google</bdi>.
+                    </>
+                  ) : (
+                    "Route: © openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors. Weather: Open-Meteo. Maps: Google."
+                  )}
+                </p>
+                <PhotoCredits lang={lang} />
+              </section>
             ) : null}
           </div>
         </div>
-      </ScreenBand>
-
-      <div className="tk-page flex flex-col pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-12">
-        {/* lg: the account and display on the start side, the walk settings and what Traike remembers on the other.
-            Both wrappers are `contents` below lg, so a phone and a tablet keep the one column in this same order. */}
-        <div className="contents lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10">
-        <div className="contents lg:flex lg:min-w-0 lg:flex-col">
-        <section aria-label={t.prefs}>
-          <h2 className={SEC_BAR}>{t.prefs}</h2>
-          <div className={ROW}>
-            <span className="font-semibold">{t.language}</span>
-            <div className="w-[150px]">
-              <SegRow
-                label={t.language}
-                value={(settings?.uiLanguage === "auto" || !settings ? lang : settings.uiLanguage) as "en" | "he"}
-                onChange={(id) => bridge.setSettings({ uiLanguage: id })}
-                items={[
-                  { id: "en", label: "EN" },
-                  { id: "he", label: "עברית" },
-                ]}
-              />
-            </div>
-          </div>
-          <div className={ROW}>
-            <span className="font-semibold">{t.dayNight}</span>
-            <ThemeToggle labels={t.themeLabels} />
-          </div>
-          {suggestedPace ? (
-            <div className={ROW}>
-              <span>
-                <span className="block font-semibold">{t.pace}</span>
-                <span className="block text-[14px] font-normal text-tk-sage">{t.paceLine}</span>
-              </span>
-              <span className="font-semibold">
-                <bdi>{Number(convertPace(suggestedPace, units).toFixed(1))}</bdi> {paceUnitLabel(lang, units)}
-              </span>
-            </div>
-          ) : null}
-          <div className={ROW}>
-            <span className="font-semibold">{t.units}</span>
-            <div className="w-[170px]">
-              <SegRow
-                label={t.units}
-                value={units}
-                onChange={setUnits}
-                items={[
-                  { id: "km", label: t.unitsKm },
-                  { id: "miles", label: t.unitsMiles },
-                ]}
-              />
-            </div>
-          </div>
-        </section>
-
-        {/* The sheet's closing buttons: sign out is a secondary at full width, log in the one primary. */}
-        <div className="flex flex-col gap-[10px] px-4 pb-4 pt-[14px]">
-          {signedIn ? (
-            <LogoutButton className="tk-me-logout w-full disabled:opacity-50" labels={t.logout} />
-          ) : (
-            <Link href="/login" className={`${PRIMARY} w-full`}>
-              {t.logIn}
-            </Link>
-          )}
-        </div>
-
-        <section aria-label={t.account} className={signedIn ? "" : "hidden"}>
-          <h2 className={SEC_BAR}>{t.account}</h2>
-          <Link href="/forgot-password" className={`${ROW} font-semibold`}>
-            {t.changePassword}
-            <span aria-hidden className="text-charcoal/50 rtl:-scale-x-100">›</span>
-          </Link>
-        </section>
-
-        <SocialMeCards lang={lang} signedIn={signedIn} />
-        </div>
-
-        <div className="contents lg:flex lg:min-w-0 lg:flex-col">
-        {settings ? <WalkSettingsPanel settings={settings} onChange={(next) => bridge.setSettings(next)} lang={lang} /> : null}
-
-        <section aria-label={t.remembers}>
-          <StandingFactsPanel isSignedIn={signedIn} learnPreferences={settings?.preferenceLearningEnabled ?? false} lang={lang} />
-        </section>
-        <PhotoCredits lang={lang} />
-        </div>
-        </div>
-
-        <section aria-label={t.refresh} className="border-b border-tk-hair">
-          {confirming ? (
-            <div className="space-y-3 px-4 py-3">
-              <p className="text-[16px] text-tk-ink">{t.refreshLive}</p>
-              <div className="flex gap-2">
-                <button type="button" onClick={refresh} className={PRIMARY}>
-                  {t.refreshConfirm}
-                </button>
-                <button type="button" onClick={() => setConfirming(false)} className={BTN_ALT}>
-                  {t.cancel}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button type="button" onClick={refresh} className="flex min-h-14 w-full items-center gap-2 px-4 text-[16px] font-semibold text-tk-ink">
-              <RefreshIcon />
-              {t.refresh}
-            </button>
-          )}
-        </section>
-
-        <section aria-label={t.credits} className="px-4 py-4">
-          {/* Each source name is isolated (<bdi>) so the full stops stay at the end of their sentence in Hebrew. */}
-          <p className="text-[13px] leading-[18px] text-charcoal/70">
-            {lang === "he" ? (
-              <>
-                מסלולים: © <bdi>openrouteservice</bdi> מאת <bdi>HeiGIT</bdi> | נתונים מ-<bdi>OpenStreetMap</bdi>, © תורמי <bdi>OpenStreetMap</bdi>. מזג אוויר: <bdi className="whitespace-nowrap">Open-Meteo</bdi>. מפות: <bdi>Google</bdi>.
-              </>
-            ) : (
-              "Route: © openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors. Weather: Open-Meteo. Maps: Google."
-            )}
-          </p>
-        </section>
-      </div>
+      ) : null}
     </div>
   );
 }

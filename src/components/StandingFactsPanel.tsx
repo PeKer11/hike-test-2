@@ -36,6 +36,8 @@ interface WalkedRow {
 }
 
 interface StandingFactsPanelProps {
+  /** Open from the start (the Profile page for this list). */
+  defaultOpen?: boolean;
   /** Whether there is an account to read facts from. */
   isSignedIn?: boolean;
   /**
@@ -71,10 +73,11 @@ export function StandingFactsPanel({
   isSignedIn = false,
   learnPreferences = false,
   lang = "en",
+  defaultOpen = false,
 }: StandingFactsPanelProps) {
   const he = lang === "he";
   const [facts, setFacts] = useState<StoredFact[]>([]);
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(defaultOpen);
   // Read once, when the facts land, rather than on every render: "heard 3 days
   // ago" must not change under the walker because something else re-rendered.
   const [loadedAt, setLoadedAt] = useState(0);
