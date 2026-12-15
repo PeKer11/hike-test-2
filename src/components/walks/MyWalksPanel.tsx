@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 import { Accessory } from "@/components/ui/Accessory";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -34,6 +34,8 @@ interface MyWalksPanelProps {
   lang?: "he" | "en";
   /** The empty state's button (Walks screen). */
   onNewRoute?: () => void;
+  /** Tells the Walks screen whether this list has no walks, so it shows the + in the header only when there are some. */
+  onEmptyChange?: (empty: boolean) => void;
 }
 
 export type WalksSegment = "history" | "saved";
@@ -49,7 +51,7 @@ const CHIP: Record<SavedWalk["status"], string> = {
   completed: "bg-tk-ink/10 text-tk-ink",
 };
 
-export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew, previewId = null, onShowOnMap, onOpenOnMap, segment, lang = "en", onNewRoute }: MyWalksPanelProps) {
+export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew, previewId = null, onShowOnMap, onOpenOnMap, segment, lang = "en", onNewRoute, onEmptyChange }: MyWalksPanelProps) {
   const units = useUnits();
   const [items, setItems] = useState<WalkWithRuns[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,6 +78,11 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
   useEffect(() => {
     if (isSignedIn) void load();
   }, [isSignedIn, refreshKey, load]);
+
+  const emptyRef = useRef(false);
+  useEffect(() => {
+    onEmptyChange?.(emptyRef.current);
+  }, [items, loading, failed, segment, filter, onEmptyChange]);
 
   if (!isSignedIn) return null;
 
@@ -171,6 +178,7 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
       actionLabel={w.status === "completed" ? L.again : runs[0]?.lastStopIndex != null ? L.cont : runCount > 0 ? L.again : L.start}
       onAction={() => onWalkAgain(w)}
       walked={runCount > 0 ? `${L.walked} ${fmt(runs[0].startedAt)}` : w.stops.length === 0 && isDraft ? L.draft : null}
+      progress={w.status !== "completed" && runs[0]?.lastStopIndex != null && w.stops.length > 0 ? (runs[0].lastStopIndex + 1) / w.stops.length : 0}
       onOpen={() => (onOpenOnMap ? onOpenOnMap(w) : setDetailId(w.id))}
       openLabel={`${L.open} ${displayWalkTitle(w, lang)}`}
     />
@@ -289,6 +297,7 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
     </section>
   );
 
+  emptyRef.current = !loading && !failed && shown.length === 0;
   const detailItem = detailId ? items.find((i) => i.walk.id === detailId) : undefined;
   if (detailItem) return detailView(detailItem);
 
@@ -312,7 +321,20 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
           {making && <p role="status" className="text-[13px] text-tk-sage">{lang === "he" ? "מכינים גרסה…" : "Making that version…"}</p>}
           {notice && <p role="status" className="text-[13px] text-tk-body">{notice}</p>}
           {!loading && failed && <EmptyState image="load-error.png" title={lang === "he" ? "לא הצלחנו לטעון" : "Couldn't load your walks"} hint={lang === "he" ? undefined : "Check your connection and reopen this tab."} />}
-          {!loading && !failed && shown.length === 0 && (
+          {!loading && !failed && shown.length === 0 && segment ? (
+            <div className="r36-none">
+              <b>{lang === "he" ? (segment === "saved" ? "עוד אין הליכות שמורות" : "עוד אין הליכות") : segment === "saved" ? "No saved walks yet" : "No walks yet"}</b>
+              {onNewRoute ? (
+                <button type="button" onClick={onNewRoute} className="tk-start-pill">
+                  {lang === "he" ? "מסלול חדש" : "New route"}
+                  <svg aria-hidden width="22" height="12" viewBox="0 0 22 12" className="ltr:-scale-x-100"><path d="M21 6H2M7 1 2 6l5 5" /></svg>
+                </button>
+              ) : null}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="r35-art r36-art" src="/images/traike/band-walks-final.svg" alt="" aria-hidden />
+            </div>
+          ) : null}
+          {!loading && !failed && shown.length === 0 && !segment && (
             <>
               <EmptyState
                 image="empty-walks.png"

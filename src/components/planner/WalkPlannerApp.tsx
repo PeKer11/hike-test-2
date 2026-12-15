@@ -1691,6 +1691,7 @@ export function WalkPlannerApp({
   const walksSummary = useWalksSummary(isSignedIn && view === "walks", walksVersion);
   // Walks is a sheet under a sunset band (round 13), not the sand-wall sidebar.
   const walksScreen = view === "walks";
+  const [walksEmpty, setWalksEmpty] = useState(false);
   // The Walks tab opened over a live walk: the aside is hidden and the map column too, so it gets a column of its own.
   const walksDuringWalk = walksScreen && walkMode;
   // Plan and Walks sit under a painted band on one cream sheet (the live walk and the legacy hub tabs keep the old column).
@@ -5556,7 +5557,7 @@ export function WalkPlannerApp({
         {/* Round 14: from @3xl the header sits at the top of the sidebar; on a phone it is the screen's first row, above the map. */}
         {!walkMode && !hubTab ? <div className="hidden @3xl:block">{planHeader}</div> : null}
 
-        {walksScreen && <WalksBand lang={uiLang === "he" ? "he" : "en"} summary={walksSummary} />}
+        {walksScreen && <WalksBand lang={uiLang === "he" ? "he" : "en"} summary={walksSummary} onNewRoute={isSignedIn && sideTab === "walks" && !walksEmpty ? () => { setSideTab("plan"); onNavigate?.("plan"); } : undefined} />}
         {hubTab && !walksScreen && (
           <div className="relative z-10 mx-auto mb-3 max-w-[440px]">
             <div aria-hidden className="pointer-events-none absolute -inset-x-4 top-0 -z-10 h-44 bg-[url('/images/traike/folded-map.svg')] bg-cover bg-center opacity-20" />
@@ -5706,6 +5707,7 @@ export function WalkPlannerApp({
                     setSideTab("plan");
                     onNavigate?.("plan");
                   }}
+                  onEmptyChange={setWalksEmpty}
                   isSignedIn={isSignedIn}
                   refreshKey={walksVersion}
                   previewId={walkPreview?.id ?? null}
@@ -5734,19 +5736,10 @@ export function WalkPlannerApp({
               )}
               {isSignedIn && !walkMode && sideTab === "places" && <ScreenBoundary name="saved-places" {...guard}><SavedPlacesTab isSignedIn={isSignedIn} /></ScreenBoundary>}
               {isSignedIn && !walkMode && view === "walks" && sideTab === "walks" && (
-                <>
-                  <button type="button" onClick={() => chooseWalksTab("places")} className="tk-bar w-full cursor-pointer">
-                    <span>{uiLang === "he" ? "מקומות שמורים" : "Saved places"}</span>
-                    <span aria-hidden className="rtl:-scale-x-100">›</span>
-                  </button>
-                  <div className="tk-hcard tk-banner mt-1 md:mx-auto md:max-w-[480px]">
-                    <button type="button" onClick={() => { setSideTab("plan"); onNavigate?.("plan"); }} className="tk-btn tk-btn-ink min-w-0 flex-1">
-                      {uiLang === "he" ? "צור מסלול חדש" : "Create new route"}
-                    </button>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/images/traike/accessories/signpost.png" alt="" aria-hidden className="h-14 w-14 shrink-0 object-contain" />
-                  </div>
-                </>
+                <button type="button" onClick={() => chooseWalksTab("places")} className="r36-lnk">
+                  <span>{uiLang === "he" ? "מקומות שמורים" : "Saved places"}</span>
+                  <svg aria-hidden className="r34-arrow ltr:-scale-x-100" width="22" height="12" viewBox="0 0 22 12"><path d="M21 6H2M7 1 2 6l5 5" /></svg>
+                </button>
               )}
               {isSignedIn && !walkMode && sideTab === "friends" && <ScreenBoundary name="friends" {...guard}><FriendsPanel
                   expanded

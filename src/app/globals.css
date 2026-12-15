@@ -1341,3 +1341,46 @@ body:has(.r35-pc) .tk-plan-scroll.is-chat-plan.is-phone-plan > aside .tk-exchang
 .tk-more-body .tk-row .tk-seg-cell.is-on { background: #fff; color: #1F1B16; box-shadow: 0 1px 5px -2px rgba(20, 40, 60, .35); }
 :root[data-theme="dark"] .tk-more-body .tk-row .tk-seg-cell.is-on { background: #34465A; color: #F3F5F8; }
 .tk-more-body .tk-seg-cell svg { width: 20px; height: 20px; }
+
+/* ---- Round 36: Walks in the Home language (values from computed-r36.json, he-walks and he-walks-empty) ---- */
+.r36-wh { --gut: min(calc(min(100vw, 560px) * .0616), 34px); position: relative; z-index: 2; color: var(--ink); font-family: var(--r35-font); background: var(--ground); }
+.r36-wh .r35-planhead { padding-inline: var(--gut); }
+.r36-wh .r33-wm { color: inherit; text-decoration: none; }
+.r36-sum { padding: 14px var(--gut) 0; font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--muted); }
+.r36-trow { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 1px var(--gut) 0; }
+.r36-trow h1 { min-width: 0; font: 700 34px/1.2 var(--r35-font); }
+[dir="ltr"] .r36-trow h1 { letter-spacing: -.02em; }
+.r36-add { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 50%; background: var(--fill-o); color: #fff; box-shadow: 0 8px 18px -10px rgba(150,62,8,.6); cursor: pointer; }
+.r36-seg { --gut: min(calc(min(100vw, 560px) * .0616), 34px); display: flex; height: 50px; margin: 20px var(--gut) 0; padding: 3px; border-radius: 25px; background: #DCE6EF; font-family: var(--r35-font); }
+:root[data-theme="dark"] .r36-seg { background: #1A222C; }
+.r36-seg button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; border: 0; border-radius: 22px; background: none; color: var(--muted); font-size: 16px; font-weight: 600; cursor: pointer; }
+.r36-seg button span + span { font-weight: 500; opacity: .75; }
+.r36-seg button.on { background: #fff; color: #1F1B16; box-shadow: 0 1px 5px -2px rgba(20,40,60,.35); }
+:root[data-theme="dark"] .r36-seg button.on { background: #34465A; color: #F3F5F8; }
+.tk-wcards:has(> .w36) { display: flex; flex-direction: column; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+.w36 { display: flex; align-items: center; gap: 12px; min-height: 88px; padding: 12px 14px; border-radius: 22px; background: #DCE6EF; color: var(--ink); font-family: var(--r35-font); }
+:root[data-theme="dark"] .w36 { background: #1E2B3A; }
+.w36-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 0; border: 0; background: none; color: inherit; text-align: start; font: inherit; cursor: pointer; }
+.w36 .sk { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: #fff; }
+:root[data-theme="dark"] .w36 .sk { background: #0F1318; }
+.w36 .sk path { stroke: var(--accent) !important; stroke-width: 7; }
+.w36 .t { flex: 1; min-width: 0; }
+.w36 .t b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 17px; font-weight: 600; line-height: 1.25; }
+.w36 .t span { display: block; margin-top: 2px; font-size: 15px; color: #4F5B68; }
+:root[data-theme="dark"] .w36 .t span { color: #A3ADB8; }
+.w36-ring { width: 50px; height: 50px; padding: 0; border: 0; background: none; cursor: pointer; }
+.w36-ring > svg:first-child { width: 50px; height: 50px; }
+.w36-ring .tri { width: 14px; height: 16px; }
+.r36-lnk { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 60px; margin: 10px 0 0; padding: 0 18px; border: 0; border-radius: 22px; background: #DCE6EF; color: var(--ink); font: 600 17px/1 var(--r35-font); cursor: pointer; text-align: start; }
+:root[data-theme="dark"] .r36-lnk { background: #1E2B3A; }
+.r36-lnk .r34-arrow { color: #4F5B68; }
+:root[data-theme="dark"] .r36-lnk .r34-arrow { color: #A3ADB8; }
+.r36-none { padding: 64px 0 0; text-align: center; }
+.r36-none b { display: block; margin-bottom: 20px; font-size: 22px; font-weight: 700; }
+.r36-art { position: fixed; z-index: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 340px; object-fit: cover; object-position: 50% 100%; pointer-events: none; }
+
+@container (max-width: 47.99rem) {
+  /* Walks: the page ground, no sunset sky and no felt, like Home and Plan */
+  [data-view="walks"] .tk-planner > div { --tk-pg-bg: var(--ground); background: var(--ground); }
+  [data-view="walks"] .planner-sidebar.tk-band-screen, :root[data-theme="dark"] [data-view="walks"] .planner-sidebar.tk-band-screen { background-image: none !important; background-color: var(--ground) !important; }
+}
