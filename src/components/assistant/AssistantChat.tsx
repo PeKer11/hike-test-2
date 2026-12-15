@@ -649,6 +649,30 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
     } else if (lastRole === "assistant") setShowNewest(true);
   }, [messages.length, lastRole, pending, walkReady, isBuilding]);
 
+  // Plan on a phone: the page scrolls, not the list above. When a plan lands, keep the dock clear of the tab bar (short screens);
+  // when a message is added to a ready plan, bring it above the dock.
+  const planSeenRef = useRef({ count: 0, ready: false });
+  useLayoutEffect(() => {
+    const seen = planSeenRef.current;
+    planSeenRef.current = { count: messages.length, ready: walkReady };
+    const page = listRef.current?.closest<HTMLElement>(".tk-plan-scroll.is-phone-plan");
+    const dock = formRef.current;
+    if (!page || !dock || !walkReady) return;
+    const box = page.getBoundingClientRect();
+    const end = box.bottom - parseFloat(getComputedStyle(page).paddingBottom);
+    if (!seen.ready) {
+      const hidden = dock.getBoundingClientRect().bottom - end;
+      if (hidden > 16) page.scrollTop += hidden;
+      return;
+    }
+    if (seen.count === 0 || messages.length <= seen.count) return;
+    const last = listRef.current?.querySelector("[data-last-message]")?.getBoundingClientRect();
+    if (!last) return;
+    // A reply taller than the room opens at its first line.
+    const move = Math.min(last.bottom - (end - dock.offsetHeight), last.top - box.top - 12);
+    if (move > 0) page.scrollTop += move;
+  }, [messages.length, walkReady]);
+
   const boxRef = useRef<HTMLDivElement>(null);
 
   // Round 14: on the Plan screen the chat is only the latest answer, the vibe tiles and the dock; the rest is under "More".
@@ -1441,7 +1465,8 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
             {planMode ? imageButton : null}
             <textarea
               ref={inputRef}
-              dir="auto"
+              // An empty field has no text for "auto" to read, so it falls back to LTR and cuts the start of the Hebrew placeholder.
+              dir={text ? "auto" : lang === "he" ? "rtl" : "ltr"}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onPaste={(e) => {
