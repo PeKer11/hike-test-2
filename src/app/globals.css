@@ -1144,7 +1144,7 @@ html[data-splash-seen] .r34-splash { display: none; }
 
 /* ---- Round 35 Plan: vibes row, composer, bubbles, plan start button. The map and the header are not touched. ---- */
 /* vibes: suggestion cards in one horizontal row */
-.tk-tiles.is-cats { contain: inline-size; width: 100%; display: flex; flex-wrap: nowrap; gap: 10px; overflow-x: auto; padding: 10px 0 14px; scrollbar-width: none; background: var(--ground); }
+.tk-tiles.is-cats { contain: inline-size; width: 100%; display: flex; flex-wrap: nowrap; gap: 10px; overflow-x: auto; padding: 10px 0 14px; scrollbar-width: none; }
 .tk-tiles.is-cats::-webkit-scrollbar { display: none; }
 .tk-tiles.is-cats .tk-tile { flex: none; flex-direction: row-reverse; align-items: center; gap: 12px; height: 68px; min-height: 0; padding: 0 10px 0 18px; padding-inline: 18px 10px; border: 0; border-radius: 20px; background: #DCE6EF; color: var(--ink); box-shadow: none; font-family: var(--r35-font); font-size: 16px; font-weight: 600; white-space: nowrap; }
 :root[data-theme="dark"] .tk-tiles.is-cats .tk-tile { background: #1E2B3A; }
@@ -1168,6 +1168,7 @@ html[data-splash-seen] .r34-splash { display: none; }
 .tk-compose .tk-field-input:placeholder-shown { field-sizing: fixed; height: 44px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tk-compose .tk-field button { color: var(--muted); }
 .tk-send-round { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 5px solid transparent; border-radius: 50%; background: var(--accent) padding-box; color: #fff; cursor: pointer; }
+.tk-compose .tk-field .tk-send-round { color: #fff; }
 .tk-send-round:disabled { opacity: .5; cursor: not-allowed; }
 /* chat: iMessage bubbles, tails drawn by the stylesheet, mirrored in English. Only the text bubbles. */
 .tk-exchange { padding-inline: 10px; }
