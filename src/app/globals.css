@@ -1319,3 +1319,25 @@ body:has(.r35-pc) .tk-plan-scroll.is-chat-plan.is-phone-plan > aside .tk-exchang
 /* The chat sits in a <details> (it must stay mounted through a walk). On the Plan its content box is dissolved, so the exchange, the plan card, the stops and the dock all take part in the sheet's one column and order. */
 .tk-plan-scroll.is-chat-plan details::details-content { display: contents; }
 .tk-plan-scroll.is-chat-plan.is-phone-plan > aside .tk-dock { order: 100; margin-top: auto; }
+
+/* ---- Round 36: the + menu as a ground-coloured sheet with white group cards (values from computed-r36.json, he-plan-more) ---- */
+.tk-more-scrim { background: rgba(15, 19, 24, .42); }
+.tk-more-sheet { --gut: min(calc(min(100vw, 560px) * .0616), 34px); background: var(--ground); border: 0; border-radius: 28px 28px 0 0; box-shadow: none; font-family: var(--r35-font); }
+.tk-more-sheet::before { content: ""; flex: none; width: 40px; height: 5px; margin: 8px auto 0; border-radius: 3px; background: #C3CBD3; }
+:root[data-theme="dark"] .tk-more-sheet::before { background: #3A4652; }
+.tk-more-head { padding: 8px var(--gut) 0; }
+.tk-more-head h2 { font-family: var(--r35-font); font-size: 22px; font-weight: 700; letter-spacing: 0; color: var(--ink); }
+.tk-more-close { width: 44px; height: 44px; margin-inline-end: -4px; border: 0; border-radius: 50%; background: var(--card); color: var(--ink); box-shadow: none; }
+.tk-more-body { padding: 0 var(--gut) 22px; font-family: var(--r35-font); }
+.tk-more-body > section { margin-top: 12px; border: 0; border-radius: 22px; background: var(--card); box-shadow: none; }
+.tk-more-body .tk-row { min-height: 50px; padding: 3px 16px; gap: 12px; border-bottom: 0; color: var(--ink); font-size: 17px; font-weight: 400; position: relative; }
+.tk-more-body .tk-row + .tk-row::before, .tk-more-body .tk-row + .tk-more-panel::before { content: ""; position: absolute; inset-inline: 54px 0; top: 0; height: 1px; background: var(--sep); }
+.tk-more-body .tk-more-panel { position: relative; border-bottom: 0; }
+.tk-more-body .tk-row > svg:first-child { width: 23px; height: 23px; color: var(--ink); stroke-width: 1.7; }
+.tk-more-body .tk-row .val, .tk-more-body .tk-row .chev { color: var(--muted); font-size: 16px; }
+.tk-more-body .tk-seg { height: 44px; padding: 3px; gap: 0; border: 0; border-radius: 23px; background: #DCE6EF; box-shadow: none; overflow: visible; }
+:root[data-theme="dark"] .tk-more-body .tk-seg { background: #1A222C; }
+.tk-more-body .tk-row .tk-seg-cell { min-width: 44px; min-height: 38px; height: 38px; padding: 0 8px; border: 0; border-radius: 22px; background: none; color: var(--muted); font-family: var(--r35-font); font-size: 16px; font-weight: 600; letter-spacing: 0; }
+.tk-more-body .tk-row .tk-seg-cell.is-on { background: #fff; color: #1F1B16; box-shadow: 0 1px 5px -2px rgba(20, 40, 60, .35); }
+:root[data-theme="dark"] .tk-more-body .tk-row .tk-seg-cell.is-on { background: #34465A; color: #F3F5F8; }
+.tk-more-body .tk-seg-cell svg { width: 20px; height: 20px; }
