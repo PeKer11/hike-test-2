@@ -247,6 +247,7 @@ export function HomeView({
   return (
     <div dir={dir} className={`r33-home font-app-sans fixed inset-0 z-[900] overflow-y-auto lg:start-[72px]${lang === "en" ? " r33-en" : ""}`}>
       <div className="r35-page">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="r35-art" src="/images/traike/band-walks-final.svg" alt="" aria-hidden />
         <div className="r33-col">
           <div className="r33-top">

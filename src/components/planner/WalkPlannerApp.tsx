@@ -10,7 +10,7 @@ import { useBrowserFullscreen } from "@/lib/hooks/useBrowserFullscreen";
 import { loadLayer, saveLayer } from "@/lib/map/layer-prefs";
 import { isAccess, type Access } from "@/lib/walk/access";
 import Link from "next/link";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ConstraintPanel } from "@/components/constraints";
 import { DynamicMap } from "@/components/map";
@@ -65,7 +65,9 @@ import { Button, Card } from "@/components/ui";
 import { SideTabs, type SideTab } from "@/components/planner/SideTabs";
 import { FriendsPanel } from "@/components/walks/FriendsPanel";
 import { MyWalksPanel } from "@/components/walks/MyWalksPanel";
-import { LocationChip } from "@/components/shell/LocationChip";
+import { PlanCard } from "@/components/shell/PlanCard";
+import { PlanTopBar } from "@/components/shell/PlanTopBar";
+import { plainTitle } from "@/components/shell/HomeView";
 import { PLAN_COPY } from "@/components/route/plan-copy";
 import { ScreenHeader } from "@/components/shell/ScreenHeader";
 import { WalksBand } from "@/components/shell/WalksBand";
@@ -74,7 +76,6 @@ import { useWalksSummary } from "@/lib/hooks/useWalksSummary";
 import { useFollowHere } from "@/lib/hooks/useFollowHere";
 import { ChatIcon, CloseIcon, CollapseIcon, ExpandIcon, RefreshIcon, StopIcon } from "@/components/ui/icons";
 import { BTN, BTN_ALT, BTN_SM } from "@/components/ui/panel-style";
-import { TraikeLockup } from "@/components/ui/TraikeMark";
 import { classifyPoint } from "@/lib/places/safety-zones";
 import { presenceEnabled } from "@/lib/social/flag";
 import { PresencePublisher } from "@/lib/social/presence-publisher";
@@ -89,7 +90,7 @@ import { SavedPlacesTab } from "@/components/places/SavedPlacesTab";
 import { markStopsVisited } from "@/lib/places/saved-places";
 import { finishLabel, googleKindTags } from "@/lib/places/google-kind";
 import { fetchRuns, lastRunOf, recordRun } from "@/lib/walks/walk-runs";
-import { geometryFacts, newWalkFromPlan, previewPathOf, rebuildFromSaved, saveBuiltWalk, stopsFromAttractions, updateWalk, withWalkClient } from "@/lib/walks/walk-history";
+import { geometryFacts, newWalkFromPlan, previewPathOf, rebuildFromSaved, saveBuiltWalk, stopsFromAttractions, titleForWalk, updateWalk, withWalkClient } from "@/lib/walks/walk-history";
 import { PlaceSearch, WaypointList } from "@/components/waypoints";
 import {
   useCollapseFlow,
@@ -107,7 +108,7 @@ import {
 import type { Coordinates, Waypoint } from "@/lib/types";
 import { calculateViaDirections } from "@/lib/optimization/route-planner";
 import type { SavedStop, SavedWalk } from "@/lib/walks/saved-walks";
-import { formatDistance, haversineDistance } from "@/lib/utils/geo";
+import { haversineDistance } from "@/lib/utils/geo";
 import { DEFAULT_PACE_MIN_PER_KM } from "@/lib/walk/pace";
 import { visitMinutes } from "@/lib/assistant/state";
 import type { WalkSettings } from "@/lib/types/walk-settings";
@@ -5414,79 +5415,38 @@ export function WalkPlannerApp({
   // Route ready: the header carries the totals once, the one Start and the Save.
   const readyPlan = isSignedIn && !walkMode && !isAdvancedOpen && walkPlan && walkPlan.orderedAttractions.length > 0 ? walkPlan : null;
   const planHeader = (
-    <div className="relative isolate overflow-hidden border-b-[1.5px] border-[var(--tk-lip)] bg-cream">
-      <div aria-hidden className="tk-art-city absolute inset-0 -z-10" />
-      <div className={`relative mx-auto max-w-[440px] px-4 pb-4 pt-[max(12px,env(safe-area-inset-top))] ${readyPlan ? "min-h-[196px]" : "min-h-[176px]"}`}>
-        {!compact && (
-          /* The mark stays on the left in Hebrew too; the start chip is the other end of the row. */
-          <div dir="ltr" className="flex h-11 items-center justify-between gap-2">
-            <Link href="/" className="w-fit text-[#FFF7EC] [text-shadow:0_1px_10px_rgba(60,20,6,0.55)]">
-              <TraikeLockup />
-            </Link>
-            <div className="flex min-w-0 max-w-[64%] justify-end">
-              <LocationChip
-                lang={planLang}
-                onClick={() => {
-                  setIsAdvancedOpen(false);
-                  setOpenMoreTick((n) => n + 1);
-                  setStartTick((n) => n + 1);
-                }}
-              />
-            </div>
-          </div>
-        )}
-        {readyPlan ? (
-          <div className="tk-arrive relative mt-2 text-[#FFF7EC] [text-shadow:0_1px_10px_rgba(60,20,6,0.55)]" data-testid="plan-header-totals">
-            <p className="flex items-baseline gap-2 leading-none">
-              <b className="font-display text-[64px] font-normal tabular-nums">{Math.round(readyPlan.totalMinutes)}</b>
-              <span className="text-[20px] font-semibold">{planCopy.minShort}</span>
-            </p>
-            <p className="mt-1 flex flex-wrap items-center gap-x-2.5 text-[16px] font-semibold tabular-nums">
-              {planCopy.metaParts(formatDistance(readyPlan.totalDistanceMeters, planLang, units), readyPlan.orderedAttractions.length, Math.round(readyPlan.segments.reduce((sum, seg) => sum + seg.walkingMinutes, 0))).map((part, i) => (
-                <Fragment key={i}>
-                  {i > 0 ? <i aria-hidden className="h-3.5 w-px bg-[var(--tk-on-turn)] opacity-60" /> : null}
-                  <span>{part}</span>
-                </Fragment>
-              ))}
-            </p>
-          </div>
-        ) : (
-          <h1 dir="auto" className="mt-3 whitespace-nowrap text-start font-display text-[26px] font-normal leading-[1.12] text-[#FFF7EC] [text-shadow:0_1px_10px_rgba(60,20,6,0.55)]">
-            {isAdvancedOpen ? planCopy.advanced : planCopy.where}
-          </h1>
-        )}
-        {readyPlan ? (
-          <div className="relative mt-3 flex gap-2 pe-[92px]">
-            <button type="button" onClick={() => handleStartWalk()} disabled={isWalkPlanLoading} className="tk-start-pill mx-5 min-w-[150px] shrink-0" data-testid="plan-start">
-              {planCopy.startWalkShort}
-              <svg aria-hidden width="22" height="12" viewBox="0 0 22 12" className="ltr:-scale-x-100"><path d="M21 6H2M7 1 2 6l5 5" /></svg>
-            </button>
-            {isSignedIn && savedWalkIdRef.current ? (
-              <button
-                type="button"
-                disabled={walkBookmarked}
-                onClick={() => {
-                  setWalkBookmarked(true);
-                  void savedWalkIdRef.current
-                    ?.then((id) => (id ? updateWalk(id, { status: "saved" }) : false))
-                    .then(() => setWalksVersion((v) => v + 1));
-                }}
-                className="tk-btn tk-btn-secondary shrink-0 !min-h-[52px]"
-              >
-                {walkBookmarked ? planCopy.saved : planCopy.save}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        {!isAdvancedOpen && !compact ? (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img
-            src="/images/traike/guide-cut.png"
-            alt={uiLang === "he" ? "המדריך של Traike" : "Traike walking guide"}
-            className="pointer-events-none absolute bottom-0 end-3 h-[112px] w-[75px] object-cover object-bottom ltr:-scale-x-100 [filter:drop-shadow(0_6px_10px_rgba(60,20,5,.35))] [mask-image:linear-gradient(180deg,#000_82%,transparent_100%)]"
-          />
-        ) : null}
-      </div>
+    <div className="r35-ph">
+      {!compact && (
+        <PlanTopBar
+          lang={planLang}
+          onCity={() => {
+            setIsAdvancedOpen(false);
+            setOpenMoreTick((n) => n + 1);
+            setStartTick((n) => n + 1);
+          }}
+        />
+      )}
+      {isAdvancedOpen ? <h1 dir="auto" className="r35-advtitle">{planCopy.advanced}</h1> : <h1 className="sr-only">{planCopy.where}</h1>}
+      {readyPlan ? (
+        <PlanCard
+          lang={planLang}
+          title={plainTitle(titleForWalk(stopsFromAttractions(readyPlan.orderedAttractions), new Date(), planLang))}
+          meters={readyPlan.totalDistanceMeters}
+          minutes={readyPlan.totalMinutes}
+          stops={readyPlan.orderedAttractions.length}
+          startLabel={planCopy.startWalkShort}
+          onStart={() => handleStartWalk()}
+          startDisabled={isWalkPlanLoading}
+          saveLabel={isSignedIn && savedWalkIdRef.current ? (walkBookmarked ? planCopy.saved : planCopy.save) : undefined}
+          saveDisabled={walkBookmarked}
+          onSave={() => {
+            setWalkBookmarked(true);
+            void savedWalkIdRef.current
+              ?.then((id) => (id ? updateWalk(id, { status: "saved" }) : false))
+              .then(() => setWalksVersion((v) => v + 1));
+          }}
+        />
+      ) : null}
     </div>
   );
   const directionSheet = optionsOffer ? (

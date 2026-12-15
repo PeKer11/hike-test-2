@@ -1031,7 +1031,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
     type="button"
     aria-expanded={modelOpen}
     onClick={() => setModelOpen((v) => !v)}
-    className={`${BTN_ALT_SM} !w-auto shrink-0 !px-3 ${planMode ? "" : "!text-[14px] "}${modelOpen ? "!border-terra !text-terra" : ""}`}
+    className={`${BTN_ALT_SM} !w-auto shrink-0 !px-3 ${planMode ? "tk-model " : "!text-[14px] "}${modelOpen ? "!border-terra !text-terra" : ""}`}
             >
     {modelChoiceLabel(defaults, lang)}
             </button>
