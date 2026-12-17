@@ -74,7 +74,7 @@ describe("Home look (round 34)", () => {
   it("has no hero photo and no vibe carousel: the plan strip is the one action block", () => {
     setup();
     expect(document.querySelector("header")).toBeNull();
-    expect(document.querySelector("section.r33-strip")).toBeTruthy();
+    expect(document.querySelector(".r58-start")).toBeTruthy();
     expect(screen.queryByTestId("home-vibes")).toBeNull();
   });
 
@@ -83,7 +83,7 @@ describe("Home look (round 34)", () => {
     render(<HomeView greetingName={null} lang="en" bridge={new PlannerBridge()} walkLive signedIn={false} onNavigate={onNavigate} />);
     fireEvent.click(screen.getByRole("button", { name: /Back to the walk/ }));
     expect(onNavigate).toHaveBeenLastCalledWith("walk");
-    fireEvent.click(screen.getByRole("button", { name: /^Plan my walk$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Plan a new walk$/ }));
     expect(onNavigate).toHaveBeenLastCalledWith("plan");
   });
 });
@@ -103,11 +103,10 @@ describe("Home last-walk card", () => {
     bridge.publish({}, undefined, { resumeWalk } as never);
     const onNavigate = vi.fn();
     render(<HomeView greetingName={null} lang="en" bridge={bridge} walkLive={false} signedIn={false} onNavigate={onNavigate} />);
-    // 1 of 3 stops reached: the ring carries it (a third of the circle), the sub-line carries distance and duration.
-    expect(screen.getByText("0.9 km, 40 min")).toBeTruthy();
-    const progress = document.querySelector("[data-testid=home-ring] .pr");
-    expect(Number(progress?.getAttribute("stroke-dasharray")?.split(" ")[0])).toBeCloseTo((2 * Math.PI * 25) / 3, 0);
-    expect(document.querySelector(".r35-art")?.getAttribute("aria-hidden")).toBe("true");
+    // Round 58: 1 of 3 stops reached, so the next stop is the second one; the illustration is decoration only.
+    expect(screen.getByText("Next stop")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Cafe" })).toBeTruthy();
+    expect(document.querySelector(".r58-coast")?.getAttribute("aria-hidden")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: /Continue walk/ }));
     expect(resumeWalk).toHaveBeenCalled();
     expect(onNavigate).toHaveBeenLastCalledWith("walk");

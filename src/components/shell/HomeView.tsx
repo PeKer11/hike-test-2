@@ -2,6 +2,9 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 
+import { CoastScene } from "@/components/shell/CoastScene";
+import { MiniRoute } from "@/components/walks/MiniRoute";
+import { useResolvedTheme } from "@/lib/theme/useResolvedTheme";
 import { R58Icon } from "@/components/ui/r58-icons";
 import { useStartLabel } from "@/components/shell/LocationChip";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
@@ -36,6 +39,12 @@ const COPY = {
     km: "km",
     min: "min",
     whereToday: "Where to today?",
+    nextStop: "Next stop",
+    distanceLeft: "Distance left",
+    timeLeft: "Time left",
+    planNew: "Plan a new walk",
+    viewRoute: "View route",
+    walkAgain: "Walk again",
     time: "Time",
     distance: "Distance",
   },
@@ -56,6 +65,12 @@ const COPY = {
     km: 'ק"מ',
     min: "דק׳",
     whereToday: "לאן בא לכם היום?",
+    nextStop: "התחנה הבאה",
+    distanceLeft: "מרחק שנותר",
+    timeLeft: "זמן שנותר",
+    planNew: "תכנון הליכה חדשה",
+    viewRoute: "הצגת המסלול",
+    walkAgain: "ללכת שוב",
     time: "זמן",
     distance: "מרחק",
   },
@@ -189,8 +204,11 @@ export function HomeView({
       const elapsed = (now - snapshot.startedAt) / 60000 + (snapshot.legOffsetMin ?? 0);
       const minLeft = Math.max(0, Math.round(snapshot.plan.totalMinutes - elapsed));
       const metersLeft = snapshot.plan.segments.slice(done).reduce((n, s) => n + s.distanceMeters, 0);
+      const totalM = snapshot.plan.segments.reduce((n, sg) => n + sg.distanceMeters, 0);
       return {
         name,
+        next: stops[done]?.name ?? null,
+        distPct: totalM > 0 ? Math.max(0, Math.min(100, Math.round(100 * (1 - metersLeft / totalM)))) : (total > 0 ? Math.round((100 * done) / total) : 0),
         geometry: snapshot.geometry,
         total,
         done,
@@ -207,10 +225,10 @@ export function HomeView({
       };
     }
     if (walkLive) {
-      return { name: t.backToWalk, geometry: null, total: 0, done: 0, legs: 0, subKm: null as number | null, subMin: null as number | null, pct: null, live: true, minLeft: null, kmLeft: null, arrival: null, snapshot: null, walk: null as SavedWalk | null };
+      return { name: t.backToWalk, next: null as string | null, distPct: 0, geometry: null, total: 0, done: 0, legs: 0, subKm: null as number | null, subMin: null as number | null, pct: null, live: true, minLeft: null, kmLeft: null, arrival: null, snapshot: null, walk: null as SavedWalk | null };
     }
     if (last) {
-      return { name: displayWalkTitle(last, lang), geometry: last.geometry ?? null, total: last.stops.length, done: 0, legs: 0, subKm: last.distanceM != null ? last.distanceM / 1000 : null, subMin: last.totalMin != null ? Math.round(last.totalMin) : null, pct: null, live: false, minLeft: null, kmLeft: null, arrival: null, snapshot: null, walk: last };
+      return { name: displayWalkTitle(last, lang), next: null as string | null, distPct: 0, geometry: last.geometry ?? null, total: last.stops.length, done: 0, legs: 0, subKm: last.distanceM != null ? last.distanceM / 1000 : null, subMin: last.totalMin != null ? Math.round(last.totalMin) : null, pct: null, live: false, minLeft: null, kmLeft: null, arrival: null, snapshot: null, walk: last };
     }
     return null;
   })();
@@ -226,31 +244,41 @@ export function HomeView({
     }
   };
 
-  const contextRow = (text: string) => (
-    <button type="button" onClick={() => onNavigate("social")} className="r33-ctx">
-      <span>{text}</span>
-      <svg aria-hidden width="22" height="12" viewBox="0 0 22 12" className="r33-all">{ARROW}</svg>
+  const night = useResolvedTheme() === "dark";
+  const row = (icon: "spark" | "nearby" | "walk", label: string, onClick: () => void, testId?: string) => (
+    <button type="button" className="r58-line" onClick={onClick} data-testid={testId}>
+      <R58Icon name={icon} />
+      <span className="grow">{label}</span>
+      <R58Icon name="next" size="sm" className="r58-fwd mute" />
     </button>
   );
-
-  const arrow = <svg aria-hidden className="r34-arrow" width="22" height="12" viewBox="0 0 22 12">{ARROW}</svg>;
+  const contextRow = (text: string) => (
+    <button type="button" onClick={() => onNavigate("social")} className="r58-line">
+      <R58Icon name="user" />
+      <span className="grow">{text}</span>
+      <R58Icon name="next" size="sm" className="r58-fwd mute" />
+    </button>
+  );
   const timeFmt = (d: Date) => d.toLocaleTimeString(lang === "he" ? "he-IL" : "en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
-
   const dateLine = new Intl.DateTimeFormat(lang === "he" ? "he-IL" : "en-US", { weekday: "long", day: "numeric", month: "long" }).format(new Date(now));
-  const ringPct = card && card.total > 0 ? Math.min(1, card.done / card.total) : 0;
-  const RING_LEN = 2 * Math.PI * 25;
-  const subLine = card
-    ? [card.subKm != null ? `${convertKm(card.subKm, units).toFixed(1)} ${kmUnit}` : null, card.subMin != null ? `${card.subMin} ${t.min}` : null].filter(Boolean).join(", ")
-    : "";
   const legCount = card?.legs ?? 0;
-  const curLeg = card ? Math.min(card.done, Math.max(0, legCount - 1)) : 0;
-
+  const subParts = card && !card.live ? [card.subKm != null ? `${convertKm(card.subKm, units).toFixed(1)} ${kmUnit}` : null, card.subMin != null ? `${card.subMin} ${t.min}` : null].filter(Boolean) : [];
+  const arrowIcon = <R58Icon name="arrow" className="r58-fwd" />;
+  const socialRow = incomingRequest
+    ? contextRow(socialCopy[lang].wantsToWalk(incomingRequest.otherName))
+    : walkingNames.length > 0
+      ? contextRow(socialCopy[lang].friendsWalking(walkingNames.join(lang === "he" ? " ו" : ", ")))
+      : null;
+  const aroundOpen = () => {
+    bridge.actions?.openExplore();
+    onNavigate("plan");
+  };
+  const inProgress = card !== null && card.live;
+  const resumable = card !== null && (card.live || card.snapshot !== null);
   return (
-    <div dir={dir} className={`r33-home font-app-sans fixed inset-0 z-[900] overflow-y-auto lg:start-[72px]${lang === "en" ? " r33-en" : ""}`}>
-      <div className="r35-page">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="r35-art" src="/images/traike/band-walks-final.svg" alt="" aria-hidden />
-        <div className="r33-col">
+    <div dir={dir} className={`r33-home r58 r58-home font-app-sans fixed inset-0 z-[900] overflow-y-auto lg:start-[72px]${lang === "en" ? " r33-en" : ""}`}>
+      <div className="r58-homepage">
+        <div className="r33-col r58-homecol">
           <div className="r33-top">
             <span className="r33-wm">TRAIKE</span>
             <button type="button" onClick={() => onNavigate("plan")} className="r33-city" dir={dir}>
@@ -259,82 +287,85 @@ export function HomeView({
               <R58Icon name="down" size="sm" />
             </button>
           </div>
-          <div className="r35-hd">
-            <p className="r35-date">{dateLine}</p>
+          <div className="r58-hello">
+            <p className="r58-date">{dateLine}</p>
             <h1 className="r33-hello" dir="auto">{greeting}</h1>
           </div>
-
-          <section className="r33-strip" aria-label={t.planMyWalk}>
-            <p>{t.whereToday}</p>
-            <button type="button" onClick={() => onNavigate("plan")} className="r33-pill">
-              <span>{t.planMyWalk}</span>
-              <svg aria-hidden width="22" height="12" viewBox="0 0 22 12">{ARROW}</svg>
-            </button>
-          </section>
-
-          {incomingRequest ? contextRow(socialCopy[lang].wantsToWalk(incomingRequest.otherName)) : walkingNames.length > 0 ? contextRow(socialCopy[lang].friendsWalking(walkingNames.join(lang === "he" ? " ו" : ", "))) : null}
-
-          {card ? (
-            <section aria-label={card.live ? t.underway : t.lastTitle}>
-              <button type="button" className="r35-sh" onClick={() => onNavigate(card.live ? "walk" : "walks")}>
-                <h2>{card.live ? t.underway : t.lastTitle}</h2>
-                <svg aria-hidden className="r35-chev" width="9" height="16" viewBox="0 0 9 16"><path d="M8 1 1.5 8 8 15" /></svg>
-              </button>
-              <div className="r34-card r34-resume r35-wc" data-testid="home-last-walk">
-                <button type="button" className="r34-resume-hit" onClick={openCard} aria-label={`${card.name}, ${card.live ? t.backToWalk : t.continueWalk}`} />
-                {card.live ? (
-                  <>
-                    <span className="r35-wl">
-                      <span className="r35-wn"><bdi>{plainTitle(card.name)}</bdi></span>
-                      <svg aria-hidden className="r34-arrow" width="22" height="12" viewBox="0 0 22 12">{ARROW}</svg>
+          <div className="r58-homebody">
+            {resumable && card ? (
+              <article className="r58-resume" data-testid="home-last-walk" aria-label={card.live ? t.underway : t.lastTitle}>
+                <div className="r58-between">
+                  <div className="r58-grow">
+                    <p className="r58-quiet">{card.next ? t.nextStop : card.live ? t.underway : t.lastTitle}</p>
+                    <h2><bdi>{plainTitle(card.next ?? card.name)}</bdi></h2>
+                  </div>
+                  <button type="button" className="r58-minibtn" aria-label={t.viewRoute} onClick={() => onNavigate("walk")} data-testid="home-thumb">
+                    <MiniRoute geometry={card.geometry} />
+                  </button>
+                </div>
+                {legCount > 0 ? (
+                  <div className="r58-journey" style={{ ["--progress" as string]: `${card.distPct}%` }} aria-hidden data-testid="home-legs">
+                    <i />
+                    {Array.from({ length: Math.min(Math.max(legCount + 1, 2), 6) }, (_, k) => <span key={k} />)}
+                  </div>
+                ) : null}
+                {card.minLeft !== null && card.kmLeft !== null && card.arrival ? (
+                  <div className="r58-stats">
+                    <div><span className="r58-quiet">{t.distanceLeft}</span><strong><bdi>{convertKm(card.kmLeft, units).toFixed(1)}</bdi><span className="unit">{kmUnit}</span></strong></div>
+                    <div><span className="r58-quiet">{t.timeLeft}</span><strong><bdi>{card.minLeft}</bdi><span className="unit">{t.min}</span></strong></div>
+                    <div><span className="r58-quiet">{t.arrival}</span><strong><bdi>{timeFmt(card.arrival)}</bdi></strong></div>
+                  </div>
+                ) : null}
+                <button type="button" className="r58-primary r58-cta" onClick={openCard} aria-label={card.live && !card.snapshot ? t.backToWalk : t.continueWalk}>
+                  {card.live && !card.snapshot ? t.backToWalk : t.continueWalk}
+                  {arrowIcon}
+                </button>
+              </article>
+            ) : (
+              <article className="r58-resume r58-start">
+                <h2>{t.whereToday}</h2>
+                <button type="button" onClick={() => onNavigate("plan")} className="r58-primary r58-cta">
+                  {t.planMyWalk}
+                  {arrowIcon}
+                </button>
+                {exploreAvailable ? (
+                  <button type="button" className="r58-plain r58-own" onClick={aroundOpen}>
+                    <R58Icon name="nearby" />
+                    {t.around}
+                    <R58Icon name="next" size="sm" className="r58-fwd mute" />
+                  </button>
+                ) : null}
+              </article>
+            )}
+            {!resumable && last ? (
+              <section className="r58-past" aria-label={t.lastTitle}>
+                <button type="button" className="r58-plain r58-homeheading" onClick={() => onNavigate("walks")}>
+                  {t.lastTitle}
+                  <R58Icon name="next" size="sm" className="r58-fwd mute" />
+                </button>
+                <div className="r58-walkrow">
+                  <button type="button" className="r58-hit" onClick={openCard} aria-label={`${plainTitle(card?.name ?? "")}, ${t.walkAgain}`}>
+                    <span className="r58-minibtn"><MiniRoute geometry={card?.geometry} /></span>
+                    <span className="r58-grow">
+                      <h3><bdi>{plainTitle(card?.name ?? "")}</bdi></h3>
+                      <span className="r58-meta">{subParts.map((x, i) => <span key={i}><bdi>{x}</bdi></span>)}</span>
                     </span>
-                    {card.minLeft !== null && card.kmLeft !== null && card.arrival ? (
-                      <span className="r35-mx">
-                        <span><i>{t.arrival}</i><b>{timeFmt(card.arrival)}</b></span>
-                        <span><i>{t.time}</i><b>{card.minLeft}<small>{t.min}</small></b></span>
-                        <span><i>{t.distance}</i><b>{convertKm(card.kmLeft, units).toFixed(1)}<small>{kmUnit}</small></b></span>
-                      </span>
-                    ) : null}
-                    {legCount > 0 ? (
-                      <span className="r35-legs" aria-hidden data-testid="home-legs">
-                        {Array.from({ length: legCount }, (_, k) => (
-                          <i key={k} className={k < curLeg ? "done" : k === curLeg ? "cur" : undefined}>{k === curLeg ? <em /> : null}</i>
-                        ))}
-                      </span>
-                    ) : null}
-                  </>
-                ) : (
-                  <span className="r35-row">
-                    <span className="r35-txt">
-                      <span className="r35-wv"><bdi>{plainTitle(card.name)}</bdi></span>
-                      {subLine ? <span className="r35-ws">{subLine}</span> : null}
-                    </span>
-                    <span className="r35-ring" aria-hidden data-testid="home-ring">
-                      <svg viewBox="0 0 58 58" width="58" height="58">
-                        <circle className="tr" cx="29" cy="29" r="25" />
-                        {ringPct > 0 ? <circle className="pr" cx="29" cy="29" r="25" strokeDasharray={`${(ringPct * RING_LEN).toFixed(1)} 400`} /> : null}
-                      </svg>
-                      <svg className="tri" width="18" height="20" viewBox="0 0 18 20"><path d="M2 2.2v15.6c0 .9 1 1.5 1.8 1L16.3 11c.7-.5.7-1.5 0-2L3.8 1.2C3 .7 2 1.3 2 2.2z" /></svg>
-                    </span>
-                  </span>
-                )}
-              </div>
-            </section>
-          ) : null}
-
-          <div className="r34-duo">
-            <button type="button" className="r34-card r34-qt" onClick={() => onNavigate("plan")}>
-              <b>{t.own}</b>
-              {arrow}
-            </button>
-            {exploreAvailable ? (
-              <button type="button" className="r34-card r34-qt" onClick={() => { bridge.actions?.openExplore(); onNavigate("plan"); }}>
-                <b>{t.around}</b>
-                {arrow}
-              </button>
+                  </button>
+                  <button type="button" className="r58-again" aria-label={t.walkAgain} title={t.walkAgain} onClick={openCard}>
+                    <R58Icon name="walk" />
+                  </button>
+                </div>
+              </section>
             ) : null}
+            <div className="r58-homelinks">
+              {socialRow}
+              {inProgress || resumable ? row("spark", t.planNew, () => onNavigate("plan")) : null}
+              {resumable && exploreAvailable ? row("nearby", t.around, aroundOpen) : null}
+              {row("walk", t.own, () => onNavigate("plan"))}
+            </div>
           </div>
         </div>
+        <div className="r58-base"><CoastScene night={night} /></div>
       </div>
     </div>
   );
