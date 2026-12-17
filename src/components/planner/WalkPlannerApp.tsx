@@ -65,7 +65,7 @@ import { Button, Card } from "@/components/ui";
 import { SideTabs, type SideTab } from "@/components/planner/SideTabs";
 import { FriendsPanel } from "@/components/walks/FriendsPanel";
 import { MyWalksPanel } from "@/components/walks/MyWalksPanel";
-import { PlanCard } from "@/components/shell/PlanCard";
+import { PlanCard, PlanTicketActions } from "@/components/shell/PlanCard";
 import { PlanTopBar } from "@/components/shell/PlanTopBar";
 import { plainTitle } from "@/components/shell/HomeView";
 import { PLAN_COPY } from "@/components/route/plan-copy";
@@ -5424,11 +5424,17 @@ export function WalkPlannerApp({
       meters={readyPlan.totalDistanceMeters}
       minutes={readyPlan.totalMinutes}
       stops={readyPlan.orderedAttractions.length}
+      onOpen={walkPreview ? undefined : () => pickStop(readyPlan.orderedAttractions[0].id)}
+    />
+  ) : null;
+  const planActionsEl = readyPlan && !hubTab ? (
+    <PlanTicketActions
       startLabel={planCopy.startWalkShort}
       onStart={() => handleStartWalk()}
       startDisabled={isWalkPlanLoading}
       saveLabel={isSignedIn && savedWalkIdRef.current ? (walkBookmarked ? planCopy.saved : planCopy.save) : undefined}
       saveDisabled={walkBookmarked}
+      saved={walkBookmarked}
       onSave={() => {
         setWalkBookmarked(true);
         void savedWalkIdRef.current
@@ -6083,7 +6089,7 @@ export function WalkPlannerApp({
               )}
               {/* While walking, the stops list in "The walk" replaces the plan card. */}
               {/* Round 36: the ready plan card sits in the chat, between the exchange and the stops (phone only; the desktop sidebar has its own results). */}
-              {planCardEl ? <div className="contents @3xl:hidden">{planCardEl}</div> : null}
+              {planCardEl ? <div className="contents">{planCardEl}</div> : null}
               <div className={walkMode ? "hidden" : "contents"}>
                 <WalkPlanResults
                   plan={walkPlan}
@@ -6120,6 +6126,7 @@ export function WalkPlannerApp({
                   }
                 />
               </div>
+              {planActionsEl}
               {walkPhase !== "walking" && !isSignedIn && (walkPlan || isSimulating) && (
                 <label className="@container relative flex h-[36px] cursor-pointer items-center gap-[9px] overflow-hidden rounded-[10px] border border-dashed border-[#dccdb9] bg-tk-card ps-[14px] pe-[12px] text-[13px] leading-none text-[#1d1712] shadow-tk-card">
                   <input
@@ -6368,6 +6375,8 @@ export function WalkPlannerApp({
                 <summary className="cursor-pointer px-4 py-2.5 font-brand text-sm font-semibold text-tk-ink">{uiLang === "he" ? "צ׳אט עם Traike · תכנון מחדש" : "Chat with Traike · re-plan"}</summary>
                 <ScreenBoundary name="assistant-chat" {...guard}><AssistantChat
                   startTick={startTick}
+                  onFullPlanner={() => setIsAdvancedOpen(true)}
+                  onChooseOnMap={() => setMapFull(true)}
                   presetTheme={themePreset}
                   moreRoute={(close) => (
                     <>
@@ -6385,7 +6394,6 @@ export function WalkPlannerApp({
                       {walkPlan || previewPlaces.length > 0 || promptAttractions ? (
                         <MoreRow icon={<RowIcon d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5" />} label={PLAN_COPY[uiLang === "he" ? "he" : "en"].startOver} onClick={() => { close(); handleClearAll(); }} />
                       ) : null}
-                      <MoreRow icon={<RowIcon d="M4 7h2.5M11.5 7H20M4 12h8.5M17.5 12H20M4 17h2M11 17h9" />} label={PLAN_COPY[uiLang === "he" ? "he" : "en"].advanced} chevron onClick={() => { close(); setIsAdvancedOpen(true); }} />
                     </>
                   )}
                   moreSettings={() => (
@@ -6883,7 +6891,7 @@ export function WalkPlannerApp({
           visitedIds={visitedAttractionIds}
           hudInset={walkMode}
           mapType={mapType}
-          nextStopId={walkMode ? (stopsAhead(waypoints, visitedAttractionIds)[0]?.id ?? null) : mapFull ? undefined : null}
+          nextStopId={walkMode ? (stopsAhead(waypoints, visitedAttractionIds)[0]?.id ?? null) : undefined}
           topRated={(topRated || googleAll) && !ratedQuiet}
           googleAll={googleAll && !ratedQuiet}
           // Mid-walk a place is a change to the walk: one card in the chat, approved or not there.

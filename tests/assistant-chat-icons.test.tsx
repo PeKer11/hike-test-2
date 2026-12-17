@@ -37,7 +37,7 @@ describe("the assistant chat icons", () => {
     fireEvent.click(screen.getByTestId("more-open"));
     const button = (await screen.findByRole("button", { name: "Preferences and walk settings" }));
     expect(button.textContent).toBe("Preferences and walk settings");
-    expect(button.querySelector("svg circle")).not.toBeNull(); // the slider knobs are Rings
+    expect(button.querySelector("svg")).not.toBeNull(); // the round-58 line icon
     expect(button.querySelector("svg[fill=currentColor]")).toBeNull(); // the old gear was a filled polygon
     fireEvent.click(button);
     expect(button.getAttribute("aria-expanded")).toBe("true");

@@ -1,61 +1,99 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
+import { R58Icon } from "@/components/ui/r58-icons";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
 import { useUnits } from "@/lib/utils/use-units";
 
 const COPY = {
-  en: { distance: "Distance", time: "Time", stops: "Stops", km: "km", min: "min" },
-  he: { distance: "מרחק", time: "זמן", stops: "תחנות", km: 'ק"מ', min: "דק׳" },
+  en: { km: "km", min: "min", stops: (n: number) => `${n} ${n === 1 ? "stop" : "stops"}` },
+  he: { km: 'ק"מ', min: "דק׳", stops: (n: number) => `${n} תחנות` },
 } as const;
 
-const ARROW = <path d="M21 6H2M7 1 2 6l5 5" />;
-
-/** The ready plan as one card (round 35): the title, Distance / Time / Stops, the orange start pill and the quiet Save. Shows only numbers that exist. */
+/**
+ * The ready plan as the design's ticket (round 58), drawn in three pieces that sit in one column and read as one card:
+ * this head (name, facts, chevron), the stops list (WalkPlanResults), then `PlanTicketActions` (Save, Start walk).
+ * Shows only the numbers that exist.
+ */
 export function PlanCard({
   lang,
   title,
   meters,
   minutes,
   stops,
-  startLabel,
-  onStart,
-  startDisabled,
-  saveLabel,
-  onSave,
-  saveDisabled,
+  onOpen,
 }: {
   lang: "he" | "en";
   title: string;
   meters: number | null;
   minutes: number | null;
   stops: number | null;
+  /** The chevron: shows the first stop on the map (an unsaved plan has no details page). */
+  onOpen?: () => void;
+}) {
+  const t = COPY[lang];
+  const units = useUnits();
+  const kmUnit = units === "miles" ? distanceUnitLabel(lang, units) : t.km;
+  const facts = [
+    meters !== null && Number.isFinite(meters) ? `${convertKm(meters / 1000, units).toFixed(1)} ${kmUnit}` : null,
+    minutes !== null ? `${Math.round(minutes)} ${t.min}` : null,
+    stops !== null ? t.stops(stops) : null,
+  ].filter((x): x is string => x !== null);
+  const body = (
+    <>
+      <span className="r58-grow">
+        <h2 className="r35-pt" dir="auto"><bdi>{title}</bdi></h2>
+        <span className="r58-meta" data-testid="plan-facts">{facts.map((f, i) => <span key={i}><bdi>{f}</bdi></span>)}</span>
+      </span>
+      {onOpen ? <R58Icon name="next" size="sm" className="r58-fwd mute" /> : null}
+    </>
+  );
+  return (
+    <section className="r35-pc r58-tkhead" data-testid="plan-header-totals" aria-label={title}>
+      {onOpen ? <button type="button" className="r58-tkhit" onClick={onOpen}>{body}</button> : <div className="r58-tkhit">{body}</div>}
+    </section>
+  );
+}
+
+/** Save (plain) and the Start-walk pill: two fine gold lines on the rim, one soft shine when the plan becomes ready. */
+export function PlanTicketActions({
+  startLabel,
+  onStart,
+  startDisabled,
+  saveLabel,
+  onSave,
+  saveDisabled,
+  saved,
+}: {
   startLabel: string;
   onStart: () => void;
   startDisabled?: boolean;
   saveLabel?: string;
   onSave?: () => void;
   saveDisabled?: boolean;
+  saved?: boolean;
 }) {
-  const t = COPY[lang];
-  const units = useUnits();
-  const kmUnit = units === "miles" ? distanceUnitLabel(lang, units) : t.km;
+  const [shine, setShine] = useState(true);
+  useEffect(() => {
+    const id = window.setTimeout(() => setShine(false), 1800);
+    return () => window.clearTimeout(id);
+  }, []);
   return (
-    <section className="r35-pc" data-testid="plan-header-totals" aria-label={title}>
-      <h2 className="r35-pt" dir="auto"><bdi>{title}</bdi></h2>
-      <div className="r35-pmx">
-        {meters !== null && Number.isFinite(meters) ? <span><i>{t.distance}</i><b>{convertKm(meters / 1000, units).toFixed(1)}<small>{kmUnit}</small></b></span> : null}
-        {minutes !== null ? <span><i>{t.time}</i><b>{Math.round(minutes)}<small>{t.min}</small></b></span> : null}
-        {stops !== null ? <span><i>{t.stops}</i><b>{stops}</b></span> : null}
-      </div>
-      <div className="r35-pgo">
-        {onSave && saveLabel ? (
-          <button type="button" onClick={onSave} disabled={saveDisabled} className="r35-psave">{saveLabel}</button>
-        ) : null}
-        <button type="button" onClick={onStart} disabled={startDisabled} className="tk-start-pill" data-testid="plan-start">
-          {startLabel}
-          <svg aria-hidden width="22" height="12" viewBox="0 0 22 12" className="ltr:-scale-x-100">{ARROW}</svg>
+    <div className="r35-pgo r58-tkact">
+      {onSave && saveLabel ? (
+        <button type="button" onClick={onSave} disabled={saveDisabled} className="r35-psave r58-plain">
+          <R58Icon name={saved ? "check" : "save"} />
+          {saveLabel}
         </button>
-      </div>
-    </section>
+      ) : null}
+      <button type="button" onClick={onStart} disabled={startDisabled} className={`r58-embark${shine ? " shine44" : ""}`} data-testid="plan-start" data-glow="soft">
+        <span>{startLabel}</span>
+        <R58Icon name="arrow" className="r58-fwd" />
+        <b className="sheen44" aria-hidden />
+        <b className="flash44 first44" aria-hidden />
+        <b className="flash44 last44" aria-hidden />
+      </button>
+    </div>
   );
 }

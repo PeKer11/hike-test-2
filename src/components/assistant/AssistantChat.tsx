@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type CSSProperties, type ReactNode } from "react";
 
 import { useBackToClose } from "@/lib/hooks/useBackToClose";
@@ -10,6 +11,9 @@ import { speak, stopSpeaking, ttsSupported } from "@/lib/walk/tts";
 
 import { ThinkingDots } from "@/components/ui/ThinkingDots";
 import { MoreGroup, MoreRow, MoreSeg, MoreSheet } from "@/components/ui/MoreSheet";
+import { R58Icon } from "@/components/ui/r58-icons";
+import { PLAN_COPY } from "@/components/route/plan-copy";
+import { AdvancedSheet, ChatsSheet, ModelSheet } from "@/components/assistant/PlanSheets";
 import { Button } from "@/components/ui";
 import { ChatIcon, FoodIcon, MuseumIcon, PinIcon, PlusIcon, ChevronDownIcon, CloseIcon, ImageIcon, MicIcon, PlanIcon, TreeIcon, ViewpointIcon, SlidersIcon, SpeakerIcon, StopIcon, WarnIcon, CollapseIcon, ExpandIcon } from "@/components/ui/icons";
 import {
@@ -26,7 +30,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useHydrated } from "@/lib/hooks/useHydrated";
 import type { AssistantDefaults } from "@/lib/assistant/defaults";
 import type { CurrentWalk } from "@/lib/assistant/current-walk";
-import { AssistantSettings, ModelChoice, modelChoiceLabel, PACE_PRESETS, paceLabel, useAssistantDefaults, type AssistantLang } from "./AssistantSettings";
+import { AssistantSettings, MODEL_COPY, ModelChoice, modelChoiceLabel, PACE_PRESETS, paceLabel, useAssistantDefaults, type AssistantLang } from "./AssistantSettings";
 import { StartLocationPicker } from "./StartLocationPicker";
 import { readFreshPosition } from "@/lib/geo/fresh-fix";
 import { haversineDistance } from "@/lib/utils/geo";
@@ -139,6 +143,10 @@ interface AssistantChatProps {
   /** Settings rows that come after the dictation language (the simulated walk). */
   moreSettingsTail?: (close: () => void) => ReactNode;
   morePrefs?: ReactNode;
+  /** Advanced planning sheet: the last row opens today's full sub-planner. */
+  onFullPlanner?: () => void;
+  /** Start sheet: "Choose on map" (the planner opens the map so a tap sets the start). */
+  onChooseOnMap?: () => void;
 }
 
 const CHAT_KEY = "traike-assistant-chat";
@@ -501,7 +509,7 @@ function toAttraction(c: Candidate, params?: WalkParams): Attraction {
   };
 }
 
-export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, onClear, onEnableLearning, lang = "en", fullScreen = false, onFullScreenChange, onEmptyChange, startTick = 0, presetTheme = null, moreRoute, moreSettings, moreSettingsTail, morePrefs }: AssistantChatProps) {
+export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, onClear, onEnableLearning, lang = "en", fullScreen = false, onFullScreenChange, onEmptyChange, startTick = 0, presetTheme = null, moreRoute, moreSettings, moreSettingsTail, morePrefs, onFullPlanner, onChooseOnMap }: AssistantChatProps) {
   const t = COPY[lang];
   const getCurrentWalkRef = useRef(getCurrentWalk);
   getCurrentWalkRef.current = getCurrentWalk;
@@ -561,6 +569,9 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
   );
   // Full screen keeps the start picker and the chat list/new/preferences row behind two header buttons.
   const [startOpen, setStartOpen] = useState(false);
+  const [chatsSheet, setChatsSheet] = useState(false);
+  const [modelSheet, setModelSheet] = useState(false);
+  const [advancedSheet, setAdvancedSheet] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [images, setImages] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -877,7 +888,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
     setError(failure ?? null);
   };
 
-  const send = async (event: FormEvent | null, override?: { message: string; limits?: Limits }) => {
+  const send = async (event: FormEvent | null, override?: { message: string; limits?: Limits; primary?: FocusType[]; clearText?: boolean }) => {
     event?.preventDefault();
     const typed = override?.message ?? [...THEMES.filter((th) => themes.includes(th.id)).map((th) => th.message[lang]), text.trim()].filter(Boolean).join(". ");
     const sentImages = override ? [] : images;
@@ -898,6 +909,8 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
       setText("");
       setThemes([]);
       setImages([]);
+    } else if (override.clearText) {
+      setText("");
     }
     setError(null);
     setMessages((m) => [...m, { role: "user", content: sentImages.length ? `${message} 🖼×${sentImages.length}` : message }]);
@@ -905,7 +918,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
     try {
       const currentWalk = getCurrentWalkRef.current?.() ?? null;
       // In the order the walker tapped them: with few stops, the first picks get theirs first.
-      const tapped = override ? [] : themes.flatMap((id) => THEMES.filter((th) => th.id === id).map((th) => th.type));
+      const tapped = override ? (override.primary ?? []) : themes.flatMap((id) => THEMES.filter((th) => th.id === id).map((th) => th.type));
       const primary = tapped.length ? tapped : removedPrimaryRef.current ? [] : undefined;
       // "My location" is a start that moves with the walker: read it again now, so "from where I am" is where they are.
       let sendOrigin = origin;
@@ -1071,6 +1084,34 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
             </button>
   );
 
+  const startPanelEl = (
+    <div ref={startPanelRef} hidden={(fullScreen || planMode) && !startOpen} className={planMode && startOpen ? "r58-overlay" : undefined} dir={lang === "he" ? "rtl" : "ltr"}>
+      {planMode && startOpen ? <button type="button" tabIndex={-1} aria-label={lang === "he" ? "סגירה" : "Close"} className="r58-scrim" onClick={() => setStartOpen(false)} /> : null}
+      <div className={planMode && startOpen ? "r58-sheet" : "contents"} role={planMode && startOpen ? "dialog" : undefined} aria-modal={planMode && startOpen ? true : undefined} aria-label={planMode && startOpen ? (lang === "he" ? "נקודת התחלה" : "Starting point") : undefined}>
+        {planMode && startOpen ? (
+          <>
+            <span className="grip" aria-hidden />
+            <div className="sheetHead">
+              <h2>{lang === "he" ? "נקודת התחלה" : "Starting point"}</h2>
+              <button type="button" aria-label={lang === "he" ? "סגירה" : "Close"} className="r58-round" onClick={() => setStartOpen(false)}><R58Icon name="close" /></button>
+            </div>
+          </>
+        ) : null}
+        <StartLocationPicker
+          origin={origin}
+          onPick={(c, source) => {
+            onSetOrigin(c, source);
+            if (planMode) setStartOpen(false);
+          }}
+          onApproximate={onFocusArea}
+          lang={lang}
+          sheet={planMode}
+          onChooseOnMap={onChooseOnMap ? () => { setStartOpen(false); onChooseOnMap(); } : undefined}
+        />
+      </div>
+    </div>
+  );
+
   return (
     <div
       className={`@container overflow-clip bg-cream font-app-sans ${fullScreen ? "tk-chat-full" : planMode ? "tk-plan-chat" : `relative ${walking ? "rounded-[14px] shadow-tk-soft" : "-mx-4 border-b border-tk-hair"}`}`}
@@ -1146,9 +1187,8 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
       </div>
 
       <div className={fullScreen ? "tk-chat-full-body" : planMode ? "tk-plan-chat" : "pb-[13px]"}>
-        <div ref={startPanelRef} hidden={(fullScreen || planMode) && !startOpen}>
-          <StartLocationPicker origin={origin} onPick={onSetOrigin} onApproximate={onFocusArea} lang={lang} />
-        </div>
+        {/* Phone Plan (round 58): the start chooser is a sheet. It stays mounted (it finds the walker's position once), only shown when asked. */}
+        {planMode && hydrated && typeof document !== "undefined" ? createPortal(startPanelEl, document.body) : startPanelEl}
         {!planMode && settingsOpen && (
           <div className="mx-[17px] mt-[8px]">
             <AssistantSettings defaults={defaults} onChange={setDefaults} lang={lang} focus={focusMemory.memory} onFocusSave={saveFocus} />
@@ -1333,9 +1373,10 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
                 <button
                   key={th.id}
                   type="button"
-                  aria-pressed={themes.includes(th.id)}
-                  onClick={() => setThemes((cur) => (cur.includes(th.id) ? cur.filter((l) => l !== th.id) : [...cur, th.id]))}
-                  className={planMode ? `tk-tile${themes.includes(th.id) ? " is-on" : ""}` : `${chipCell(themes.includes(th.id))} min-w-0 !justify-start gap-2 pe-2 ps-1.5 text-[15px]`}>
+                  aria-pressed={planMode ? undefined : themes.includes(th.id)}
+                  // Round 58 (phone Plan): a tap sends the vibe, with whatever is already typed. Elsewhere the chips still toggle.
+                  onClick={() => planMode ? void send(null, { message: [th.message[lang], text.trim()].filter(Boolean).join(". "), primary: [th.type], clearText: true }) : setThemes((cur) => (cur.includes(th.id) ? cur.filter((l) => l !== th.id) : [...cur, th.id]))}
+                  className={planMode ? "tk-tile" : `${chipCell(themes.includes(th.id))} min-w-0 !justify-start gap-2 pe-2 ps-1.5 text-[15px]`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={th.image} alt="" aria-hidden className={planMode ? "" : "h-[30px] w-[30px] shrink-0 rounded-[6px] object-cover"} />
                   {planMode ? <span className="tk-cat-foot">{(() => { const I = THEME_ICON[th.type] ?? PinIcon; return <I className="h-5 w-5 shrink-0" />; })()}<span className="grow">{th.label[lang]}</span><svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className="tk-cat-chev h-5 w-5 shrink-0 rtl:-scale-x-100"><path d="M9 5l7 7-7 7" /></svg></span> : th.label[lang]}
@@ -1361,6 +1402,12 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
               </button>
             </div>
           )}
+          {planMode && messages.length === 0 && !pending && !isBuilding ? (
+            <button type="button" className="r58-skip" onClick={() => void send(null, { message: PLAN_COPY[lang].noPreference })}>
+              {PLAN_COPY[lang].noPreference}
+              <R58Icon name="next" size="sm" className="r58-fwd" />
+            </button>
+          ) : null}
           </div>
         </div>
         {showNewest && !planMode && (
@@ -1433,7 +1480,6 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
         <form ref={formRef} onSubmit={(e) => void send(e)} className={planMode ? "tk-dock sticky bottom-0 z-20 -mx-4 shrink-0 space-y-0" : "shrink-0 space-y-[6px] border-t border-tk-hair bg-cream px-[8px] pb-[8px] pt-[6px]"}>
           {modelOpen && <ModelChoice defaults={defaults} onChange={setDefaults} lang={lang} className="rounded-xl border border-charcoal/10 bg-paper p-3" />}
           <div className={planMode ? "tk-dock-row flex-wrap" : "flex flex-wrap items-center gap-[7px]"}>
-            {planMode ? modelButton : null}
             <input
               ref={fileInputRef}
               type="file"
@@ -1526,39 +1572,27 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
           </div>
         </form>
         {planMode ? (
+          <>
           <MoreSheet open={moreOpen} onClose={closeMore} title={t.more} closeLabel={t.moreClose} dir={lang === "he" ? "rtl" : "ltr"}>
             <MoreGroup title={t.groupChat}>
-              <MoreRow icon={<PlusIcon />} label={t.newChat} onClick={() => { newChat(); closeMore(); }} />
-              <MoreRow icon={<ChatIcon />} label={t.pastChats} value={chats.length} chevron={!pastOpen} expanded={pastOpen} onClick={() => setPastOpen((v) => !v)} />
-              {pastOpen ? (
-                <div className="tk-more-panel">
-                  {chats.length === 0 ? <p className="text-[14px] text-tk-sage">{t.noChats}</p> : null}
-                  <ul className="space-y-1">
-                    {chats.map((c) => (
-                      <li key={c.id} className="flex items-center justify-between gap-2">
-                        <button type="button" dir="auto" className={`min-h-11 flex-1 truncate text-start text-[16px] ${c.id === chatId ? "font-bold text-tk-check" : "font-semibold"}`} onClick={() => { void openChat(c.id); closeMore(); }}>
-                          {c.title}
-                        </button>
-                        <button type="button" aria-label={t.deleteChat} className="flex h-11 w-11 items-center justify-center text-tk-sage" onClick={() => void deleteChat(c.id)}>
-                          <CloseIcon className="h-5 w-5" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-              {onFullScreenChange ? <MoreRow icon={<ExpandIcon />} label={FULL_LABEL[lang].enter} onClick={() => { closeMore(); setFull(true); }} /> : null}
+              <MoreRow icon={<R58Icon name="plus" />} label={t.newChat} onClick={() => { newChat(); closeMore(); }} />
+              <MoreRow icon={<R58Icon name="history" />} label={t.pastChats} value={chats.length} chevron onClick={() => setChatsSheet(true)} />
+              {onFullScreenChange ? <MoreRow icon={<R58Icon name="expand" />} label={FULL_LABEL[lang].enter} onClick={() => { closeMore(); setFull(true); }} /> : null}
             </MoreGroup>
-            {moreRoute ? <MoreGroup title={t.groupRoute}>{moreRoute(closeMore)}</MoreGroup> : null}
+            <MoreGroup title={t.groupRoute}>
+              {moreRoute ? moreRoute(closeMore) : null}
+              <MoreRow icon={<R58Icon name="tune" />} label={PLAN_COPY[lang].advanced} chevron onClick={() => setAdvancedSheet(true)} />
+              <MoreRow icon={<R58Icon name="spark" />} label={MODEL_COPY[lang].title} value={`${MODEL_COPY[lang].models[defaults.model ?? "regular"]}, ${MODEL_COPY[lang].depths[defaults.depth ?? "auto"]}`} chevron onClick={() => setModelSheet(true)} testId="more-model" />
+            </MoreGroup>
             <MoreGroup title={t.groupSettings}>
               {moreSettings?.(closeMore)}
               {mic.supported ? (
-                <MoreRow icon={<MicIcon />} label={t.dictLang}>
-                  <MoreSeg label={t.dictLang} value={shownMicLang} onChange={(id) => setMicLang(id === "en" ? "en" : "he")} items={[{ id: "he", label: "עב", aria: t.dictHe }, { id: "en", label: "EN", aria: t.dictEn }]} />
+                <MoreRow icon={<R58Icon name="mic" />} label={t.dictLang}>
+                  <MoreSeg label={t.dictLang} value={shownMicLang} onChange={(id) => setMicLang(id === "en" ? "en" : "he")} items={[{ id: "he", label: "עברית", aria: t.dictHe }, { id: "en", label: "EN", aria: t.dictEn }]} />
                 </MoreRow>
               ) : null}
               {moreSettingsTail?.(closeMore)}
-              <MoreRow icon={<SlidersIcon />} label={t.prefsAndWalk} chevron={!prefsOpen} expanded={prefsOpen} onClick={() => setPrefsOpen((v) => !v)} />
+              <MoreRow icon={<R58Icon name="walk" />} label={t.prefsAndWalk} chevron={!prefsOpen} expanded={prefsOpen} onClick={() => setPrefsOpen((v) => !v)} />
               {prefsOpen ? (
                 <div className="tk-more-panel space-y-3">
                   <AssistantSettings defaults={defaults} onChange={setDefaults} lang={lang} focus={focusMemory.memory} onFocusSave={saveFocus} />
@@ -1567,6 +1601,10 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
               ) : null}
             </MoreGroup>
           </MoreSheet>
+          <ChatsSheet open={chatsSheet} onClose={() => setChatsSheet(false)} lang={lang} chats={chats} chatId={chatId} onOpenChat={(id) => { void openChat(id); closeMore(); }} onDeleteChat={(id) => void deleteChat(id)} onNewChat={() => { newChat(); closeMore(); }} />
+          <ModelSheet open={modelSheet} onClose={() => setModelSheet(false)} lang={lang} defaults={defaults} onChange={setDefaults} />
+          <AdvancedSheet open={advancedSheet} onClose={() => setAdvancedSheet(false)} lang={lang} defaults={defaults} onChange={setDefaults} startLabel={originIsHere || !origin ? (lang === "he" ? "המיקום שלי" : "My location") : (lang === "he" ? "הנקודה שבחרת" : "The point you chose")} onStart={() => { setAdvancedSheet(false); closeMore(); setStartOpen(true); }} onFullPlanner={onFullPlanner ? () => { closeMore(); onFullPlanner(); } : undefined} />
+          </>
         ) : null}
         </div>
 

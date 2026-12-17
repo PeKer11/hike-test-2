@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { R58Icon } from "@/components/ui/r58-icons";
 import { LocationDeniedCard } from "@/components/assistant/LocationDeniedCard";
 import { GOOD_ACCURACY_M, geolocationSupported, locate, queryLocationPermission } from "@/lib/geo/locate";
 import { currentLocateLang, locateCopy, type LocateLang } from "@/lib/geo/locate-copy";
@@ -32,6 +33,10 @@ interface StartLocationPickerProps {
   onApproximate?: (coordinates: Coordinates) => void;
   /** The planner's language; without it, the page language. */
   lang?: LocateLang;
+  /** The round-58 sheet layout: a field, then rows (my location, choose on map). */
+  sheet?: boolean;
+  /** "Choose on map" row (sheet layout): the caller opens the map to tap a start. */
+  onChooseOnMap?: () => void;
 }
 
 const COPY = {
@@ -40,7 +45,7 @@ const COPY = {
 } as const;
 
 /** Lets the walker set where the walk starts: GPS, or a searched city/address. */
-export function StartLocationPicker({ onPick, origin, onApproximate, lang }: StartLocationPickerProps) {
+export function StartLocationPicker({ onPick, origin, onApproximate, lang, sheet = false, onChooseOnMap }: StartLocationPickerProps) {
   const words = COPY[lang ?? "en"];
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<StartOption[]>([]);
@@ -171,6 +176,65 @@ export function StartLocationPicker({ onPick, origin, onApproximate, lang }: Sta
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once on mount
   }, []);
+
+  if (sheet) {
+    const he = (lang ?? "en") === "he";
+    return (
+      <div className="r58-startpick">
+        <input
+          ref={inputRef}
+          type="text"
+          dir="auto"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={words.placeholder}
+          aria-label={words.placeholder}
+          className="r58-field"
+        />
+        {results.length > 0 ? (
+          <div className="r58-group">
+            {results.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                dir="auto"
+                className="r58-line"
+                onClick={() => {
+                  setLabel(r.name);
+                  setQuery("");
+                  setResults([]);
+                  saveStart(r.coordinates, r.name);
+                  lastPick.current = r.coordinates;
+                  onPick(r.coordinates);
+                }}
+              >
+                <R58Icon name="pin" />
+                <span className="grow">{r.name}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {status ? (
+          <p dir="auto" className="r58-quiet r58-startnote">{status}</p>
+        ) : label ? (
+          <p dir="auto" className="r58-quiet r58-startnote">{words.startingFrom} {label}</p>
+        ) : null}
+        <div className="r58-group icons">
+          <button type="button" className="r58-line" onClick={() => startLocating(false)}>
+            <R58Icon name="locate" />
+            <span className="grow">{locateCopy[lang ?? "en"].myLocation}</span>
+          </button>
+          {onChooseOnMap ? (
+            <button type="button" className="r58-line" onClick={onChooseOnMap}>
+              <R58Icon name="map" />
+              <span className="grow">{he ? "בחירה במפה" : "Choose on map"}</span>
+            </button>
+          ) : null}
+        </div>
+        {denied ? <LocationDeniedCard onSearch={() => inputRef.current?.focus()} /> : null}
+      </div>
+    );
+  }
 
   return (
     <div className="relative z-30 mt-[8px] px-[17px]">

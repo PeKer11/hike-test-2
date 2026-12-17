@@ -31,7 +31,7 @@ export function paceLabel(p: { label: string; value: number }, lang: AssistantLa
   return withValue ? `${name} (${p.value} ${lang === "he" ? "דק׳/ק״מ" : "min/km"})` : name;
 }
 
-const MODEL_COPY = {
+export const MODEL_COPY = {
   en: {
     title: "Model",
     models: { regular: "Regular", advanced: "Advanced" },

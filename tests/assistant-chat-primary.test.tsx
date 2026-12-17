@@ -34,9 +34,11 @@ describe("the main attraction type", () => {
       });
     };
 
-    fireEvent.click(screen.getByRole("button", { name: "אוכל ושווקים" }));
+    // Round 58: a tap on a vibe sends it at once, together with whatever is already typed.
     fireEvent.change(input, { target: { value: "תביא טיול בסביבה כיפי" } });
-    await submit();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "אוכל ושווקים" }));
+    });
     expect(sent[0]).toMatchObject({ primary: ["food_markets"], message: "אני רוצה אוכל טוב ושווקים. תביא טיול בסביבה כיפי" });
 
     const pill = screen.getByRole("button", { name: "להסיר את סוג האטרקציה: אוכל ושווקים" });
@@ -84,12 +86,12 @@ describe("the remembered attraction types", () => {
     return { sent, puts, submit };
   };
 
-  it("sends every tapped chip's type as data, in the order tapped", async () => {
-    const { sent, submit } = await render_({ types: [], strict: false });
-    fireEvent.click(screen.getByRole("button", { name: "טבע ופארקים" }));
-    fireEvent.click(screen.getByRole("button", { name: "אתרי חובה" }));
-    await submit("טיול של שעה");
-    expect(sent[0]).toMatchObject({ primary: ["nature_parks", "must_see"] });
+  it("sends the tapped vibe's type as data, at once (round 58: a tap sends)", async () => {
+    const { sent } = await render_({ types: [], strict: false });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "טבע ופארקים" }));
+    });
+    expect(sent[0]).toMatchObject({ primary: ["nature_parks"] });
   });
 
   it("shows what is remembered in an empty chat; ✕ sends [] and saves nothing", async () => {

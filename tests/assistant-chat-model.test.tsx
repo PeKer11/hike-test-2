@@ -47,9 +47,10 @@ describe("the chat sends the saved model choice", () => {
   it("the model chips show even when the remembered-focus endpoint is not available", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ types: [], strict: false, available: false }), { status: 200 })));
     render(<AssistantChat {...props} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Model:/ }));
+    fireEvent.click(screen.getByTestId("more-open"));
+    fireEvent.click(await screen.findByTestId("more-model"));
     expect(await screen.findByTestId("model-settings")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Advanced" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Advanced" })).toBeTruthy();
   });
 });
 
@@ -58,13 +59,16 @@ describe("the model choice by the message box", () => {
   it("shows the current choice without opening Preferences, and a tap there changes it", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ types: [], strict: false, available: false }), { status: 200 })));
     render(<AssistantChat {...props} />);
-    const pill = await screen.findByRole("button", { name: /Model: Advanced, Deep/ });
+    // Round 58: the model lives in the + sheet as a row that shows the current choice; a tap opens the Model sheet.
+    fireEvent.click(screen.getByTestId("more-open"));
+    const row = await screen.findByTestId("more-model");
+    expect(row.textContent).toContain("Advanced, Deep");
     expect(screen.queryByTestId("model-settings")).toBeNull();
-    fireEvent.click(pill);
+    fireEvent.click(row);
     expect(screen.getByTestId("model-settings")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Regular" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Regular" }));
     fireEvent.click(screen.getByRole("button", { name: "Fast" }));
-    expect(screen.getByRole("button", { name: /Model: Regular, Fast/ })).toBeTruthy();
+    expect(screen.getByTestId("more-model").textContent).toContain("Regular, Fast");
     expect(JSON.parse(localStorage.getItem("traike.assistantDefaults.v1") ?? "{}")).toMatchObject({ model: "regular", depth: "fast" });
   });
 

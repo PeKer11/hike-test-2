@@ -228,3 +228,92 @@ div.r58-line { cursor: default; }
 @media (max-height: 755px) { .r58-home .r33-hello { font-size: 28px; } }
 @media (min-width: 1024px) { .r58-base { height: 330px; } .r58-homecol { padding-bottom: 340px; } }
 
+/* ---- Plan (design idle / ready / plus / desktop) ------------------------------------------------------------------ */
+/* map frame: idle is tall, a ready plan keeps the map short (design lines 665, 707-733) */
+.tk-plan-scroll.is-chat-plan { --mapH: clamp(212px, calc(100dvh - 474px), 420px); }
+.tk-plan-scroll.is-chat-plan:not(:has(> .tk-host)) { --mapH: 207px; }
+@media (max-height: 755px) { .tk-plan-scroll.is-chat-plan:not(:has(> .tk-host)) { --mapH: 148px; } }
+@media (max-height: 700px) { .tk-plan-scroll.is-chat-plan:not(:has(> .tk-host)) { --mapH: 145px; } }
+.tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-plan-map > section { background: var(--tile) !important; }
+.tk-rnd { background: var(--card); color: var(--ink); border-radius: 16px; box-shadow: var(--btn-shadow); }
+.tk-plan-scroll.is-chat-plan { --blue: var(--tile); --blue-night: var(--tile); }
+
+/* the guide's first bubble */
+.tk-host-bubble { background: var(--tile) !important; color: var(--ink); border-radius: 20px; }
+.tk-plan-scroll.is-chat-plan .tk-host-bubble::before { background: var(--tile) !important; }
+.tk-plan-scroll.is-chat-plan .tk-host-bubble::after { background: var(--page) !important; }
+.tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-host .tk-guide-avatar { width: 42px; height: 42px; }
+.tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-host { align-items: center; margin-top: 12px; }
+
+/* vibe cards: a row that scrolls sideways, small vertical cards with the photo on top */
+.tk-plan-scroll.is-chat-plan .tk-tiles.is-cats { gap: 10px; padding: 6px var(--gut) 8px; scroll-snap-type: x proximity; overscroll-behavior-inline: contain; }
+.tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-tile { flex: 0 0 auto; flex-direction: column; align-items: stretch; justify-content: flex-start; width: clamp(96px, 26vw, 112px); min-width: 96px; height: auto; gap: 7px; padding: 0 0 9px; border-radius: 12px; background: var(--card); color: var(--ink); box-shadow: var(--cardlift); font-size: 15px; font-weight: 600; text-align: center; scroll-snap-align: start; }
+:root[data-theme="dark"] .tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-tile { background: var(--card); }
+.tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-tile img, .tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-tile img.tk-cat-own { order: 0; width: 100%; height: 60px; padding: 0; border-radius: 12px 12px 0 0; object-fit: cover; }
+.tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-tile.is-own img.tk-cat-own { object-fit: contain; padding: 6px; background: var(--tile); }
+.tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-cat-foot { order: 1; display: block; padding: 0 7px; text-align: center; line-height: 1.25; }
+.tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-cat-foot > svg, .tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-cat-foot .grow + svg { display: none; }
+.tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-cat-foot .grow { display: block; }
+.r58-skip { order: 6; display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: 44px; padding: 0 5px 0 6px; margin-top: -4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--small); font-weight: 600; cursor: pointer; flex: none; }
+.r58-skip:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-tile { flex-shrink: 0; }
+
+/* messages: the walker's bubble is orange, the reply is on the tile colour (tails are round 36's) */
+.tk-plan-scroll .tk-exchange [data-role="user"] { background: var(--fill); color: var(--coal); }
+.tk-plan-scroll .tk-exchange [data-role="assistant"], :root[data-theme="dark"] .tk-plan-scroll .tk-exchange [data-role="assistant"] { background: var(--tile); color: var(--ink); }
+.tk-exchange [data-role="user"] { --tail: var(--fill); }
+.tk-exchange [data-role="assistant"], :root[data-theme="dark"] .tk-exchange [data-role="assistant"] { --tail: var(--tile); }
+.tk-exchange [data-role] button[aria-label] { color: var(--muted); }
+
+/* composer: a round + and a glass capsule */
+.tk-plan-scroll.is-chat-plan.is-phone-plan > aside form.tk-dock { background: linear-gradient(to bottom, transparent, var(--page) 18px); }
+.tk-plus, .tk-field { background: var(--glass); box-shadow: var(--cardlift); border: 0; }
+.tk-plus { width: 48px; height: 48px; border-radius: 50%; color: var(--ink); }
+.tk-field { border-radius: 999px; min-height: 48px; }
+.tk-field-input { font-size: var(--body); color: var(--ink); }
+.tk-send-round { background: none; color: var(--orange); box-shadow: none; border: 0; }
+.tk-field button { color: var(--muted); }
+
+/* the ticket: head, stops and actions read as one card */
+.r35-pc.r58-tkhead { margin: 0; padding: 4px 16px 0; border-radius: 22px 22px 0 0; background: var(--card); box-shadow: var(--cardlift); }
+.tk-plan-scroll.is-chat-plan .r35-pc.r58-tkhead { padding: 4px 16px 0; border-radius: 22px 22px 0 0; box-shadow: var(--cardlift); }
+.r58-tkhit { display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; min-height: 44px; padding: 8px 0 12px; border: 0; background: none; color: inherit; text-align: start; font: inherit; cursor: pointer; }
+div.r58-tkhit { cursor: default; }
+.r58-tkhead .r35-pt { font-size: var(--section); line-height: 1.24; margin-bottom: 4px; }
+.tk-plan-scroll.is-chat-plan .tk-stops-card { order: 13 !important; margin: -12px 0 0 !important; padding: 0 16px !important; border: 0 !important; border-radius: 0 !important; box-shadow: var(--cardlift) !important;
+  background: linear-gradient(var(--line), var(--line)) 16px 0 / calc(100% - 32px) 1px no-repeat, linear-gradient(var(--line), var(--line)) 16px 100% / calc(100% - 32px) 1px no-repeat, var(--card) !important; }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop { min-height: 44px; border-bottom: 0; }
+.tk-plan-scroll.is-chat-plan .tk-stop-main { grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: 12px; min-height: 44px; }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop .ring { width: 22px; height: 22px; background: var(--shell) !important; color: #fff; border: 2px solid var(--card); font-size: 13px; }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop .name { font-size: var(--chat); font-weight: 500; }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop .tag { color: var(--muted); font-size: var(--small); }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop.is-picked { background: color-mix(in srgb, var(--orange) 14%, transparent); }
+.r58-tkact { order: 14; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: -12px 0 0 !important; padding: 10px 16px 16px; border-radius: 0 0 22px 22px; background: var(--card); box-shadow: var(--cardlift); }
+.r58-tkact .r58-embark { flex: 1; }
+.r58-tkact .r35-psave { white-space: nowrap; }
+.tk-plan-scroll.is-chat-plan .r35-pc { order: 12; }
+
+/* the start-point sheet and the sheets' extra rows */
+.r58-startpick { display: flex; flex-direction: column; gap: 12px; }
+.r58-startpick .r58-group { margin: 0; }
+.r58-startnote { margin: -4px 4px 0; }
+.r58-select { min-height: 44px; border: 0; background: var(--page); border-radius: 12px; padding: 0 10px; color: inherit; font: inherit; font-size: var(--body); max-width: 55%; }
+.r58-linebtn { border: 0; background: none; color: inherit; text-align: start; font: inherit; font-size: var(--chat); min-height: 44px; cursor: pointer; }
+.r58-linebtn.on { font-weight: 700; color: var(--trail); }
+.r58-accent { color: var(--orange); }
+.r58-tick { width: 22px; height: 22px; flex: none; }
+.r58-sheet .r58-quiet.bodyText { font-size: var(--small); }
+.r58-sheet h3.r58-title:first-child { margin-top: 12px; }
+
+/* desktop Plan: the pill sits above the planner, the thread reads top to bottom (exchange, ticket) */
+@media (min-width: 1024px) {
+  [data-view="plan"] .fixed.bg-cream:has(> .tk-planner) { top: 68px; }
+  aside.planner-sidebar .tk-exchange { order: 10; }
+  aside.planner-sidebar .tk-tiles.is-cats { order: 5; }
+  aside.planner-sidebar .r35-pc { order: 12; }
+  aside.planner-sidebar .tk-stops { order: 13; }
+  aside.planner-sidebar .r58-tkact { order: 14; }
+  aside.planner-sidebar .tk-dock { order: 100; margin-top: auto; }
+}
+.tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-tile { width: clamp(104px, 28vw, 124px); }
+.tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-cat-foot, .tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-cat-foot .grow { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
