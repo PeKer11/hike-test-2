@@ -22,7 +22,7 @@ vi.mock("@/components/planner/PlannerFrame", async () => {
   };
 });
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams("view=walk"), useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
-vi.mock("@/components/shell/TabBar", () => ({ TabBar: () => <nav data-testid="tabs" /> }));
+vi.mock("@/components/shell/TabBar", () => ({ TabBar: ({ deskOnly }: { deskOnly?: boolean }) => <nav data-testid="tabs" data-desk-only={deskOnly ? "1" : undefined} /> }));
 vi.mock("@/components/shell/Rail", () => ({ Rail: () => null }));
 
 afterEach(() => {
@@ -113,7 +113,8 @@ describe("map mode around the sheet", () => {
     render(<AppShell greetingName={null} suggestedPace={null} suggestedCategories={null} />);
     expect(screen.getByTestId("tabs")).toBeTruthy();
     fireEvent.click(screen.getByTestId("frame"));
-    expect(screen.queryByTestId("tabs")).toBeNull();
+    // Round 58: the bar stays mounted for the desktop pill, and is hidden on phones (`deskOnly`).
+    expect(screen.getByTestId("tabs").getAttribute("data-desk-only")).toBe("1");
     expect(screen.getByTestId("frame").getAttribute("data-bottom-bar")).toBe("false");
   });
 

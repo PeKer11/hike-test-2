@@ -6,7 +6,6 @@ import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStor
 import { HomeView } from "@/components/shell/HomeView";
 import { MeView } from "@/components/shell/MeView";
 import { SocialView } from "@/components/social/SocialView";
-import { Rail } from "@/components/shell/Rail";
 import { navTarget } from "@/components/shell/nav";
 import { TabBar } from "@/components/shell/TabBar";
 import { Splash } from "@/components/shell/Splash";
@@ -151,8 +150,7 @@ function Shell({ greetingName, suggestedPace, suggestedCategories }: AppShellPro
       ) : null}
 
       {live.walkLive && view !== "walk" && view !== "home" && view !== "plan" && !live.chatFull && !live.mapFull ? <WalkingBar lang={lang} onBack={() => navigate("walk")} /> : null}
-      {live.chatFull || live.mapFull ? null : <TabBar view={view} lang={lang} friendBadge={live.friendRequests} walkLive={live.walkLive} onNavigate={navigate} />}
-      <Rail view={view} lang={lang} friendBadge={live.friendRequests} walkLive={live.walkLive} onNavigate={navigate} />
+      <TabBar view={view} lang={lang} friendBadge={live.friendRequests} walkLive={live.walkLive} onNavigate={navigate} deskOnly={live.chatFull || live.mapFull} />
     </div>
   );
 }

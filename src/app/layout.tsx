@@ -3,6 +3,7 @@ import { Alef, Assistant, Fraunces, Frank_Ruhl_Libre, Heebo, Jost, Karantina, Ma
 import { ThemeSync } from "@/components/theme/ThemeSync";
 import { THEME_INIT_SCRIPT } from "@/lib/theme/theme";
 import "./globals.css";
+import "./r58.css";
 
 const SPLASH_INIT_SCRIPT = `(function(){try{if(sessionStorage.getItem("traike.splashSeen"))document.documentElement.setAttribute("data-splash-seen","")}catch(e){document.documentElement.setAttribute("data-splash-seen","")}})()`;
 
@@ -51,8 +52,8 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   colorScheme: "only light",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f8f3ea" },
-    { media: "(prefers-color-scheme: dark)", color: "#1a1613" },
+    { media: "(prefers-color-scheme: light)", color: "#F7F6F1" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B191C" },
   ],
 };
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 
+import { R58Icon } from "@/components/ui/r58-icons";
 import { useStartLabel } from "@/components/shell/LocationChip";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
 import { useUnits } from "@/lib/utils/use-units";
@@ -253,8 +254,9 @@ export function HomeView({
           <div className="r33-top">
             <span className="r33-wm">TRAIKE</span>
             <button type="button" onClick={() => onNavigate("plan")} className="r33-city" dir={dir}>
-              <svg aria-hidden width="12" height="8" viewBox="0 0 12 8"><path d="M1 1.5 6 6.5l5-5" /></svg>
+              <R58Icon name="pin" size="sm" />
               <span>{startLabel}</span>
+              <R58Icon name="down" size="sm" />
             </button>
           </div>
           <div className="r35-hd">

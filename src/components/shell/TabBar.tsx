@@ -1,6 +1,7 @@
 "use client";
 
 import { HomeIcon, PersonIcon, PlanIcon, WalkIcon, WalksIcon } from "@/components/shell/icons";
+import { R58_PATHS } from "@/components/ui/r58-icons";
 import { NAV_ITEMS, navFor, navTarget } from "@/components/shell/nav";
 import type { AppView } from "@/lib/shell/planner-bridge";
 
@@ -13,16 +14,11 @@ export const NAV_ICONS = { home: HomeIcon, plan: PlanIcon, walk: WalkIcon, walks
 
 /** Round 33 tab-bar glyphs (24px, stroke 1.6, drawn by the stylesheet). The desktop rail keeps NAV_ICONS. */
 const BAR_PATHS = {
-  home: <path d="M4 10.5 12 4l8 6.5V20H4z" />,
-  plan: <path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z" />,
-  walk: <path d="M12 3l7 17-7-4-7 4z" />,
-  walks: <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" />,
-  me: (
-    <>
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />
-    </>
-  ),
+  home: <path d={R58_PATHS.home} />,
+  plan: <path d={R58_PATHS.spark} />,
+  walk: <path d={R58_PATHS.walk} />,
+  walks: <path d={R58_PATHS.map} />,
+  me: <path d={R58_PATHS.user} />,
 } as const;
 
 /** Phone bottom bar: Home, Plan, Walk, Walks, Me. Light bar, a hairline on top; the current tab has a wash pill behind an accent icon. */
@@ -32,7 +28,9 @@ export function TabBar({
   friendBadge,
   walkLive = false,
   onNavigate,
+  deskOnly = false,
 }: {
+  deskOnly?: boolean;
   view: AppView;
   lang: "he" | "en";
   friendBadge: number;
@@ -41,7 +39,7 @@ export function TabBar({
 }) {
   const current = navFor(view);
   return (
-    <nav aria-label="App" className="r33-tabs lg:hidden">
+    <nav aria-label="App" className={`r33-tabs${deskOnly ? " r58-hide-lg" : ""}`}>
       {NAV_ITEMS.map((i) => {
         const on = current === i.id;
         return (
