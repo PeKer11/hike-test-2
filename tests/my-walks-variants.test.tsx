@@ -15,6 +15,7 @@ const parent = mk("p", "Market walk");
 const child = mk("c", "Market walk · reversed", { parentWalkId: "p", variantKind: "reverse" });
 let listed: WalkWithRuns[] = [wrap(parent), wrap(child)];
 
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
 vi.mock("@/lib/walks/walk-history", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/walks/walk-history")>()),
   withWalkClient: async (fn: (c: unknown, u: string) => unknown) => fn({}, "u"),
@@ -33,25 +34,27 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+// Round 58: the walk's details are a view of Walks (`?walk=<id>`); the versions live in its "Walk versions" sheet.
 const open = async () => {
+  window.history.pushState(null, "", "/app?view=walks&walk=p");
   render(<MyWalksPanel isSignedIn refreshKey={0} onWalkAgain={vi.fn()} onEditAsNew={vi.fn()} />);
-  await screen.findByText("Market walk");
-  fireEvent.click(screen.getByRole("button", { name: "Open Market walk" })); // the list row opens the walk's detail page, where the actions live
+  await screen.findByTestId("walk-detail");
 };
+const versions = () => fireEvent.click(screen.getByRole("button", { name: /^Walk versions/ }));
 
 describe("My walks: variants", () => {
   it("groups a variant under its parent and shows it when the count is tapped", async () => {
     await open();
     expect(screen.queryByText("Market walk · reversed")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "1 version" }));
+    versions();
     expect(screen.getByText("Market walk · reversed")).toBeTruthy();
   });
 
   it("makes a reversed version from the menu, tells the walker, and reloads the list", async () => {
     requestVariant.mockResolvedValue({ ok: true, walk: mk("n", "Market walk · reversed (2)"), ascentM: 10 });
     await open();
-    fireEvent.click(screen.getAllByRole("button", { name: "Version ▾" })[0]);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Reverse direction" }));
+    versions();
+    fireEvent.click(screen.getByRole("button", { name: "Reverse direction" }));
     await waitFor(() => expect(requestVariant).toHaveBeenCalledWith("p", { kind: "reverse" }));
     expect(await screen.findByText(/Saved "Market walk · reversed \(2\)"/)).toBeTruthy();
   });
@@ -59,8 +62,8 @@ describe("My walks: variants", () => {
   it("shorter asks for one number: 30, 45 or 60", async () => {
     requestVariant.mockResolvedValue({ ok: true, walk: mk("n", "x"), ascentM: null });
     await open();
-    fireEvent.click(screen.getAllByRole("button", { name: "Version ▾" })[0]);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Shorter ›" }));
+    versions();
+    fireEvent.click(screen.getByRole("button", { name: "Shorter walk" }));
     fireEvent.click(screen.getByRole("button", { name: "45 min" }));
     await waitFor(() => expect(requestVariant).toHaveBeenCalledWith("p", { kind: "shorter", minutes: 45 }));
   });
@@ -68,16 +71,16 @@ describe("My walks: variants", () => {
   it("from here uses the walker's position", async () => {
     requestVariant.mockResolvedValue({ ok: true, walk: mk("n", "x"), ascentM: null });
     await open();
-    fireEvent.click(screen.getAllByRole("button", { name: "Version ▾" })[0]);
-    fireEvent.click(screen.getByRole("menuitem", { name: "From here" }));
+    versions();
+    fireEvent.click(screen.getByRole("button", { name: "From here" }));
     await waitFor(() => expect(requestVariant).toHaveBeenCalledWith("p", { kind: "start_here", at: { lat: 32.005, lng: 34.801 } }));
   });
 
   it("explains a refusal instead of failing silently", async () => {
     requestVariant.mockResolvedValue({ ok: false, error: "no stop with that name", needsAi: false });
     await open();
-    fireEvent.click(screen.getAllByRole("button", { name: "Version ▾" })[0]);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Reverse direction" }));
+    versions();
+    fireEvent.click(screen.getByRole("button", { name: "Reverse direction" }));
     expect(await screen.findByText("no stop with that name")).toBeTruthy();
   });
 });

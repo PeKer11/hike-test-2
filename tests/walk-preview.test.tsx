@@ -12,6 +12,7 @@ const walk = (over: Partial<SavedWalk> = {}): SavedWalk => ({
   params: {}, totalMin: 30, distanceM: 2000, areaLabel: null, ...over,
 } as SavedWalk);
 
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
 vi.mock("@/lib/walks/walk-history", async (orig) => ({
   ...(await orig<typeof import("@/lib/walks/walk-history")>()),
   withWalkClient: vi.fn().mockResolvedValue([]),
@@ -45,24 +46,31 @@ describe("boundsOf", () => {
 
 describe("MyWalksPanel show on map", () => {
   afterEach(cleanup);
+  // Round 58: a card opens the walk's details page (`?walk=<id>`); "Show on map" is a row of its Manage sheet.
+  const openManage = async () => {
+    window.history.pushState(null, "", "/app?view=walks&walk=w1");
+    await screen.findByTestId("walk-detail");
+    fireEvent.click(screen.getByTestId("walk-detail-manage"));
+  };
   it("shows the walk, and hides it when it is the one on the map", async () => {
     const onShow = vi.fn();
     const { rerender } = render(<MyWalksPanel isSignedIn refreshKey={0} onWalkAgain={vi.fn()} onShowOnMap={onShow} previewId={null} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open Jaffa" }));
+    await openManage();
     fireEvent.click(await screen.findByText("Show on map"));
     expect(onShow).toHaveBeenCalledWith(expect.objectContaining({ id: "w1" }));
     rerender(<MyWalksPanel isSignedIn refreshKey={0} onWalkAgain={vi.fn()} onShowOnMap={onShow} previewId="w1" />);
+    fireEvent.click(screen.getByTestId("walk-detail-manage"));
     await waitFor(() => screen.getByText("Hide from map"));
     fireEvent.click(screen.getByText("Hide from map"));
     expect(onShow).toHaveBeenLastCalledWith(null);
   });
 
-  it("tapping a card goes straight to the map screen when the planner provides it", async () => {
+  it("from the details page, Show on map goes to the map screen when the planner provides it", async () => {
     const onShow = vi.fn();
     const onOpen = vi.fn();
     render(<MyWalksPanel isSignedIn refreshKey={0} onWalkAgain={vi.fn()} onShowOnMap={onShow} onOpenOnMap={onOpen} previewId={null} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open Jaffa" }));
+    await openManage();
+    fireEvent.click(await screen.findByText("Show on map"));
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: "w1" }));
-    expect(onShow).not.toHaveBeenCalled();
   });
 });

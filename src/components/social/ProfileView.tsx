@@ -213,7 +213,7 @@ export function ProfileView({
       ) : null}
       {card.topAreas.length > 0 ? (
         <p className="text-[16px] text-charcoal/80">
-          {t.likeToWalk}: <span dir="auto">{card.topAreas.join(" · ")}</span>
+          {t.likeToWalk}: <span dir="auto">{card.topAreas.join(", ")}</span>
         </p>
       ) : null}
 
@@ -269,8 +269,8 @@ export function ProfileView({
                     </span>
                     <span className="block text-[15px] text-charcoal/70">
                       {dayLabel(w.walkedOn, lang)}
-                      {w.distanceM !== null ? ` · ${units === "miles" ? convertKm(w.distanceM / 1000, units).toFixed(1) : (w.distanceM / 1000).toFixed(1)} ${units === "miles" ? distanceUnitLabel(lang, units) : t.kmStat}` : ""}
-                      {w.totalMin !== null ? ` · ${Math.round(w.totalMin)} ${lang === "he" ? "דק׳" : "min"}` : ""}
+                      {w.distanceM !== null ? `, ${units === "miles" ? convertKm(w.distanceM / 1000, units).toFixed(1) : (w.distanceM / 1000).toFixed(1)} ${units === "miles" ? distanceUnitLabel(lang, units) : t.kmStat}` : ""}
+                      {w.totalMin !== null ? `, ${Math.round(w.totalMin)} ${lang === "he" ? "דק׳" : "min"}` : ""}
                     </span>
                   </span>
                   <span aria-hidden className="text-charcoal/50">{open === w.id ? "▴" : "▾"}</span>

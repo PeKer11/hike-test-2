@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 
 import { Accessory } from "@/components/ui/Accessory";
@@ -10,6 +11,7 @@ import { listMyWalksOrThrow, type SavedWalk } from "@/lib/walks/saved-walks";
 import { deleteWalk, displayWalkTitle, updateWalk, withWalkClient } from "@/lib/walks/walk-history";
 import { RouteSketch } from "@/components/walks/RouteSketch";
 import { WalkCard } from "@/components/walks/WalkCard";
+import { WalkDetailPage } from "@/components/walks/WalkDetailPage";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
 import { useUnits } from "@/lib/utils/use-units";
 import { routeOf } from "@/lib/walks/walk-again";
@@ -59,7 +61,14 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
   const [filter, setFilter] = useState<"all" | "drafts" | "walked">("all");
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<string | null>(null);
-  const [detailId, setDetailId] = useState<string | null>(null);
+  // Round 58: the walk's details are a view of Walks, `?view=walks&walk=<id>`, so Back works and a card tap has a real target.
+  const detailId = useSearchParams()?.get("walk") ?? null;
+  const setDetailId = (id: string | null) => {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("walk", id);
+    else url.searchParams.delete("walk");
+    window.history.pushState(null, "", `${url.pathname}${url.search}`);
+  };
   // Variants: which walk's menu is open, whether one is being made, what to tell the walker, and which parents are expanded.
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [shorterFor, setShorterFor] = useState<string | null>(null);
@@ -179,124 +188,45 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
       onAction={() => onWalkAgain(w)}
       walked={runCount > 0 ? `${L.walked} ${fmt(runs[0].startedAt)}` : w.stops.length === 0 && isDraft ? L.draft : null}
       progress={w.status !== "completed" && runs[0]?.lastStopIndex != null && w.stops.length > 0 ? (runs[0].lastStopIndex + 1) / w.stops.length : 0}
-      onOpen={() => (onOpenOnMap ? onOpenOnMap(w) : setDetailId(w.id))}
+      onOpen={() => setDetailId(w.id)}
       openLabel={`${L.open} ${displayWalkTitle(w, lang)}`}
     />
   );
 
-  // Inside one walk: the whole route, every stop in order, the numbers, and every action.
-  const detailView = ({ walk: w, runs, runCount, isDraft }: WalkWithRuns) => (
-    <section className={`${PANEL} space-y-3`}>
-      <button type="button" onClick={() => setDetailId(null)} className={LINK}>
-        ‹ Back
-      </button>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className={PANEL_TITLE}>{w.title}</h2>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[13px] ${CHIP[w.status]}`}>{isDraft ? "draft" : w.status}</span>
-      </div>
-      <p className="text-[13px] text-tk-sage">
-        {runCount > 0 ? `${L.last} ${fmt(runs[0].startedAt)} · ${runCount}×` : fmt(w.createdAt)}
-        {w.totalMin !== null && ` · ${w.totalMin} min`}
-        {w.distanceM !== null && ` · ${convertKm(w.distanceM / 1000, units).toFixed(1)} ${distanceUnitLabel("en", units)}`}
-      </p>
-      <RouteSketch route={routeOf(w)} label={`Route of ${w.title}`} className="h-[160px] w-full" />
-      {w.stops.length > 0 && (
-        <ol aria-label="Stops" className="space-y-1 text-tk-body">
-          {w.stops.map((s, i) => (
-            <li key={`${i}-${s.name}`} className="flex gap-2">
-              <span className="w-5 shrink-0 text-tk-sage">{i + 1}.</span>
-              <span>{s.name}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-      {making && <p role="status" className="text-[13px] text-tk-sage">{lang === "he" ? "מכינים גרסה…" : "Making that version…"}</p>}
-      {notice && <p role="status" className="text-[13px] text-tk-body">{notice}</p>}
-      <div className="space-y-2">
-    <div className="flex flex-wrap items-center gap-2 pt-1">
-      {primaryButton(w, runs, runCount)}
-      <button type="button" aria-expanded={menuFor === w.id} disabled={making} onClick={() => setMenuFor(menuFor === w.id ? null : w.id)} className={BTN_SOFT}>
-        Version ▾
-      </button>
-      {variantsOf(w.id).length > 0 && (
-        <button
-          type="button"
-          aria-expanded={expanded.has(w.id)}
-          onClick={() => setExpanded((cur) => { const next = new Set(cur); if (!next.delete(w.id)) next.add(w.id); return next; })}
-          className={BTN_SOFT}
-        >
-          {variantsOf(w.id).length} {variantsOf(w.id).length === 1 ? "version" : "versions"}
-        </button>
-      )}
-      {onShowOnMap && w.stops.length > 0 && (
-        <button type="button" aria-pressed={previewId === w.id} onClick={() => (onOpenOnMap && previewId !== w.id ? onOpenOnMap(w) : onShowOnMap(previewId === w.id ? null : w))} className={BTN_SOFT}>
-          {previewId === w.id ? (lang === "he" ? "הסתרה מהמפה" : "Hide from map") : lang === "he" ? "הצגה במפה" : "Show on map"}
-        </button>
-      )}
-      {runCount > 1 && (
-        <button type="button" onClick={() => setOpen(open === w.id ? null : w.id)} className={BTN_SOFT}>
-          {open === w.id ? (lang === "he" ? "הסתרת הליכות" : "Hide runs") : lang === "he" ? "הליכות קודמות" : "Earlier runs"}
-        </button>
-      )}
-      <button type="button" onClick={() => void toggleVisibility(w)} className={BTN_SOFT}>
-        {w.visibility === "friends" ? (lang === "he" ? "משותף עם חברים" : "Shared with friends") : lang === "he" ? "פרטי" : "Private"}
-      </button>
-      {socialProfilesEnabled() && w.status === "completed" && (
-        <button type="button" aria-pressed={hiddenIds.has(w.id)} onClick={() => void toggleHidden(w)} className={BTN_SOFT}>
-          {hiddenIds.has(w.id) ? (lang === "he" ? "מוסתר מהפרופיל" : "Hidden from profile") : (lang === "he" ? "הסתרה מהפרופיל" : "Hide from profile")}
-        </button>
-      )}
-      <button type="button" onClick={() => void remove(w)} className={`${LINK} ml-auto text-tk-sage hover:text-tk-check`}>
-        Delete
-      </button>
-    </div>
-    {menuFor === w.id && (
-      <div role="menu" aria-label="Make a version" className="space-y-1 border-t border-tk-line pt-1.5">
-        <button role="menuitem" type="button" onClick={() => void makeVariant(w, { kind: "reverse" })} className={BTN_SOFT}>
-          Reverse direction
-        </button>
-        <button role="menuitem" type="button" aria-expanded={shorterFor === w.id} onClick={() => setShorterFor(shorterFor === w.id ? null : w.id)} className={BTN_SOFT}>
-          Shorter ›
-        </button>
-        {shorterFor === w.id && (
-          <div role="group" aria-label="Target minutes" className="flex gap-2 pl-2">
-            {[30, 45, 60].map((m) => (
-              <button key={m} type="button" onClick={() => void makeVariant(w, { kind: "shorter", minutes: m })} className={BTN_SOFT}>
-                {m} {lang === "he" ? "דק׳" : "min"}
-              </button>
-            ))}
-          </div>
-        )}
-        <button role="menuitem" type="button" onClick={() => void fromHere(w)} className={BTN_SOFT}>
-          From here
-        </button>
-        {onEditAsNew && (
-          <button role="menuitem" type="button" onClick={() => { setMenuFor(null); onEditAsNew(w); }} className={BTN_SOFT}>
-            Edit as new
-          </button>
-        )}
-      </div>
-    )}
-    {open === w.id && (
-      <ul aria-label="Earlier runs" className="space-y-0.5 border-t border-tk-line pt-1.5 text-[13px] text-tk-sage">
-        {runs.map((r) => (
-          <li key={r.id}>
-            {fmt(r.startedAt)}
-            {r.minutes !== null && ` · ${r.minutes} min`}
-            {r.distanceM !== null && ` · ${convertKm(r.distanceM / 1000, units).toFixed(1)} ${distanceUnitLabel("en", units)}`}
-          </li>
-        ))}
-      </ul>
-    )}
-      </div>
-      {variantsOf(w.id).length > 0 && expanded.has(w.id) ? (
-        <ul aria-label={`Versions of ${w.title}`} className="space-y-2.5">
-          {variantsOf(w.id).map((v) => card(v))}
-        </ul>
-      ) : null}
-    </section>
-  );
-
+  // Inside one walk (round 58): the details page.
+  const detailView = (it: WalkWithRuns) => {
+    const w = it.walk;
+    return (
+      <WalkDetailPage
+        item={it}
+        variants={variantsOf(w.id)}
+        lang={lang}
+        units={units}
+        primaryLabel={w.status === "completed" ? L.again : it.runs[0]?.lastStopIndex != null ? L.cont : it.runCount > 0 ? L.again : L.start}
+        previewId={previewId}
+        making={making}
+        notice={notice}
+        hiddenIds={hiddenIds}
+        hideAvailable={socialProfilesEnabled() && w.status === "completed"}
+        onBack={() => setDetailId(null)}
+        onPrimary={() => onWalkAgain(w)}
+        onSave={() => {
+          void updateWalk(w.id, { status: "saved" }).then((ok) => {
+            if (ok) setItems((cur) => cur.map((x) => (x.walk.id === w.id ? { ...x, walk: { ...x.walk, status: "saved" } } : x)));
+          });
+        }}
+        onShowOnMap={onShowOnMap ? () => (onOpenOnMap && previewId !== w.id ? onOpenOnMap(w) : onShowOnMap(previewId === w.id ? null : w)) : undefined}
+        onToggleShare={() => void toggleVisibility(w)}
+        onToggleHidden={() => void toggleHidden(w)}
+        onDelete={() => void remove(w)}
+        onReverse={() => void makeVariant(w, { kind: "reverse" })}
+        onShorter={(m) => void makeVariant(w, { kind: "shorter", minutes: m })}
+        onFromHere={() => void fromHere(w)}
+        onEditAsNew={onEditAsNew ? () => onEditAsNew(w) : undefined}
+        onOpenVariant={(id) => setDetailId(id)}
+      />
+    );
+  };
   emptyRef.current = !loading && !failed && shown.length === 0;
   const detailItem = detailId ? items.find((i) => i.walk.id === detailId) : undefined;
   if (detailItem) return detailView(detailItem);

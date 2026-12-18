@@ -368,3 +368,51 @@ div.r58-tkhit { cursor: default; }
 .r58-askrow { flex: 1 0 100%; }
 .r58-askrow .tk-btn-primary { min-height: 50px; width: 100%; border: 0 !important; border-radius: 999px !important; background: var(--card) !important; color: var(--ink) !important; box-shadow: var(--cardlift) !important; font-size: var(--chat); font-weight: 700; justify-content: center; }
 .r58-quick { flex-wrap: wrap; }
+
+/* ---- Walks, walk details, friends (design walks / detail / friends) ----------------------------------------------- */
+.r36-wh .r36-add { background: var(--card); color: var(--ink); box-shadow: var(--cardlift); border: 0; width: 44px; height: 44px; }
+.r36-trow h1 { font-size: var(--title); }
+.r36-sum { color: var(--muted); }
+.r36-seg { background: var(--tile) !important; border-radius: 999px; padding: 3px; }
+.r36-seg button { border-radius: 999px; color: var(--muted); font-size: var(--small); font-weight: 600; }
+.r36-seg button.on { background: var(--card) !important; color: var(--ink) !important; box-shadow: var(--cardlift) !important; }
+.tk-wcards:has(> .r58-wcard) { gap: 12px; }
+.r58-wcard { position: relative; display: flex; align-items: center; gap: 8px; padding: 12px; min-height: 0; background: var(--card); border-radius: 20px; box-shadow: var(--cardlift); list-style: none; }
+.r58-whit { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 0; border: 0; background: none; color: inherit; text-align: start; font: inherit; cursor: pointer; }
+.r58-mapmini { width: 84px; height: 82px; border-radius: 14px; overflow: hidden; }
+.r58-mapmini .r58-mini { width: 100%; height: auto; }
+.r58-wtitle { display: block; font-size: var(--label); line-height: 1.22; font-weight: 700; margin-bottom: 4px; overflow-wrap: anywhere; }
+.r58-wstop { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: var(--small); margin-bottom: 4px; }
+.r58-wagain { position: relative; flex: none; }
+.r58-arc { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke: var(--orange); stroke-width: 3; stroke-linecap: round; pointer-events: none; }
+.r36-lnk { background: none !important; border: 0; border-top: 1px solid var(--line) !important; border-radius: 0 !important; color: var(--ink); font-size: var(--label); font-weight: 600; }
+.r58-detail { position: fixed; inset: 0; z-index: 905; overflow-y: auto; background: var(--page); padding-bottom: 120px; }
+@media (min-width: 1024px) { .r58-detail { padding-top: 68px; } }
+.r58-detailhead { display: flex; align-items: center; justify-content: space-between; height: 60px; padding: 0 12px; margin-top: env(safe-area-inset-top, 0px); }
+.r58-detailmap { margin: 0 20px; height: 150px; display: grid; place-items: center; border-radius: 20px; background: var(--tile); }
+.r58-detailmap .r58-mini { height: 130px; width: auto; }
+.r58-detailbody { padding: 16px 20px 0; max-width: 560px; margin-inline: auto; display: flex; flex-direction: column; gap: 14px; }
+.r58-detailtitle { font-size: var(--title); line-height: 1.2; font-weight: 700; margin: -10px 0 0; }
+.r58-ticketlist { padding: 4px 16px; }
+.r58-ticketlist ol { list-style: none; margin: 0; padding: 0; }
+.r58-detailact { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.r58-detailact .r58-embark { flex: 1; }
+.r58-savedtag { color: var(--muted); }
+.r58-detailrows { margin-top: 4px; }
+.r58-back { transform: scaleX(1); }
+[dir="ltr"] .r58-back { transform: scaleX(-1); }
+.r58-friendcard { margin: 0 20px 4px; padding: 18px; display: flex; flex-direction: column; gap: 12px; font-family: var(--r35-font); color: var(--ink); }
+.r58-friendcard h2 { font-size: var(--section); font-weight: 700; }
+.r58-friendline { line-height: 1.4; }
+.r58-coderow { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-block: 1px solid var(--line); font-size: var(--chat); }
+.r58-code { margin-inline-start: auto; font-weight: 700; letter-spacing: .08em; }
+.r58-friendcard .r58-primary { width: 100%; }
+.r58-note { color: var(--ink); font-weight: 600; }
+.r58-codetitle { margin: 22px 24px 8px; }
+.r58-friendinput { display: flex; align-items: center; gap: 8px; margin: 0 20px 16px; background: var(--card); border-radius: 16px; padding: 4px 8px; box-shadow: var(--cardlift); }
+.r58-friendinput .r58-field { background: none; flex: 1; }
+/* Friends and the other social sections: plain titles, white groups (design groupTitle / group) */
+[data-view="social"] section.border-b { margin: 0 20px 12px; border: 0; border-radius: 20px; background: var(--card); box-shadow: var(--cardlift); overflow: hidden; color: var(--ink); }
+[data-view="social"] section.border-b > div:first-child:has(> h2) { background: none; border: 0; padding: 14px 16px 2px; min-height: 0; }
+[data-view="social"] section.border-b h2 { font-size: var(--label); font-weight: 700; color: var(--ink); }
+[data-view="social"] .tk-row { border-color: var(--line); }

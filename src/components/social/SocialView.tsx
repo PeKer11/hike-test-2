@@ -14,6 +14,7 @@ import { WalksBand } from "@/components/shell/WalksBand";
 import { WalksTabs } from "@/components/shell/WalksTabs";
 import { useWalksSummary } from "@/lib/hooks/useWalksSummary";
 import { SheetSection } from "@/components/ui/SheetSection";
+import { R58Icon } from "@/components/ui/r58-icons";
 import { BTN, BTN_ALT_SM, BTN_SM, FIELD, chipCell } from "@/components/ui/panel-style";
 import { meetLabel, useMeetNames } from "@/lib/hooks/useMeetNames";
 import { useSocialClient } from "@/lib/hooks/useSocialClient";
@@ -218,6 +219,34 @@ export function SocialView({
 
   return (
     <Shell lang={lang} band={band} columns>
+      {/* Round 58 (design friends): the invite card with my code and the link share, then "Have a code?". Same logic as the old Add by code block. */}
+      <section className="r58 r58-friendcard r58-card" aria-label={t.walkTogetherTitle}>
+        <h2>{t.walkTogetherTitle}</h2>
+        {ready && accepted.length === 0 ? <p className="r58-quiet r58-friendline">{t.walkTogetherLine}</p> : null}
+        <div className="r58-coderow">
+          <span>{t.myCode}</span>
+          <bdi dir="ltr" className="r58-code">{code ?? "…"}</bdi>
+          {code ? <button type="button" className="r58-plain" onClick={() => void navigator.clipboard?.writeText(code).catch(() => undefined)}>{t.copy}</button> : null}
+        </div>
+        <button type="button" className="r58-primary" onClick={() => void invite()}>
+          {t.invite}
+          <R58Icon name="share" />
+        </button>
+        {note ? <p role="status" className="r58-note">{note}</p> : null}
+      </section>
+      <h3 className="r58 r58-title r58-codetitle">{t.haveCode}</h3>
+      <form
+        className="r58 r58-friendinput"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const v = codeInput;
+          setCodeInput("");
+          void act(() => requestFriend(session!.client, v).then((ok) => { if (ok) setNote(t.sent); return ok; }), t.notSent);
+        }}
+      >
+        <input value={codeInput} onChange={(e) => setCodeInput(e.target.value)} placeholder={t.codePlaceholder} aria-label={t.codePlaceholder} dir="ltr" autoCapitalize="characters" maxLength={12} className="r58-field" />
+        <button type="submit" className="r58-plain" disabled={codeInput.trim().length < 6}>{t.send}</button>
+      </form>
       {addCode ? (
         <SheetSection title={t.addFriendTitle}>
           <p className="text-[16px]">{t.addFriendLine}</p>
@@ -271,7 +300,7 @@ export function SocialView({
                         {r.relation === "nearby" ? <span className="ms-2 rounded-full bg-skysoft/30 px-2 py-0.5 text-[13px] font-medium text-tk-ink">{t.nearby}</span> : null}
                       </span>
                       <span className={`block truncate ${MUTED}`}>
-                        {[r.areaLabel, r.distance && r.distance !== "far" ? distanceCopy[lang][r.distance] : null, sinceCopy[lang][r.since]].filter(Boolean).join(" · ")}
+                        {[r.areaLabel, r.distance && r.distance !== "far" ? distanceCopy[lang][r.distance] : null, sinceCopy[lang][r.since]].filter(Boolean).join(", ")}
                       </span>
                     </span>
                   </button>
@@ -400,7 +429,7 @@ export function SocialView({
                 <h3 className="text-[17px] font-semibold leading-6 text-tk-ink"><bdi>{w.title}</bdi></h3>
                 <p className={MUTED}>
                   {w.totalMin !== null ? `${Math.round(w.totalMin)} ${lang === "he" ? "דק׳" : "min"}` : ""}
-                  {w.distanceM !== null ? ` · ${units === "miles" ? convertKm(w.distanceM / 1000, units).toFixed(1) : (w.distanceM / 1000).toFixed(1)} ${units === "miles" ? distanceUnitLabel(lang, units) : t.kmStat}` : ""}
+                  {w.distanceM !== null ? `, ${units === "miles" ? convertKm(w.distanceM / 1000, units).toFixed(1) : (w.distanceM / 1000).toFixed(1)} ${units === "miles" ? distanceUnitLabel(lang, units) : t.kmStat}` : ""}
                 </p>
               </div>
               <button type="button" className={PRIMARY} onClick={() => bridge.actions?.planSharedWalk({ title: w.title, stops: w.stops })}>
@@ -411,36 +440,6 @@ export function SocialView({
         </SheetSection>
       ) : null}
 
-      <SheetSection title={t.addByCode}>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[16px] text-tk-body">
-            {t.myCode}: <strong dir="ltr" className="font-mono tracking-wider text-tk-ink">{code ?? "…"}</strong>
-          </span>
-          {code ? (
-            <button type="button" className={SOFT} onClick={() => void navigator.clipboard?.writeText(code).catch(() => undefined)}>
-              {t.copy}
-            </button>
-          ) : null}
-        </div>
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const v = codeInput;
-            setCodeInput("");
-            void act(() => requestFriend(session!.client, v).then((ok) => { if (ok) setNote(t.sent); return ok; }), t.notSent);
-          }}
-        >
-          <input value={codeInput} onChange={(e) => setCodeInput(e.target.value)} placeholder={t.codePlaceholder} dir="ltr" maxLength={12} className={`${FIELD} min-h-11`} />
-          <button type="submit" className={PRIMARY} disabled={codeInput.trim().length < 6}>
-            {t.send}
-          </button>
-        </form>
-        <button type="button" className={`${BTN} w-full`} onClick={() => void invite()}>
-          {t.invite}
-        </button>
-        {note ? <p role="status" className="text-[15px] font-semibold text-tk-check">{note}</p> : null}
-      </SheetSection>
 
       {edit && session ? (
         <ProfileEditSheet open onClose={() => setEdit(false)} lang={lang} client={session.client} userId={session.userId} initial={null} onSaved={() => void refresh()} onDeleted={() => void refresh()} />

@@ -10,6 +10,7 @@ import { useBrowserFullscreen } from "@/lib/hooks/useBrowserFullscreen";
 import { loadLayer, saveLayer } from "@/lib/map/layer-prefs";
 import { isAccess, type Access } from "@/lib/walk/access";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ConstraintPanel } from "@/components/constraints";
@@ -1691,6 +1692,7 @@ export function WalkPlannerApp({
     if (tab !== "places") setWalksSegment(tab);
     window.history.replaceState(null, "", `/app?view=walks&tab=${tab}`);
   };
+  const walkParam = useSearchParams()?.get("walk") ?? null;
   const hubTab = view === "walks" || view === "social";
   const walksSummary = useWalksSummary(isSignedIn && view === "walks", walksVersion);
   // Walks is a sheet under a sunset band (round 13), not the sand-wall sidebar.
@@ -5582,7 +5584,7 @@ export function WalkPlannerApp({
         )}
         {/* Round 14: from @3xl the header sits at the top of the sidebar; on a phone it is the screen's first row, above the map. */}
 
-        {walksScreen && <WalksBand lang={uiLang === "he" ? "he" : "en"} summary={walksSummary} onNewRoute={isSignedIn && sideTab === "walks" && !walksEmpty ? () => { setSideTab("plan"); onNavigate?.("plan"); } : undefined} />}
+        {walksScreen && !walkParam && <WalksBand lang={uiLang === "he" ? "he" : "en"} summary={walksSummary} onNewRoute={isSignedIn && sideTab === "walks" && !walksEmpty ? () => { setSideTab("plan"); onNavigate?.("plan"); } : undefined} />}
         {hubTab && !walksScreen && (
           <div className="relative z-10 mx-auto mb-3 max-w-[440px]">
             <div aria-hidden className="pointer-events-none absolute -inset-x-4 top-0 -z-10 h-44 bg-[url('/images/traike/folded-map.svg')] bg-cover bg-center opacity-20" />
@@ -5713,7 +5715,7 @@ export function WalkPlannerApp({
           ) : !isAdvancedOpen || plannerMode === "walk-companion" ? (
             <>
               {isSignedIn && !walkMode && view === undefined && <SideTabs value={sideTab} onChange={setSideTab} friendsBadge={sideTab === "friends" ? 0 : friendRequests} />}
-              {isSignedIn && !walkMode && view === "walks" && (
+              {isSignedIn && !walkMode && view === "walks" && !walkParam && (
                 <WalksTabs
                   lang={uiLang === "he" ? "he" : "en"}
                   value={walksSegment === "history" ? "walked" : "saved"}
@@ -5760,7 +5762,7 @@ export function WalkPlannerApp({
                 </button>
               )}
               {isSignedIn && !walkMode && sideTab === "places" && <ScreenBoundary name="saved-places" {...guard}><SavedPlacesTab isSignedIn={isSignedIn} /></ScreenBoundary>}
-              {isSignedIn && !walkMode && view === "walks" && sideTab === "walks" && (
+              {isSignedIn && !walkMode && view === "walks" && sideTab === "walks" && !walkParam && (
                 <button type="button" onClick={() => chooseWalksTab("places")} className="r36-lnk">
                   <span>{uiLang === "he" ? "מקומות שמורים" : "Saved places"}</span>
                   <svg aria-hidden className="r34-arrow ltr:-scale-x-100" width="22" height="12" viewBox="0 0 22 12"><path d="M21 6H2M7 1 2 6l5 5" /></svg>

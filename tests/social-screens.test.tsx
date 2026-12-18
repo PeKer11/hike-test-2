@@ -172,7 +172,7 @@ describe("Walking now on the Social screen", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ available: true, rows }))));
     render(<SocialView lang="en" bridge={new PlannerBridge()} signedIn profileId={null} addCode={null} />);
     expect(await screen.findByText("Dana")).toBeTruthy();
-    expect(screen.getByText("Jaffa · nearby · about 30 min")).toBeTruthy();
+    expect(screen.getByText("Jaffa, nearby, about 30 min")).toBeTruthy();
     vi.unstubAllGlobals();
   });
 
