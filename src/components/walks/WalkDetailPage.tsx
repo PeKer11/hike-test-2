@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+
+import { DynamicMap } from "@/components/map";
 
 import { Group, GroupTitle, Line, Meta, Sheet, Stats, Toggle58 } from "@/components/ui/r58";
 import { R58Icon } from "@/components/ui/r58-icons";
@@ -70,6 +72,12 @@ export function WalkDetailPage(p: WalkDetailProps) {
   const date = new Date(when).toLocaleDateString(p.lang === "he" ? "he-IL" : "en", { day: "numeric", month: "long" });
   const title = displayWalkTitle(w, p.lang);
   const close = () => setSheet(null);
+  // The same map component the Plan page mounts (no map file touched); a walk with no stored route keeps the sketch.
+  const route = useMemo(() => routeOf(w), [w]);
+  const waypoints = useMemo(
+    () => w.stops.filter((st) => Number.isFinite(st.lat) && Number.isFinite(st.lng)).map((st, i) => ({ id: `s${i}`, name: st.name, coordinates: { lat: st.lat, lng: st.lng }, required: false, isStart: false, isEnd: false })),
+    [w.stops],
+  );
   const row = (icon: Parameters<typeof Line>[0]["icon"], label: ReactNode, onClick: () => void, value?: ReactNode, testId?: string) => (
     <Line icon={icon} label={label} onClick={onClick} value={value} testId={testId} />
   );
@@ -84,12 +92,16 @@ export function WalkDetailPage(p: WalkDetailProps) {
           <R58Icon name="more" />
         </button>
       </div>
-      <div className="r58-detailmap" aria-hidden>
-        <MiniRoute geometry={routeOf(w)} />
+      <div className="r58-detailmap" data-testid="walk-detail-map">
+        {route.length > 1 ? (
+          <DynamicMap waypoints={waypoints} routeGeometry={route} center={route[0]} zoom={14} onMapClick={() => undefined} lang={p.lang} />
+        ) : (
+          <MiniRoute geometry={route} />
+        )}
       </div>
       <div className="r58-detailbody">
         <p className="r58-quiet">{date}</p>
-        <h1 className="r58-detailtitle" dir="auto"><bdi>{title}</bdi></h1>
+        <h1 className="r58-detailtitle"><bdi>{title}</bdi></h1>
         <Stats
           items={[
             { label: t.distance, value: w.distanceM !== null ? convertKm(w.distanceM / 1000, p.units).toFixed(1) : "—", unit: w.distanceM !== null ? kmUnit : undefined },
@@ -103,7 +115,7 @@ export function WalkDetailPage(p: WalkDetailProps) {
               {w.stops.map((s, i) => (
                 <li key={`${i}-${s.name}`} className="r58-livestop">
                   <span className="r58-livedot" aria-hidden />
-                  <span className="r58-grow" dir="auto"><bdi>{s.name}</bdi></span>
+                  <span className="r58-grow"><bdi>{s.name}</bdi></span>
                 </li>
               ))}
             </ol>

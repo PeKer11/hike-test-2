@@ -193,8 +193,10 @@ describe("a walk resumed after a reload", () => {
     // The chat that made the change is open (chat mode): its chevron brings End walk back (R6-3).
   const minimize = screen.queryByRole("button", { name: "Minimize" });
   if (minimize) fireEvent.click(minimize);
+  // The ask capsule is in every snap now, so the chat can be used from peek: raise the sheet for the quick row.
+  if (!screen.queryByRole("button", { name: "End walk" })) fireEvent.click(screen.getByRole("button", { name: "Expand or collapse" }));
   fireEvent.click(screen.getByRole("button", { name: "End walk" }));
-    fireEvent.click(screen.getByRole("button", { name: "End walk?" }));
+    fireEvent.click(screen.getByTestId("end-walk-confirm"));
     await flush();
     const text = screen.getByText(/^(You finished your walk!|Walk ended)$/).closest("div")!.textContent ?? "";
     const minutes = Number(/(\d+) min/.exec(text)?.[1] ?? Number.NaN);

@@ -37,8 +37,8 @@ describe("DirectionOptionsSheet", () => {
     expect(screen.getByText(en["options.nature"])).toBeTruthy();
     expect(screen.getByText(en["options.food"])).toBeTruthy();
     expect(screen.getByText(en["options.short"])).toBeTruthy();
-    expect(screen.getByText("45 min · 3.2 km · 3 stops")).toBeTruthy();
-    expect(screen.getByText("20 min · 1.5 km · 0 stops")).toBeTruthy();
+    expect(screen.getByText("45 min, 3.2 km, 3 stops")).toBeTruthy();
+    expect(screen.getByText("20 min, 1.5 km, 0 stops")).toBeTruthy();
     expect(screen.getByRole("button", { name: en["options.back"] })).toBeTruthy();
     // Place names are map data: direction-auto so Hebrew and English both read right.
     expect(screen.getByText("גן העיר").getAttribute("dir")).toBe("auto");

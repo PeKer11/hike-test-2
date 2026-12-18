@@ -21,7 +21,7 @@ describe("WalkAgainSheet", () => {
   it("one primary button with the default and its minutes, and a tap chooses it", () => {
     const onChoose = vi.fn();
     render(<WalkAgainSheet walk={walk} here={here} decision={decideWalkAgain(walk, here)} lang="en" supported={supported} onChoose={onChoose} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /Let's go · Walk to the start · \d+ min/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Let's go, Walk to the start, \d+ min/ }));
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ mode: "walk_to_start" }));
   });
 
@@ -38,6 +38,6 @@ describe("WalkAgainSheet", () => {
 
   it("is in Hebrew when asked", () => {
     render(<WalkAgainSheet walk={walk} here={here} decision={decideWalkAgain(walk, here)} lang="he" supported={supported} onChoose={vi.fn()} onClose={vi.fn()} />);
-    expect(screen.getByRole("button", { name: /יוצאים · הליכה לנקודת ההתחלה/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /יוצאים, הליכה לנקודת ההתחלה/ })).toBeTruthy();
   });
 });

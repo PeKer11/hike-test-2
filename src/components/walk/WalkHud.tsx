@@ -196,8 +196,8 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
             <span aria-hidden className="tk-champagne-ring !border-[var(--tk-tk-ink)] !bg-[var(--tk-cream)]" />
             <span className="min-w-0 truncate">{t.stopOf(stopProgress.index, stopProgress.total)}</span>
             {stats?.timeToFinishMin != null ? (
-              <span className="shrink-0 whitespace-nowrap">
-                {" · "}{t.ends} <bdi dir="ltr">{etaClock(stats.timeToFinishMin)}</bdi>
+              <span className="r58-pillsep shrink-0 whitespace-nowrap">
+                {t.ends} <bdi dir="ltr">{etaClock(stats.timeToFinishMin)}</bdi>
               </span>
             ) : null}
           </span>
@@ -228,18 +228,6 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
           ) : undefined
         }
       >
-        {/* At rest the way to the chat is in plain sight: no drag to discover. */}
-        {sheetState === "peek" && typeof chat === "function" ? (
-          <button
-            type="button"
-            data-testid="walk-ask-bar"
-            onClick={() => setChatOpen(true)}
-            className="flex min-h-12 shrink-0 items-center gap-2.5 rounded-full border-[1.5px] border-terra bg-cream px-4 text-start text-[16px] font-semibold text-tk-ink shadow-[0_3px_10px_rgba(196,103,58,0.28)]"
-          >
-            <R58Icon name="chat" className="r58-askico" />
-            <span className="min-w-0 flex-1 truncate">{t.ask}</span>
-          </button>
-        ) : null}
         {access && accessOpen && sheetState !== "mini" ? (
           <div role="group" data-testid="walk-access-card" className="flex shrink-0 flex-wrap items-center gap-x-2 rounded-2xl bg-forest/10 px-3 py-1 text-[15px] font-medium text-forest">
             <span className="min-w-0 flex-1 py-2">{(access.fromMemory ? t.accessRemembered : t.accessLine)[access.mode]}</span>
@@ -300,9 +288,17 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
           </div>
         ) : null}
         {stats && sheetState !== "mini" ? <WalkStatsBar stats={stats} lang={lang} /> : null}
+        {/* One ask capsule in every snap: after the stats and the journey bar, before the quick row. */}
+        {sheetState !== "mini" && typeof chat === "function" ? (
+          <button type="button" data-testid="walk-ask-bar" aria-label={lang === "he" ? "שאלו" : "Ask"} onClick={() => setChatOpen(true)} className="r58-askbar">
+            <R58Icon name="mic" className="r58-askmic" />
+            <span className="min-w-0 flex-1 truncate">{lang === "he" ? "שאלו את Traike" : "Ask Traike"}</span>
+            <R58Icon name="chat" className="r58-askico" />
+          </button>
+        ) : null}
         {sheetState === "half" || sheetState === "full" ? (
           <div className="r58-quick">
-            {typeof chat === "function" ? <div className="r58-askrow">{chat({ open: false, setOpen: setChatOpen })}</div> : <div className="r58-askrow">{chat}</div>}
+            {typeof chat !== "function" ? <div className="r58-askrow">{chat}</div> : null}
             {voice ? (
               <button type="button" className="r58-plain" aria-pressed={voice.on} onClick={voice.toggle}>
                 <R58Icon name={voice.on ? "audio" : "mute"} />

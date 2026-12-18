@@ -99,8 +99,8 @@ describe("a question with 2-3 places to choose between", () => {
     const row = screen.getByText("Answer 1").parentElement!;
     expect(row.className).toContain("flex-col");
     for (const n of [1, 2, 3]) expect(row.contains(screen.getByText(`Answer ${n}`))).toBe(true);
-    expect(screen.getByText("Answer 1").className).toContain("bg-terra");
-    expect(screen.getByText("Answer 3").className).not.toContain("bg-terra");
+    expect(screen.getByText("Answer 1").className).toContain("r58-primary");
+    expect(screen.getByText("Answer 3").className).not.toContain("r58-primary");
     expect(screen.queryByText("Answer 4")).toBeNull();
     fireEvent.click(screen.getByText("Answer 3"));
     expect(clicks[2]).toHaveBeenCalledTimes(1);

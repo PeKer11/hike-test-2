@@ -47,7 +47,6 @@ export function WalkCard({
   const parts: string[] = [];
   if (walk.distanceM !== null) parts.push(`${convertKm(walk.distanceM / 1000, units).toFixed(1)} ${units === "miles" ? distanceUnitLabel(lang, units) : t.km}`);
   if (walk.totalMin !== null) parts.push(`${Math.round(walk.totalMin)} ${t.min}`);
-  if (walked) parts.push(walked);
   const pct = Math.max(0, Math.min(1, progress));
   const first = walk.stops[0]?.name;
   const body = (
@@ -59,6 +58,7 @@ export function WalkCard({
         <b className="r58-wtitle"><bdi>{title}</bdi></b>
         {first ? <span className="r58-wstop"><R58Icon name="pin" size="sm" /><bdi>{first}</bdi></span> : null}
         {parts.length > 0 ? <span className="r58-meta">{parts.map((p, i) => <span key={i}><bdi className="whitespace-nowrap">{p}</bdi></span>)}</span> : null}
+        {walked ? <span className="r58-wdate"><bdi>{walked}</bdi></span> : null}
       </span>
     </>
   );
@@ -69,7 +69,7 @@ export function WalkCard({
       ) : (
         <div className="r58-whit w36-open">{body}</div>
       )}
-      <button type="button" className="r58-again r58-wagain w36-ring" aria-label={actionLabel} title={actionLabel} onClick={onAction}>
+      <button type="button" className="r58-again r58-wagain" aria-label={actionLabel} title={actionLabel} onClick={onAction}>
         {pct > 0 ? (
           <svg className="r58-arc" viewBox="0 0 58 58" width="44" height="44" aria-hidden>
             <circle cx="29" cy="29" r="26" strokeDasharray={`${(pct * 2 * Math.PI * 26).toFixed(1)} 400`} />

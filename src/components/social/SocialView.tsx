@@ -377,11 +377,12 @@ export function SocialView({
         </SheetSection>
       ) : null}
 
+      {!ready || accepted.length > 0 || sent.length > 0 ? (
       <SheetSection flush title={t.friends} aside={sent.length > 0 ? <span className="text-[14px] font-medium text-tk-sage">{t.waiting}: {sent.length}</span> : undefined}>
         {!ready ? (
           <div aria-busy className="tk-row"><div className="h-10 w-full rounded-[10px] bg-tk-bar motion-safe:animate-pulse" /></div>
         ) : accepted.length === 0 ? (
-          <p className="tk-row text-[16px] text-tk-body">{t.noFriends}</p>
+          <p className="tk-row text-[16px] text-tk-body">{t.waiting}: {sent.length}</p>
         ) : (
           <ul>
             {accepted.map((f) => (
@@ -419,6 +420,7 @@ export function SocialView({
           </ul>
         )}
       </SheetSection>
+      ) : null}
 
       {walks.length > 0 ? (
         <SheetSection flush title={t.feed}>

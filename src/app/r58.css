@@ -416,3 +416,63 @@ div.r58-tkhit { cursor: default; }
 [data-view="social"] section.border-b > div:first-child:has(> h2) { background: none; border: 0; padding: 14px 16px 2px; min-height: 0; }
 [data-view="social"] section.border-b h2 { font-size: var(--label); font-weight: 700; color: var(--ink); }
 [data-view="social"] .tk-row { border-color: var(--line); }
+
+/* ---- live walk, the rest (review L1-L5): one ask capsule, cards, notices, chat screen in the design language ------------ */
+.r58-askbar { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--card); color: var(--ink); box-shadow: var(--cardlift); font: inherit; font-size: var(--chat); font-weight: 700; text-align: start; cursor: pointer; flex: none; }
+.r58-askbar .r58-askmic { color: var(--muted); }
+.r58-askbar .r58-askico { color: var(--trail); }
+.r58-pillsep { border-inline-start: 1px solid var(--track); padding-inline-start: 8px; }
+.r58-compact { min-height: 44px; font-size: var(--small); padding-inline: 16px; }
+.r58-chipbtn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding-inline: 14px; border: 0; border-radius: 999px; background: var(--tile); color: var(--ink); font: inherit; font-size: var(--small); font-weight: 600; cursor: pointer; }
+.r58-alert { background: var(--card); color: var(--ink); border-radius: 20px; padding: 12px 14px; box-shadow: var(--cardlift); }
+.r58-alert[data-tone="alert"] { box-shadow: var(--cardlift), inset 4px 0 0 var(--trail); }
+.r58-alert p { font-size: var(--small) !important; line-height: 1.35; }
+.r58-alert p:first-of-type { font-size: var(--body) !important; font-weight: 700; }
+.r58-alert [class*="text-forest"], .r58-alert [class*="text-charcoal"] { color: var(--muted); }
+.r58-alert button[aria-label] { min-width: 44px; min-height: 44px; }
+/* anything on the live walk set in 13px or text-sm grows to the 15px floor */
+[data-testid="walk-hud"] [class*="text-[13px]"], [data-testid="walk-hud"] [class*="text-sm"],
+[data-testid="off-route-card"] [class*="text-[13px]"], [data-testid="off-route-card"] [class*="text-sm"],
+[data-testid="walk-chat-screen"] [class*="text-[13px]"], [data-testid="walk-chat-screen"] [class*="text-sm"],
+.r58-livecard [class*="text-[13px]"], .r58-livecard [class*="text-sm"], .r58-livecard [class*="text-[12px]"] { font-size: 15px !important; line-height: 1.35; }
+/* off-route card */
+[data-testid="off-route-card"] { background: var(--page) !important; color: var(--ink) !important; border: 0 !important; border-radius: 30px !important; box-shadow: var(--sheet-shadow) !important; }
+[data-testid="off-route-card"] h2, [data-testid="off-route-card"] [id] { font-family: inherit; font-size: var(--heading); font-weight: 700; color: var(--ink); }
+[data-testid="off-route-card"] button { min-height: 44px; font-family: inherit; }
+[data-testid="off-route-card"] button.bg-terra { background: var(--fill) !important; color: var(--coal) !important; border-radius: 999px; font-weight: 700; }
+[data-testid="off-route-card"] button.bg-forest\/10 { background: var(--tile) !important; color: var(--ink) !important; border-radius: 999px; }
+[data-testid="off-route-pill"] { background: var(--card) !important; color: var(--ink) !important; border: 0 !important; box-shadow: var(--cardlift) !important; font-size: var(--small); }
+/* cards after a walk and the pace / deviation notices */
+.r58-livecard { background: var(--card) !important; color: var(--ink) !important; border: 0 !important; border-radius: 20px !important; box-shadow: var(--cardlift) !important; }
+.r58-livecard .tk-btn, [data-testid="walk-notice"] button { min-height: 44px; border-radius: 999px; font-weight: 700; }
+.r58-livecard .tk-btn-primary { background: var(--fill) !important; color: var(--coal) !important; border: 0 !important; box-shadow: none !important; }
+.r58-livecard .tk-btn-secondary { background: var(--tile) !important; color: var(--ink) !important; border: 0 !important; box-shadow: none !important; }
+/* the walk chat screen, like the design's full-screen chat */
+[data-testid="walk-chat-screen"] { background: var(--page) !important; color: var(--ink); font-family: var(--r35-font); }
+[data-testid="walk-chat-screen"] [data-testid="walk-chat"] { background: none !important; }
+[data-testid="walk-chat-screen"] input[aria-label] { background: var(--glass); border: 0; border-radius: 999px; min-height: 48px; padding-inline: 16px; font-size: var(--body); box-shadow: var(--cardlift); color: var(--ink); }
+[data-testid="walk-chat-screen"] .tk-btn { min-height: 44px; border-radius: 999px; }
+[data-testid="walk-chat-screen"] [class*="rounded-2xl"], [data-testid="walk-chat-screen"] [class*="rounded-xl"] { border-radius: 20px; }
+
+/* review W1-W5, D2, D4, F1 */
+.r36-wh .r36-sum { padding: 4px 0 0; }
+.r36-ttl { min-width: 0; flex: 1; }
+.r36-trow { align-items: center !important; }
+.r58-meta { flex-wrap: nowrap; white-space: nowrap; }
+.r58-wcard .r58-meta { flex-wrap: wrap; row-gap: 2px; }
+.r58-wcard .r58-meta > span { display: inline-flex; }
+.r58-wcard .r58-meta > span:first-child { padding-inline-start: 0; border-inline-start: 0; }
+.r58-wagain { width: 44px !important; height: 44px !important; min-width: 44px; }
+.r58-wagain .r58-ico { width: 22px !important; height: 22px !important; }
+.r36-lnk { display: flex; align-items: center; gap: 12px; min-height: 56px; padding-inline: 4px; }
+.r36-lnk .r58-ico:first-child { color: var(--trail); }
+.r36-lnk .r58-ico.mute { color: var(--muted); }
+.r36-lnk > span { flex: 1; text-align: start; }
+.tk-wcards { padding-bottom: 8px; }
+.r58-detail { padding-bottom: calc(var(--r34-bar) + 24px); }
+.r58-detailbody .r58-livestop { justify-content: flex-start; text-align: start; }
+.r58-ticketlist .r58-grow { text-align: start; }
+.r58-wdate { display: block; margin-top: 4px; font-size: var(--small); color: var(--muted); }
+.r58-detailmap { position: relative; margin: 0 16px; height: 220px; overflow: hidden; border-radius: 20px; }
+.r58-detailmap > * { height: 100%; width: 100%; }
+.r58-detailmap .r58-mini { height: 130px; width: auto; margin: 45px auto; display: block; }

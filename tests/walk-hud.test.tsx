@@ -449,7 +449,7 @@ describe("the walker's heading on the map (feedback 2026-11-22, item 1)", () => 
     await advance(4_000);
     expect(heading()).not.toBe("");
     fireEvent.click(screen.getByRole("button", { name: "End walk" }));
-    fireEvent.click(screen.getByRole("button", { name: /End walk/ })); // second tap confirms
+    fireEvent.click(screen.getByTestId("end-walk-confirm")); // the "End this walk?" sheet confirms
     await flush();
     expect(heading()).toBe("");
   });
@@ -479,7 +479,7 @@ describe("ending the walk during a mid-walk rebuild", () => {
   it("does not restart the walk when the held rebuild later succeeds", async () => {
     await startRebuild();
     fireEvent.click(screen.getByRole("button", { name: "End walk" }));
-    fireEvent.click(screen.getByRole("button", { name: /End walk/ })); // second tap confirms
+    fireEvent.click(screen.getByTestId("end-walk-confirm")); // the "End this walk?" sheet confirms
     await flush();
     expectWalkEnded();
     holdPlan = false;
@@ -492,7 +492,7 @@ describe("ending the walk during a mid-walk rebuild", () => {
   it("does not restart the walk when the held rebuild later fails", async () => {
     await startRebuild();
     fireEvent.click(screen.getByRole("button", { name: "End walk" }));
-    fireEvent.click(screen.getByRole("button", { name: /End walk/ })); // second tap confirms
+    fireEvent.click(screen.getByTestId("end-walk-confirm")); // the "End this walk?" sheet confirms
     await flush();
     expectWalkEnded();
     await act(async () => heldPlan!.reject());
@@ -759,17 +759,16 @@ describe("the centred off-route card", () => {
 });
 
 describe("ending the walk (walk feedback 2026-11)", () => {
-  it("End takes two taps, the confirm lasts 5 s, and the finish card floats outside the aside and the map section", async () => {
+  it("End asks 'End this walk?' in a sheet first, and the finish card floats outside the aside and the map section", async () => {
     await startSimulatedWalk();
     await advance(2_000);
     fireEvent.click(screen.getByRole("button", { name: "End walk" }));
-    await advance(4_000);
-    expect(screen.getByRole("button", { name: "End walk?" })).toBeTruthy(); // still asking after 4 s
-    await advance(1_500);
-    expect(screen.queryByRole("button", { name: "End walk?" })).toBeNull(); // lapsed after 5 s
+    expect(screen.getByTestId("end-walk-sheet")).toBeTruthy(); // asked, nothing ended yet
+    fireEvent.click(screen.getByRole("button", { name: "Keep walking" }));
+    expect(screen.queryByTestId("end-walk-sheet")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "End walk" }));
-    fireEvent.click(screen.getByRole("button", { name: "End walk?" }));
+    fireEvent.click(screen.getByTestId("end-walk-confirm"));
     await flush();
     const finish = screen.getByText(/You finished your walk|Walk ended/); // ended early: the calm card, same place
     expect(finish.closest("aside")).toBeNull();

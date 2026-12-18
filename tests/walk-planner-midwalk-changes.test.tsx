@@ -288,7 +288,7 @@ describe("P5: a change asked for while an update is running is not lost silently
 
     raiseSheet(); // an off-route card or a direction offer puts the sheet at peek
     fireEvent.click(screen.getByRole("button", { name: "End walk" }));
-    fireEvent.click(screen.getByRole("button", { name: "End walk?" }));
+    fireEvent.click(screen.getByTestId("end-walk-confirm"));
     await flush();
 
     // A fresh walk. The update that was cut short must not leave its "running" flag behind.
@@ -333,8 +333,10 @@ async function endWalk() {
   // The chat that made the change is open (chat mode): its chevron brings End walk back (R6-3).
   const minimize = screen.queryByRole("button", { name: "Minimize" });
   if (minimize) fireEvent.click(minimize);
+  // The ask capsule is in every snap now, so the chat can be used from peek: raise the sheet for the quick row.
+  if (!screen.queryByRole("button", { name: "End walk" })) fireEvent.click(screen.getByRole("button", { name: "Expand or collapse" }));
   fireEvent.click(screen.getByRole("button", { name: "End walk" }));
-  fireEvent.click(screen.getByRole("button", { name: "End walk?" }));
+  fireEvent.click(screen.getByTestId("end-walk-confirm"));
   await flush();
 }
 
@@ -501,7 +503,7 @@ describe("P15: a pace rebuild says what it did", () => {
     await flush();
     const sent = walkPlanCalls[walkPlanCalls.length - 1];
     expect(((sent.explicitAttractions ?? []) as Attraction[]).map((a) => a.id)).not.toContain("a3");
-    expect(screen.getByTestId("walk-notice").textContent).toBe("Shortened: without Covered Market · about 38 min left");
+    expect(screen.getByTestId("walk-notice").textContent).toBe("Shortened: without Covered Market, about 38 min left");
   });
 
   it("'Show shorter route' that comes back with the same stops says it could not shorten", async () => {
@@ -521,7 +523,7 @@ describe("P15: a pace rebuild says what it did", () => {
     planAnswer = () => planOf([MUSEUM, CATHEDRAL], { totalMinutes: 50 });
     fireEvent.click(screen.getByRole("button", { name: "להציג מסלול קצר יותר" }));
     await flush();
-    expect(screen.getByTestId("walk-notice").textContent).toBe("קוצר: בלי Covered Market · נשארו כ-50 דק׳");
+    expect(screen.getByTestId("walk-notice").textContent).toBe("קוצר: בלי Covered Market, נשארו כ-50 דק׳");
   });
 });
 

@@ -50,7 +50,7 @@ function detail(option: WalkAgainOption, t: (typeof COPY)["en"] | (typeof COPY)[
   const parts: string[] = [];
   if (option.approachMin !== undefined) parts.push(`${option.approachMin} ${t.min}`);
   if (option.skippedStops) parts.push(t.skipped(option.skippedStops));
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 /**
@@ -89,8 +89,8 @@ export function WalkAgainSheet({
           onClick={() => onChoose(decision.primary)}
           className="min-h-12 w-full rounded-full bg-terra px-5 text-[15px] font-semibold text-on-accent shadow-tk-soft transition-colors hover:bg-terra/90"
         >
-          {t.go} · {t.modes[decision.primary.mode]}
-          {primaryDetail ? ` · ${primaryDetail}` : ""}
+          {t.go}, {t.modes[decision.primary.mode]}
+          {primaryDetail ? `, ${primaryDetail}` : ""}
         </button>
         {decision.overBudget ? <p className="text-[13px] text-charcoal/70">{t.over}</p> : null}
         {alternatives.map((option) => (

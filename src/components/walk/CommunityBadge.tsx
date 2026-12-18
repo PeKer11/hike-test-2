@@ -25,7 +25,7 @@ export function CommunityBadge({
   return (
     <p className="text-[13px] text-forest/80" data-testid="community-badge">
       {bucket ? <span className="inline-flex items-center gap-1"><PeopleIcon className="h-4 w-4" /> {supportBadgeText(lang, bucket)}</span> : null}
-      {bucket && similar ? " · " : null}
+      {bucket && similar ? ", " : null}
       {similar ? <span>{similarBadgeText(lang, similar)}</span> : null}
     </p>
   );

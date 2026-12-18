@@ -5764,8 +5764,9 @@ export function WalkPlannerApp({
               {isSignedIn && !walkMode && sideTab === "places" && <ScreenBoundary name="saved-places" {...guard}><SavedPlacesTab isSignedIn={isSignedIn} /></ScreenBoundary>}
               {isSignedIn && !walkMode && view === "walks" && sideTab === "walks" && !walkParam && (
                 <button type="button" onClick={() => chooseWalksTab("places")} className="r36-lnk">
+                  <R58Icon name="pin" />
                   <span>{uiLang === "he" ? "מקומות שמורים" : "Saved places"}</span>
-                  <svg aria-hidden className="r34-arrow ltr:-scale-x-100" width="22" height="12" viewBox="0 0 22 12"><path d="M21 6H2M7 1 2 6l5 5" /></svg>
+                  <R58Icon name="next" size="sm" className="r58-fwd mute" />
                 </button>
               )}
               {isSignedIn && !walkMode && sideTab === "friends" && <ScreenBoundary name="friends" {...guard}><FriendsPanel
@@ -6371,12 +6372,7 @@ export function WalkPlannerApp({
                   <button
                     type="button"
                     data-testid="details-end-walk"
-                    onClick={() => {
-                      if (detailsEndConfirm) {
-                        setDetailsEndConfirm(false);
-                        handleEndWalk();
-                      } else setDetailsEndConfirm(true);
-                    }}
+                    onClick={() => setEndAsk(true)}
                     className="tk-btn tk-btn-secondary !min-h-[52px]"
                   >
                     <StopIcon />
@@ -7045,6 +7041,7 @@ export function WalkPlannerApp({
             lang={uiLang === "he" ? "he" : "en"}
             onDetails={() => setIsDetailsOpen(true)}
             onEndWalk={handleEndWalk}
+            onEndAsk={() => setEndAsk(true)}
             onMore={isSignedIn ? () => setWalkMoreOpen(true) : undefined}
             onSkip={upcomingStops[0] ? () => skipAttraction(upcomingStops[0].id) : undefined}
             voice={voiceSupported ? { on: voiceOn, toggle: () => { writeTtsOptIn(!voiceOn); setVoiceOn(!voiceOn); } } : null}

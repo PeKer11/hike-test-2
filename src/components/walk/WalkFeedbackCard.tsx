@@ -197,7 +197,7 @@ export function WalkFeedbackCard({
   if (isDone) {
     return (
       <div dir={dir}>
-        <Card className="space-y-2">
+        <Card className="r58-livecard space-y-2">
           <p className="text-sm text-charcoal/80">{saved ? t.thanksSaved : t.thanks}</p>
           <Button variant="secondary" fullWidth onClick={onDismiss}>
             {t.close}
@@ -211,7 +211,7 @@ export function WalkFeedbackCard({
 
   return (
     <div dir={dir}>
-    <Card className="space-y-3">
+    <Card className="r58-livecard space-y-3">
       <div className="flex items-start justify-between gap-2">
         <h2 className="font-display text-base font-bold text-forest">{t.title}</h2>
         <button

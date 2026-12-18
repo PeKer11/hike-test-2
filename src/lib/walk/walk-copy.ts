@@ -109,18 +109,18 @@ export const walkCopy = {
   /** The result line on the walk sheet after a rebuild (added, nothing fit, failed). */
   notice: {
     en: {
-      added: (name: string, min: number) => `Added: ${name}${min > 0 ? ` · +${min} min` : ""}`,
+      added: (name: string, min: number) => `Added: ${name}${min > 0 ? `, +${min} min` : ""}`,
       undo: "Undo",
       removed: (names: string) => `Removed: ${names}`,
       removedNoStops: (names: string) => `Removed: ${names}. A short walk with no stops instead.`,
       removeFailed: "Couldn't remove that stop. The walk stays as it was.",
       carryOn: "Carrying on your way",
       nothingFit: "No place fits the time that is left",
-      shortened: (n: number, min: number) => `Shortened: ${n} stop${n === 1 ? "" : "s"} fewer · about ${min} min left`,
-      lengthened: (n: number, min: number) => `Lengthened: ${n} stop${n === 1 ? "" : "s"} more · about ${min} min left`,
+      shortened: (n: number, min: number) => `Shortened: ${n} stop${n === 1 ? "" : "s"} fewer, about ${min} min left`,
+      lengthened: (n: number, min: number) => `Lengthened: ${n} stop${n === 1 ? "" : "s"} more, about ${min} min left`,
       noShorterRoute: "Couldn't shorten it further. You can head back from the chat.",
-      shortenedWithout: (name: string, min: number) => `Shortened: without ${name} · about ${min} min left`,
-      shortenedSwapped: (name: string, min: number) => `Shortened: a nearer place instead of ${name} · about ${min} min left`,
+      shortenedWithout: (name: string, min: number) => `Shortened: without ${name}, about ${min} min left`,
+      shortenedSwapped: (name: string, min: number) => `Shortened: a nearer place instead of ${name}, about ${min} min left`,
       gone: "That place is no longer within reach",
       replanFailed: "Couldn't update your route just now. Staying on the current one.",
       manualResume: "We reshaped your walk for your pace. Take a look, then press Start Walk.",
@@ -137,18 +137,18 @@ export const walkCopy = {
       wayBackRebuild: "Rebuilding your route from here.",
     },
     he: {
-      added: (name: string, min: number) => `נוסף: ${name}${min > 0 ? ` · +${min} דק׳` : ""}`,
+      added: (name: string, min: number) => `נוסף: ${name}${min > 0 ? `, +${min} דק׳` : ""}`,
       undo: "ביטול",
       removed: (names: string) => `הוסר: ${names}`,
       removedNoStops: (names: string) => `הוסר: ${names}. במקומו, הליכה קצרה בלי עצירות.`,
       removeFailed: "לא הצלחנו להסיר את העצירה. ההליכה נשארת כמו שהייתה.",
       carryOn: "ממשיכים בדרך שלכם",
       nothingFit: "לא נמצא מקום שנכנס בזמן שנשאר",
-      shortened: (n: number, min: number) => `קוצר: ${n === 1 ? "עצירה אחת פחות" : `${n} עצירות פחות`} · נשארו כ-${min} דק׳`,
-      lengthened: (n: number, min: number) => `הוארך: ${n === 1 ? "עצירה אחת יותר" : `${n} עצירות יותר`} · נשארו כ-${min} דק׳`,
+      shortened: (n: number, min: number) => `קוצר: ${n === 1 ? "עצירה אחת פחות" : `${n} עצירות פחות`}, נשארו כ-${min} דק׳`,
+      lengthened: (n: number, min: number) => `הוארך: ${n === 1 ? "עצירה אחת יותר" : `${n} עצירות יותר`}, נשארו כ-${min} דק׳`,
       noShorterRoute: "אי אפשר לקצר יותר. אפשר לחזור הביתה מהצ׳אט.",
-      shortenedWithout: (name: string, min: number) => `קוצר: בלי ${name} · נשארו כ-${min} דק׳`,
-      shortenedSwapped: (name: string, min: number) => `קוצר: מקום קרוב יותר במקום ${name} · נשארו כ-${min} דק׳`,
+      shortenedWithout: (name: string, min: number) => `קוצר: בלי ${name}, נשארו כ-${min} דק׳`,
+      shortenedSwapped: (name: string, min: number) => `קוצר: מקום קרוב יותר במקום ${name}, נשארו כ-${min} דק׳`,
       gone: "המקום כבר לא בהישג יד",
       replanFailed: "לא הצלחנו לבנות מסלול מעודכן. ממשיכים במסלול הנוכחי.",
       manualResume: "התאמנו את ההליכה לקצב שלכם. הציצו, ולחצו על התחלה.",
@@ -342,7 +342,7 @@ export const walkCopy = {
       autoReturn: "Returns to your route automatically if you do nothing",
       minimise: "Minimise",
       rebuildPill: "Rebuild route from here",
-      pill: (m: number) => `Off route · ${near(m, "en")}`,
+      pill: (m: number) => `Off route, ${near(m, "en")}`,
       hint: (kind: string, m: number, bearing: number) => {
         switch (kind) {
           case "straight": return `Keep straight, ${near(m, "en")}`;
@@ -366,7 +366,7 @@ export const walkCopy = {
       autoReturn: "אם לא תבחרו, תחזרו למסלול אוטומטית",
       minimise: "הקטנה",
       rebuildPill: "בנו מסלול מחדש מכאן",
-      pill: (m: number) => `מחוץ למסלול · ${near(m, "he")}`,
+      pill: (m: number) => `מחוץ למסלול, ${near(m, "he")}`,
       hint: (kind: string, m: number, bearing: number) => {
         const north = ["צפונה", "צפון-מזרחה", "מזרחה", "דרום-מזרחה", "דרומה", "דרום-מערבה", "מערבה", "צפון-מערבה"];
         switch (kind) {
@@ -398,7 +398,7 @@ export const walkCopy = {
       }
     },
     line: (categoryLabel: string, relationLabel: string, meters: number) =>
-      `${categoryLabel} · ${relationLabel} · ${formatShortDistance(meters, "en", getUnits())}`,
+      `${categoryLabel}, ${relationLabel}, ${formatShortDistance(meters, "en", getUnits())}`,
     dismiss: "Dismiss",
   },
   visit: {

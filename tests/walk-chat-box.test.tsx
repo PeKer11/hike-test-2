@@ -195,8 +195,8 @@ describe("WalkChatBox proposal card", () => {
 
   it("shows two lines and only Approve / No, and wires them", () => {
     const c = open([card()]);
-    expect(screen.getByText("+ Erez Lookout (after the museum) · − Old Khan")).toBeTruthy();
-    expect([...document.querySelectorAll("p")].map((el) => el.textContent)).toContain("40 min from now · 3.1 km · ends 17:40");
+    expect(screen.getByText("+ Erez Lookout (after the museum), − Old Khan")).toBeTruthy();
+    expect([...document.querySelectorAll("p")].map((el) => el.textContent)).toContain("40 min from now, 3.1 km, ends 17:40");
     const names = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
     expect(names).toContain("Approve");
     expect(names).toContain("No");
@@ -222,7 +222,7 @@ describe("WalkChatBox proposal card", () => {
   it("collapses to one grey line once approved, declined or superseded", () => {
     for (const [extra, text] of [
       [{ used: true }, "Updating…"],
-      [{ used: true, outcome: "applied", note: "32 min · ends 12:40" }, "✓ Updated · 32 min · ends 12:40"],
+      [{ used: true, outcome: "applied", note: "32 min, ends 12:40" }, "✓ Updated, 32 min, ends 12:40"],
       [{ used: true, outcome: "failed", note: "This route doesn't end back at the start." }, "Not updated: This route doesn't end back at the start."],
       [{ used: true, declined: true }, "Cancelled"],
       [{ superseded: true }, "Replaced by a new proposal"],

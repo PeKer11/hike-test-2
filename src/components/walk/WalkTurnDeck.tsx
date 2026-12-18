@@ -75,10 +75,10 @@ export function WalkTurnDeck({
     return (
       <div data-testid="walk-turn-deck" data-variant="compact" className="tk-turn-deck -mx-4 flex h-11 items-center gap-2 px-4 pt-2">
         <p data-testid="walk-next-stop" dir="auto" className="min-w-0 flex-1 truncate text-[16px] font-semibold">
-          {label} · <bdi>{name}</bdi>
+          {label}, <bdi>{name}</bdi>
           {minutes !== null ? (
             <>
-              {" · "}
+              {", "}
               <bdi>{minutes}</bdi> {minUnit}
             </>
           ) : null}
@@ -115,7 +115,7 @@ export function WalkTurnDeck({
       <div className="r58-between">
         <div className="r58-grow">
           <span className="r58-quiet">{label}{stopOf ? `\u3000${stopOf}` : ""}</span>
-          <h2 data-testid="walk-next-stop" dir="auto"><bdi>{name}</bdi></h2>
+          <h2 data-testid="walk-next-stop" dir="auto"><bdi>{name.replace(/^\d+\.\s+/, "")}</bdi></h2>
         </div>
         {chevron ?? more ?? gear}
         {chevron && gear ? gear : null}

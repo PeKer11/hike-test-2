@@ -244,7 +244,7 @@ describe("the fast question with options", () => {
     expect(c.answers[1].operator).toEqual({ op: "add-place", placeId: "b" });
     const card = questionCard(c, "en", 1);
     expect(card.title).toBe("You're ahead of time. Add a stop?");
-    expect(card.answers.map((a) => a.label).slice(0, 2)).toEqual(["Cafe A · food · +12 min", "Museum B · museum · +33 min"]);
+    expect(card.answers.map((a) => a.label).slice(0, 2)).toEqual(["Cafe A, food, +12 min", "Museum B, museum, +33 min"]);
     const he = questionCard(c, "he", 1);
     expect(he.answers[1].label).toContain("Museum B");
     expect(he.answers[1].label).toContain("מוזיאון");

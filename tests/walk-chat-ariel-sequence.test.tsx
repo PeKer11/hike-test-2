@@ -329,7 +329,7 @@ describe("a loop that is only a loop on the card (round 5)", () => {
     await flush();
     await advance(500);
     expect(walkPlanCalls[walkPlanCalls.length - 1].noRepeat).toBe(false);
-    expect(chatBox().getByText(/✓ Updated · 40 min · ends \d\d:\d\d/)).toBeTruthy();
+    expect(chatBox().getByText(/✓ Updated, 40 min, ends \d\d:\d\d/)).toBeTruthy();
   });
 
   it("'not the same street there and back' asks the router for exactly that, with the street already walked", async () => {
@@ -350,7 +350,7 @@ describe("a loop that is only a loop on the card (round 5)", () => {
     fireEvent.click(chatBox().getByRole("button", { name: "Approve" }));
     await flush();
     await advance(500);
-    expect(chatBox().getByText(/✓ Updated · 40 min · ends \d\d:\d\d/)).toBeTruthy();
+    expect(chatBox().getByText(/✓ Updated, 40 min, ends \d\d:\d\d/)).toBeTruthy();
     expect(chatBox().queryByText(/Approved/)).toBeNull();
   });
 

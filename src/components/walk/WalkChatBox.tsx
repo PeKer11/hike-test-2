@@ -175,7 +175,7 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = f
                       : !m.used
                         ? copy.replaced
                         : m.outcome === "applied"
-                          ? [copy.updated, m.note].filter(Boolean).join(" · ")
+                          ? [copy.updated, m.note].filter(Boolean).join(", ")
                           : m.outcome === "failed"
                             ? [copy.notUpdated, m.note].filter(Boolean).join(": ")
                             : copy.updating}

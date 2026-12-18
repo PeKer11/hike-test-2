@@ -21,13 +21,16 @@ export function WalksBand({ lang, summary, actions, onNewRoute }: { lang: "he" |
   return (
     <header className="r36-wh" dir={lang === "he" ? "rtl" : "ltr"}>
       <PlanTopBar lang={lang} onCity={() => window.history.pushState(null, "", "/app?view=plan")} />
-      {summary && summary.walked > 0 ? (
-        <div className="r36-sum">
-          <bdi>{t.walks(summary.walked)}</bdi>, <bdi>{convertKm(summary.km, units).toFixed(1)}</bdi> {units === "miles" ? distanceUnitLabel(lang, units) : t.km}
-        </div>
-      ) : null}
       <div className="r36-trow">
-        <h1>{t.title}</h1>
+        <div className="r36-ttl">
+          <h1>{t.title}</h1>
+          {summary && summary.walked > 0 ? (
+            <div className="r58-meta r36-sum">
+              <span><bdi>{t.walks(summary.walked)}</bdi></span>
+              <span><bdi>{convertKm(summary.km, units).toFixed(1)}</bdi> {units === "miles" ? distanceUnitLabel(lang, units) : t.km}</span>
+            </div>
+          ) : null}
+        </div>
         {actions}
         {onNewRoute ? (
           <button type="button" className="r36-add" aria-label={t.add} onClick={onNewRoute}>{PLUS}</button>

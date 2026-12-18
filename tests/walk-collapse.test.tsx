@@ -520,7 +520,7 @@ describe("a walker who has gone a different way (collapse)", () => {
 
     raiseSheet(); // an off-route card or a direction offer puts the sheet at peek
     fireEvent.click(screen.getByRole("button", { name: "End walk" }));
-    fireEvent.click(screen.getByRole("button", { name: /End walk/ })); // second tap confirms
+    fireEvent.click(screen.getByTestId("end-walk-confirm")); // the "End this walk?" sheet confirms
     await flush(2);
     expect(screen.queryByTestId("walk-hud")).toBeNull();
     expect(screen.getByRole("button", { name: "Build walking route" })).toBeTruthy();
@@ -703,8 +703,8 @@ describe("what the collection adds on the way", () => {
     fireEvent.click(knowButton()!);
     await flush(3);
     expect(walkPlanCalls.length).toBe(plansBefore);
-    expect(screen.queryByRole("button", { name: /Off route · / })).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Off route · / }));
+    expect(screen.queryByRole("button", { name: /Off route, / })).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Off route, / }));
     await flush(3);
     expect(walkPlanCalls.length).toBe(plansBefore);
     fireEvent.click(screen.getByRole("button", { name: /Best route from here/ }));
@@ -799,7 +799,7 @@ describe("what the collection adds on the way", () => {
   });
   // Walk-feedback 2026-11, issue 3: the rebuild pill is always there while off route and no card is up.
   describe("rebuild pill and the 4-minute re-ask", () => {
-    const pill = () => screen.queryByRole("button", { name: /Off route · / });
+    const pill = () => screen.queryByRole("button", { name: /Off route, / });
     const straySmall = () =>
       vi.spyOn(SimulatedWalkTracker.prototype, "strayOffRoute").mockImplementation(async function (
         this: SimulatedWalkTracker,

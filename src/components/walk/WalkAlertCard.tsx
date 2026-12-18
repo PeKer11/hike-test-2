@@ -60,8 +60,8 @@ export interface WalkAlert {
 /** A question shows its first two answers; the rest wait behind "More". */
 const VISIBLE_ANSWERS = 2;
 
-const PRIMARY_BTN = "min-h-10 flex-1 rounded-lg bg-terra px-3 py-1.5 text-[13px] font-semibold text-on-accent transition hover:bg-terra/90";
-const QUIET_BTN = "min-h-10 flex-1 rounded-lg border border-forest/25 px-3 py-1.5 text-[13px] font-semibold text-forest transition hover:bg-forest/10";
+const PRIMARY_BTN = "r58-primary r58-compact flex-1";
+const QUIET_BTN = "r58-chipbtn flex-1";
 
 /**
  * A companion question, kept short so the sheet stays low and the route stays in view: the title on at most two lines,
@@ -84,7 +84,7 @@ function QuestionCard({ alert }: { alert: WalkAlert }) {
       role="group"
       aria-live="polite"
       data-variant="question"
-      className={`pointer-events-auto rounded-2xl border-s-4 ${accent} bg-cream/95 px-3 py-2 text-forest shadow-[0_4px_20px_rgba(30,61,47,0.12)] backdrop-blur`}
+      data-tone={alert.tone} className="r58-alert pointer-events-auto"
     >
       <div className="flex items-start gap-2">
         {alert.icon ? (
@@ -148,7 +148,7 @@ export function WalkAlertCard({ alert }: { alert: WalkAlert }) {
   return (
     <div
       role="alert"
-      className={`pointer-events-auto rounded-2xl border-s-4 ${accent} bg-cream/95 p-3 text-forest shadow-[0_4px_20px_rgba(30,61,47,0.12)] backdrop-blur`}
+      data-tone={alert.tone} className="r58-alert pointer-events-auto"
     >
       <div className="flex items-start gap-2">
         {alert.icon ? (

@@ -210,7 +210,7 @@ describe("ahead of pace: yes adds the named place", () => {
 
   it("the pace card names the place, and its Add button adds it directly, without asking the assistant", async () => {
     await startFastWalk(false);
-    fireEvent.click(screen.getByRole("button", { name: /^Add Café Ahead · \+\d+ min$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Add Café Ahead, \+\d+ min$/ }));
     await flush();
     expectCafeAdded();
     expect(assistantCalls).toBe(0);

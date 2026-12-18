@@ -74,7 +74,7 @@ describe("route cards", () => {
 
   it("the card names the loop's stops", () => {
     const lines = proposalLines({ adds: [], dropNames: [], headBack: false, route: { names: ["Museum", "Cathedral"], loop: true } }, undefined, "he");
-    expect(lines.line1).toBe("מסלול מעגלי: Museum · Cathedral · חזרה להתחלה");
+    expect(lines.line1).toBe("מסלול מעגלי: Museum, Cathedral, חזרה להתחלה");
   });
 });
 

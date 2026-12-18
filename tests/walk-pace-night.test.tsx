@@ -271,8 +271,8 @@ describe("a fast walker with a choice", () => {
     nearby = [CAFE, BISTRO];
     await fastWalk();
     // Bistro Ahead is a little nearer the route, so it ranks first.
-    const first = screen.getByRole("button", { name: /^Bistro Ahead · food · \+\d+ min$/ });
-    const second = screen.getByRole("button", { name: /^Cafe Ahead · food · \+\d+ min$/ });
+    const first = screen.getByRole("button", { name: /^Bistro Ahead, food, \+\d+ min$/ });
+    const second = screen.getByRole("button", { name: /^Cafe Ahead, food, \+\d+ min$/ });
     expect(first.className).toContain("bg-terra");
     expect(first.className).toContain("basis-full");
     expect(second.className).not.toContain("bg-terra");
@@ -290,7 +290,7 @@ describe("a fast walker with a choice", () => {
     await fastWalk();
     await advance(20_000);
     expect(screen.getByText("You're ahead of time. Add a stop?")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Cafe Ahead · food/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Bistro Ahead · food/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Cafe Ahead, food/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Bistro Ahead, food/ })).toBeTruthy();
   });
 });

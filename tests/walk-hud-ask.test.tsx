@@ -10,7 +10,7 @@ const chat = ({ open }: { open: boolean }) => (open ? <p>chat body</p> : <button
 describe("the ask bar", () => {
   it("is there at rest and opens the full-screen chat", () => {
     render(<WalkHud lang="he" alert={null} stats={null} chat={chat} onDetails={() => {}} onEndWalk={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: /שאלו את Traike/ }));
+    fireEvent.click(screen.getByRole("button", { name: "שאלו" }));
     expect(screen.getByTestId("walk-chat-screen")).toBeTruthy();
   });
 

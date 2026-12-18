@@ -63,25 +63,25 @@ describe("proposalLines with numbers", () => {
 
   it("Hebrew: the new walk's totals from now, never signed differences", () => {
     const l = proposalLines(p, ready, "he");
-    expect(l.line1).toBe("+ Erez (אחרי המוזיאון) · − חאן");
-    expect(l.line2).toBe("28 דק׳ מעכשיו · 1.9 ק״מ · סיום 12:36");
-    expect(proposalLines(p, { ...ready, askedMin: 30 }, "he").line2).toBe("28 דק׳ מעכשיו · 1.9 ק״מ · סיום 12:36 · ביקשת 30");
-    expect(proposalLines(p, { ...ready, overTime: true }, "he").line2).toBe("28 דק׳ מעכשיו · 1.9 ק״מ · סיום 12:36 · מעבר לזמן");
+    expect(l.line1).toBe("+ Erez (אחרי המוזיאון), − חאן");
+    expect(l.line2).toBe("28 דק׳ מעכשיו, 1.9 ק״מ, סיום 12:36");
+    expect(proposalLines(p, { ...ready, askedMin: 30 }, "he").line2).toBe("28 דק׳ מעכשיו, 1.9 ק״מ, סיום 12:36, ביקשת 30");
+    expect(proposalLines(p, { ...ready, overTime: true }, "he").line2).toBe("28 דק׳ מעכשיו, 1.9 ק״מ, סיום 12:36, מעבר לזמן");
   });
   it("English reads the same way", () => {
-    expect(proposalLines(p, { ...ready, askedMin: 30 }, "en").line2).toBe("28 min from now · 1.9 km · ends 12:36 · you asked for 30");
+    expect(proposalLines(p, { ...ready, askedMin: 30 }, "en").line2).toBe("28 min from now, 1.9 km, ends 12:36, you asked for 30");
   });
   it("estimates carry a ~, and say no distance they do not know", () => {
-    expect(proposalLines(p, { status: "estimate", minDelta: -25, distDeltaM: -1900, totalMin: 15, endClock: "16:55" }, "he").line2).toBe("~15 דק׳ מעכשיו · סיום 16:55");
+    expect(proposalLines(p, { status: "estimate", minDelta: -25, distDeltaM: -1900, totalMin: 15, endClock: "16:55" }, "he").line2).toBe("~15 דק׳ מעכשיו, סיום 16:55");
   });
   it("short of the time asked for, it says this is the closest there is", () => {
     expect(proposalLines(p, { ...ready, totalMin: 21, askedMin: 30, closest: true }, "he").line2).toBe(
-      "הכי קרוב: 21 דק׳ (ביקשת 30), אין עוד מקום מתאים קרוב · 1.9 ק״מ · סיום 12:36",
+      "הכי קרוב: 21 דק׳ (ביקשת 30), אין עוד מקום מתאים קרוב, 1.9 ק״מ, סיום 12:36",
     );
   });
   it("a loop with none of the walk's stops left names what it goes through", () => {
     const loop = { adds: [{ name: "Erez", coordinates: { lat: 0, lng: 0 } }], dropNames: ["חאן"], headBack: false, route: { names: ["חאן"], loop: true } };
-    expect(proposalLines(loop, undefined, "he").line1).toBe("מסלול מעגלי דרך Erez · − חאן");
+    expect(proposalLines(loop, undefined, "he").line1).toBe("מסלול מעגלי דרך Erez, − חאן");
   });
   it("head back shows only its own line", () => {
     expect(proposalLines({ adds: [], dropNames: [], headBack: true }, undefined, "he").line1).toBe("חזרה להתחלה");
@@ -100,10 +100,10 @@ describe("proposalLines follows the dry run", () => {
     expect(proposalLines(two, { ...ready, placed: ["Kiosk"], unplaced: ["Cafe"] }, "he").line2).toContain("Cafe לא נכנס בזמן שנשאר.");
   });
   it("shows a stop the dry run squeezed out as a real drop", () => {
-    expect(proposalLines(two, { ...ready, placed: ["Kiosk", "Cafe"], dropNames: ["Museum"] }, "en").line1).toBe("+ Kiosk · + Cafe · − Museum");
+    expect(proposalLines(two, { ...ready, placed: ["Kiosk", "Cafe"], dropNames: ["Museum"] }, "en").line1).toBe("+ Kiosk, + Cafe, − Museum");
   });
   it("without dry-run detail the card is as asked", () => {
-    expect(proposalLines(two, ready, "en").line1).toBe("+ Kiosk · + Cafe");
+    expect(proposalLines(two, ready, "en").line1).toBe("+ Kiosk, + Cafe");
   });
 });
 
@@ -114,6 +114,6 @@ describe("what a card may claim", () => {
   });
   it("short of the time because the fuller walks ran over, it does not say there is nowhere else nearby", () => {
     const l = proposalLines(p, { status: "ready", minDelta: 0, distDeltaM: 0, totalMin: 21, askedMin: 30, closest: true, overshot: true, endClock: "12:29" }, "he");
-    expect(l.line2).toBe("הכי קרוב: 21 דק׳ (ביקשת 30) · סיום 12:29");
+    expect(l.line2).toBe("הכי קרוב: 21 דק׳ (ביקשת 30), סיום 12:29");
   });
 });

@@ -202,7 +202,7 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
         variants={variantsOf(w.id)}
         lang={lang}
         units={units}
-        primaryLabel={w.status === "completed" ? L.again : it.runs[0]?.lastStopIndex != null ? L.cont : it.runCount > 0 ? L.again : L.start}
+        primaryLabel={w.status === "completed" ? (lang === "he" ? "ללכת שוב" : "Walk again") : it.runs[0]?.lastStopIndex != null ? (lang === "he" ? "המשך הליכה" : "Continue walk") : it.runCount > 0 ? (lang === "he" ? "ללכת שוב" : "Walk again") : (lang === "he" ? "התחל הליכה" : "Start walk")}
         previewId={previewId}
         making={making}
         notice={notice}

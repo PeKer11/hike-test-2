@@ -73,7 +73,7 @@ export type ProposalPreview =
 const T = {
   en: {
     back: "Head back to the start",
-    loopVia: (names: string) => `Loop: ${names} · back to the start`,
+    loopVia: (names: string) => `Loop: ${names}, back to the start`,
     sameVia: (names: string) => `Same stops: ${names}`,
     loopThrough: (names: string) => `Loop through ${names}`,
     outAndBack: (names: string) => `There and back: ${names}`,
@@ -99,7 +99,7 @@ const T = {
     loop: "This route doesn't end back at the start.",
     retrace: (km: string) => `I couldn't find a way back without ${km} on the same street.`,
     anyway: "Approve anyway",
-    applied: (min: number, clock: string) => `${min} min · ends ${clock}`,
+    applied: (min: number, clock: string) => `${min} min, ends ${clock}`,
     excludedKind: (n: string) => `${n} is a kind of place you said no to.`,
     excludedPlace: (n: string) => `You said no to ${n}.`,
     missingKeep: (n: string) => `${n} would be dropped.`,
@@ -108,7 +108,7 @@ const T = {
   },
   he: {
     back: "חזרה להתחלה",
-    loopVia: (names: string) => `מסלול מעגלי: ${names} · חזרה להתחלה`,
+    loopVia: (names: string) => `מסלול מעגלי: ${names}, חזרה להתחלה`,
     sameVia: (names: string) => `אותן עצירות: ${names}`,
     loopThrough: (names: string) => `מסלול מעגלי דרך ${names}`,
     outAndBack: (names: string) => `הלוך-חזור: ${names}`,
@@ -134,7 +134,7 @@ const T = {
     loop: "המסלול לא חוזר להתחלה.",
     retrace: (km: string) => `לא מצאתי דרך חזרה בלי ללכת שוב ${km} באותו רחוב.`,
     anyway: "לאשר בכל זאת",
-    applied: (min: number, clock: string) => `${min} דק׳ · סיום ${clock}`,
+    applied: (min: number, clock: string) => `${min} דק׳, סיום ${clock}`,
     excludedKind: (n: string) => `${n}: ביקשת בלי מקומות כאלה.`,
     excludedPlace: (n: string) => `ביקשת בלי ${n}.`,
     missingKeep: (n: string) => `${n} יורד מהמסלול.`,
@@ -205,7 +205,7 @@ export function proposalLines(
   const real = preview && (preview.status === "ready" || preview.status === "estimate") ? preview : null;
   const adds = real?.placed ? p.adds.filter((a) => real.placed!.includes(a.name)) : p.adds;
   const dropNames = real?.dropNames ?? p.dropNames;
-  const routeNames = p.route ? p.route.names.filter((n) => !dropNames.includes(n)).join(" · ") : "";
+  const routeNames = p.route ? p.route.names.filter((n) => !dropNames.includes(n)).join(", ") : "";
   const added = [...adds.map((a) => a.name), ...(real?.filled ?? [])];
   // A loop that keeps none of the walk's stops is named by what it goes through.
   const through = p.route?.loop === true && routeNames === "" && added.length > 0;
@@ -213,7 +213,7 @@ export function proposalLines(
     ? [t.back]
     : p.route
       ? [
-          through ? t.loopThrough(added.join(" · ")) : p.route.loop ? t.loopVia(routeNames) : t.sameVia(routeNames),
+          through ? t.loopThrough(added.join(", ")) : p.route.loop ? t.loopVia(routeNames) : t.sameVia(routeNames),
           ...(through ? [] : added.map((n) => `+ ${n}`)),
           ...dropNames.filter((n) => p.route!.names.includes(n)).map((n) => `− ${n}`),
         ]
@@ -223,7 +223,7 @@ export function proposalLines(
         ];
   // A loop whose measured line walks the same street home is not called a loop.
   const retraces = preview?.status === "violates" && preview.violations.some((v) => v.kind === "retrace" && !v.unchecked);
-  const line1 = retraces && p.route?.loop ? t.outAndBack([routeNames, ...added].filter(Boolean).join(" · ")) : parts.join(" · ");
+  const line1 = retraces && p.route?.loop ? t.outAndBack([routeNames, ...added].filter(Boolean).join(", ")) : parts.join(", ");
   // No preview at all (no way to compute one): the card still works, it just has no numbers.
   if (!preview) return { line1, line2: null, actionable: true };
   if (preview.status === "computing") return { line1, line2: t.computing, actionable: false };
@@ -232,9 +232,9 @@ export function proposalLines(
   if (preview.status === "present") return { line1: t.present(preview.name), line2: null, actionable: false };
   if (preview.status === "violates") {
     const numbers = preview.endClock
-      ? [`${preview.planMin} ${t.min}`, ...(preview.totalDistM !== undefined ? [formatKm(preview.totalDistM / 1000, lang, getUnits())] : []), `${t.end} ${preview.endClock}`].join(" · ")
+      ? [`${preview.planMin} ${t.min}`, ...(preview.totalDistM !== undefined ? [formatKm(preview.totalDistM / 1000, lang, getUnits())] : []), `${t.end} ${preview.endClock}`].join(", ")
       : "";
-    return { line1, line2: [violationText(preview.violations, lang, preview.repair?.name), numbers].filter(Boolean).join(" · "), actionable: false };
+    return { line1, line2: [violationText(preview.violations, lang, preview.repair?.name), numbers].filter(Boolean).join(", "), actionable: false };
   }
   const approx = preview.status === "estimate" ? "~" : "";
   // The new walk's own totals, never differences: a signed number reads as the walk's length, and is not.
@@ -247,7 +247,7 @@ export function proposalLines(
     ...(preview.askedMin !== undefined && !closest ? [t.asked(preview.askedMin)] : []),
     ...(preview.overTime ? [t.over] : []),
   ];
-  const line2 = [bits.join(" · "), ...(real?.unplaced ?? []).map((n) => t.nofit(n))].join(" · ");
+  const line2 = [bits.join(", "), ...(real?.unplaced ?? []).map((n) => t.nofit(n))].join(", ");
   return { line1, line2, actionable: true };
 }
 
