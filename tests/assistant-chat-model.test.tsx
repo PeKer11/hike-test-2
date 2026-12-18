@@ -36,7 +36,7 @@ describe("the chat sends the saved model choice", () => {
     const fetchFn = vi.fn(async () => new Response(JSON.stringify({ code: "llm_unavailable", error: "x" }), { status: 502 }));
     vi.stubGlobal("fetch", fetchFn);
     render(<AssistantChat {...props} />);
-    fireEvent.change(screen.getByPlaceholderText(/Habima/), { target: { value: "cafe" } });
+    fireEvent.change(screen.getByPlaceholderText(/Habima|coffee by the sea|Change the walk/), { target: { value: "cafe" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(fetchFn.mock.calls.some((c) => String((c as unknown[])[0]).endsWith("/api/assistant"))).toBe(true));
     const call = fetchFn.mock.calls.find((c) => String((c as unknown[])[0]).endsWith("/api/assistant")) as unknown as [string, { body: string }];

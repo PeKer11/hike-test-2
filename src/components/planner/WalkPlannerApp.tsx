@@ -65,6 +65,7 @@ import { Button, Card } from "@/components/ui";
 import { SideTabs, type SideTab } from "@/components/planner/SideTabs";
 import { FriendsPanel } from "@/components/walks/FriendsPanel";
 import { MyWalksPanel } from "@/components/walks/MyWalksPanel";
+import { R58Icon } from "@/components/ui/r58-icons";
 import { PlanCard, PlanTicketActions } from "@/components/shell/PlanCard";
 import { PlanTopBar } from "@/components/shell/PlanTopBar";
 import { plainTitle } from "@/components/shell/HomeView";
@@ -401,6 +402,7 @@ export function WalkPlannerApp({
   const findPromptRef = useRef<(() => Promise<void>) | null>(null);
   const [openMoreTick, setOpenMoreTick] = useState(0);
   const [startTick, setStartTick] = useState(0);
+  const [chatsTick, setChatsTick] = useState(0);
   const [walkMoreOpen, setWalkMoreOpen] = useState(false);
   const [detailsEndConfirm, setDetailsEndConfirm] = useState(false);
   useEffect(() => {
@@ -5491,6 +5493,8 @@ export function WalkPlannerApp({
           }
         />
       ) : null}
+      {/* Round 58 desktop: one full-width top row (lockup at the start, the tab pill centred, the city chip at the end). */}
+      {!walkMode && !hubTab && !mapFull ? <div data-testid="plan-deskbar" className="r58-deskbar hidden @3xl:block">{planHeader}</div> : null}
       <div className={`flex h-full w-full flex-col ${walkMode ? "@4xl:flex-row" : "@3xl:flex-row"}`}>
       {!walkMode && !hubTab && !mapFull ? <div data-testid="plan-header" className="order-none shrink-0 @3xl:hidden">{planHeader}</div> : null}
       {/* The aside stays mounted through a walk (form state survives). On a
@@ -5498,6 +5502,14 @@ export function WalkPlannerApp({
           from @4xl up it is simply the sidebar it always was. */}
       {/* Phone Plan: the map card and the sheet scroll together (CSS in globals.css, `.tk-plan-scroll`); everywhere else this wrapper adds no box. */}
       <div className={`tk-plan-scroll${mapTop ? " is-phone-plan" : ""}${chatPlan ? " is-chat-plan" : ""}`}>
+      {chatPlan ? (
+        <div className="r58-deskhead">
+          <h2>{planLang === "he" ? "תכנון הליכה" : "Plan a walk"}</h2>
+          <button type="button" className="r58-round" aria-label={planLang === "he" ? "שיחות קודמות" : "Previous chats"} title={planLang === "he" ? "שיחות קודמות" : "Previous chats"} onClick={() => setChatsTick((n) => n + 1)}>
+            <R58Icon name="history" />
+          </button>
+        </div>
+      ) : null}
       {mapTop && isSignedIn && chatEmpty && !walkPlan && !isWalkPlanLoading ? (
         <div className="tk-host" data-testid="plan-host" data-lang={planLang}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -5561,7 +5573,6 @@ export function WalkPlannerApp({
           </div>
         )}
         {/* Round 14: from @3xl the header sits at the top of the sidebar; on a phone it is the screen's first row, above the map. */}
-        {!walkMode && !hubTab ? <div className="hidden @3xl:block">{planHeader}</div> : null}
 
         {walksScreen && <WalksBand lang={uiLang === "he" ? "he" : "en"} summary={walksSummary} onNewRoute={isSignedIn && sideTab === "walks" && !walksEmpty ? () => { setSideTab("plan"); onNavigate?.("plan"); } : undefined} />}
         {hubTab && !walksScreen && (
@@ -6375,6 +6386,7 @@ export function WalkPlannerApp({
                 <summary className="cursor-pointer px-4 py-2.5 font-brand text-sm font-semibold text-tk-ink">{uiLang === "he" ? "צ׳אט עם Traike · תכנון מחדש" : "Chat with Traike · re-plan"}</summary>
                 <ScreenBoundary name="assistant-chat" {...guard}><AssistantChat
                   startTick={startTick}
+                  chatsTick={chatsTick}
                   onFullPlanner={() => setIsAdvancedOpen(true)}
                   onChooseOnMap={() => setMapFull(true)}
                   presetTheme={themePreset}

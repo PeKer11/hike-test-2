@@ -73,7 +73,7 @@ function geometry(list: HTMLElement) {
 }
 
 async function sendText(text: string) {
-  fireEvent.change(screen.getByPlaceholderText(/מה בא לכם/), { target: { value: text } });
+  fireEvent.change(screen.getByPlaceholderText(/מה בא לכם|קפה מול הים|מה לשנות/), { target: { value: text } });
   fireEvent.click(screen.getByRole("button", { name: "שליחה" }));
   await act(async () => {});
 }
@@ -131,7 +131,7 @@ describe("the chat box: the composer never covers the messages", () => {
     await screen.findByText("הודעה 29");
     const box = screen.getByTestId("assistant-chat-box");
     const list = screen.getByTestId("assistant-messages");
-    const form = screen.getByPlaceholderText(/מה בא לכם/).closest("form")!;
+    const form = screen.getByPlaceholderText(/מה בא לכם|קפה מול הים|מה לשנות/).closest("form")!;
     expect(box.contains(list)).toBe(true);
     expect(box.contains(form)).toBe(true);
     expect(list.contains(form)).toBe(false);
@@ -162,7 +162,7 @@ describe("the chat box: the composer never covers the messages", () => {
 
   it("the composer is one line, in a row with Send", () => {
     render(<AssistantChat {...props} />);
-    const input = screen.getByPlaceholderText(/מה בא לכם/);
+    const input = screen.getByPlaceholderText(/מה בא לכם|קפה מול הים|מה לשנות/);
     expect(input.getAttribute("rows")).toBe("1");
     expect(input.closest("div:not(.contents)")!.contains(screen.getByRole("button", { name: "שליחה" }))).toBe(true);
   });

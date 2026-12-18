@@ -305,15 +305,38 @@ div.r58-tkhit { cursor: default; }
 .r58-sheet .r58-quiet.bodyText { font-size: var(--small); }
 .r58-sheet h3.r58-title:first-child { margin-top: 12px; }
 
-/* desktop Plan: the pill sits above the planner, the thread reads top to bottom (exchange, ticket) */
-@media (min-width: 1024px) {
-  [data-view="plan"] .fixed.bg-cream:has(> .tk-planner) { top: 68px; }
-  aside.planner-sidebar .tk-exchange { order: 10; }
-  aside.planner-sidebar .tk-tiles.is-cats { order: 5; }
-  aside.planner-sidebar .r35-pc { order: 12; }
-  aside.planner-sidebar .tk-stops { order: 13; }
-  aside.planner-sidebar .r58-tkact { order: 14; }
-  aside.planner-sidebar .tk-dock { order: 100; margin-top: auto; }
-}
 .tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-tile { width: clamp(104px, 28vw, 124px); }
 .tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-cat-foot, .tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-cat-foot .grow { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+
+/* review fixes: small-map buttons follow .mapTools (column, inline end), ticket ring markers joined by a line */
+.tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-plan-map .tk-rnd { right: auto !important; left: auto !important; inset-inline: auto 12px !important; inset-inline-end: 12px !important; top: 12px; }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop { position: relative; }
+.tk-plan-scroll.is-chat-plan .tk-stop-main { grid-template-columns: 22px minmax(0, 1fr) auto; }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop .ring { justify-self: center; width: 13px; height: 13px; font-size: 0; color: transparent; background: var(--card) !important; border: 2px solid var(--trail) !important; border-radius: 50%; position: relative; z-index: 1; }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop .ring svg { display: none; }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop:last-child .ring { background: var(--trail) !important; }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop:not(:last-child)::after { content: ""; position: absolute; top: 50%; inset-inline-start: 10px; height: 100%; width: 2px; background: var(--track); }
+
+/* ---- desktop Plan (design deskSplit): top row, map, a chat column with its own header and the composer at the bottom ---- */
+.r58-deskhead { display: none; }
+.r58-deskbar { position: absolute; top: 0; inset-inline: 0; height: 68px; z-index: 5; background: var(--page); }
+.r58-deskbar .r35-advtitle { display: none; }
+.r58-deskbar .r33-top { margin-top: 0; height: 68px; padding-inline: 24px; }
+@container (min-width: 48rem) {
+  .tk-planner > .flex { padding-top: 68px; box-sizing: border-box; }
+  .tk-plan-scroll.is-chat-plan { display: grid; grid-template-columns: 440px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); flex: 1 1 0; min-width: 0; height: 100%; min-height: 0; overflow: hidden; background: var(--page); }
+  .tk-plan-scroll.is-chat-plan > .tk-plan-map { grid-column: 2; grid-row: 1 / -1; order: 0; height: 100% !important; min-height: 0; width: auto; }
+  .tk-plan-scroll.is-chat-plan > .r58-deskhead { grid-column: 1; grid-row: 1; display: flex; align-items: center; justify-content: space-between; flex: none; height: 60px; padding: 0 20px; }
+  .r58-deskhead h2 { font-size: var(--section); font-weight: 700; }
+  .tk-plan-scroll.is-chat-plan > .tk-host { grid-column: 1; grid-row: 2; width: auto; margin: 6px 20px 0; align-items: center; }
+  .tk-plan-scroll.is-chat-plan > aside.planner-sidebar { grid-column: 1; grid-row: 3; min-height: 0; overflow-y: auto !important; overscroll-behavior: contain; display: flex !important; flex-direction: column; flex: 1 0 auto !important; width: 100% !important; height: auto !important; border: 0 !important; padding: 0 20px !important; background: transparent !important; box-shadow: none; }
+  .tk-plan-scroll.is-chat-plan > aside.planner-sidebar > .bg-cream { display: flex; flex-direction: column; flex: 1 0 auto; background: transparent; margin: 0 !important; }
+  .tk-plan-scroll.is-chat-plan > aside.planner-sidebar > .bg-cream > div { display: flex; flex-direction: column; flex: 1 0 auto; gap: 12px; padding: 0 !important; }
+  .tk-plan-scroll.is-chat-plan > aside.planner-sidebar > .bg-cream > div > * { margin-block: 0; }
+  .tk-plan-scroll.is-chat-plan .tk-stops { display: contents; }
+  .tk-plan-scroll.is-chat-plan .tk-tiles.is-cats { order: 5; width: calc(100% + 40px); margin: 0 -20px; padding: 6px 20px 8px; }
+  .tk-plan-scroll.is-chat-plan .tk-exchange { order: 10; }
+  .tk-plan-scroll.is-chat-plan .tk-stops > .tk-note { order: 15; }
+  .tk-plan-scroll.is-chat-plan aside .tk-dock { order: 100; margin-top: auto; position: sticky; bottom: 0; margin-inline: -20px; padding: 10px 20px 16px; background: linear-gradient(to bottom, transparent, var(--page) 14px); }
+  .tk-plan-scroll.is-chat-plan .tk-stops-card { order: 13; }
+}

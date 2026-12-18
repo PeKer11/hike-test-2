@@ -62,7 +62,7 @@ describe("the assistant chat icons", () => {
   it("draws a warning sign at the start of a reply as the warning icon, with the words after it", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ chatId: "c1", reply: "⚠ Changed by the assistant: pace.", state: { origin: props.origin, candidates: [], params: {} } }) })));
     render(<AssistantChat {...props} />);
-    fireEvent.change(screen.getByPlaceholderText(/Habima/), { target: { value: "hello" } });
+    fireEvent.change(screen.getByPlaceholderText(/Habima|coffee by the sea|Change the walk/), { target: { value: "hello" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     const text = await waitFor(() => screen.getByText(/Changed by the assistant: pace\./));
     expect(text.textContent).toBe("Changed by the assistant: pace.");

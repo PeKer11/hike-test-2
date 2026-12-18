@@ -45,7 +45,7 @@ describe("undo send", () => {
       }),
     );
     render(<AssistantChat {...props} />);
-    const box = screen.getByPlaceholderText(/Habima/) as HTMLTextAreaElement;
+    const box = screen.getByPlaceholderText(/Habima|coffee by the sea|Change the walk/) as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: "cafe near the sea" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy());

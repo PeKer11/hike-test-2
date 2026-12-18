@@ -135,6 +135,8 @@ interface AssistantChatProps {
   lang?: AssistantLang;
   /** A new `tick` opens the start-point chooser (the header's location chip). */
   startTick?: number;
+  /** A new `tick` opens the Previous chats sheet (the desktop header's history button). */
+  chatsTick?: number;
   /** A vibe picked on Home: the same as tapping that tile here. A new `tick` applies it again. */
   presetTheme?: { id: string; tick: number } | null;
   /** The planner's rows for the "More" sheet: the Route group, and the Settings rows. `morePrefs` is what the preferences row opens besides the assistant's own. */
@@ -487,11 +489,11 @@ const THEME_ICON: Partial<Record<FocusType, (props: { className?: string }) => R
 };
 
 export const THEMES = [
-  { id: "Must-see Places", type: "must_see" as FocusType, label: { en: "Must-see Places", he: "אתרי חובה" }, message: { en: "Show me the must-see places", he: "הראו לי את אתרי החובה" }, image: "/images/traike/vibes-r23/must-see.jpg" },
-  { id: "Food & Markets", type: "food_markets" as FocusType, label: { en: "Food & Markets", he: "אוכל ושווקים" }, message: { en: "I want good food and markets", he: "אני רוצה אוכל טוב ושווקים" }, image: "/images/traike/vibes-r23/food.jpg" },
-  { id: "Viewpoints & Scenery", type: "viewpoints" as FocusType, label: { en: "Viewpoints & Scenery", he: "תצפיות ונוף" }, message: { en: "I want viewpoints and scenery", he: "אני רוצה תצפיות ונוף" }, image: "/images/traike/vibes-r23/viewpoints.jpg" },
-  { id: "Nature & Parks", type: "nature_parks" as FocusType, label: { en: "Nature & Parks", he: "טבע ופארקים" }, message: { en: "I want nature and parks", he: "אני רוצה טבע ופארקים" }, image: "/images/traike/vibes-r23/nature.jpg" },
-  { id: "Hidden Gems", type: "hidden_gems" as FocusType, label: { en: "Hidden Gems", he: "פינות נסתרות" }, message: { en: "Show me hidden gems", he: "הראו לי פינות נסתרות" }, image: "/images/traike/vibes-r23/hidden.jpg" },
+  { id: "Must-see Places", type: "must_see" as FocusType, label: { en: "Landmarks", he: "אתרי חובה" }, message: { en: "Show me the must-see places", he: "הראו לי את אתרי החובה" }, image: "/images/traike/vibes-r23/must-see.jpg" },
+  { id: "Food & Markets", type: "food_markets" as FocusType, label: { en: "Food markets", he: "אוכל ושווקים" }, message: { en: "I want good food and markets", he: "אני רוצה אוכל טוב ושווקים" }, image: "/images/traike/vibes-r23/food.jpg" },
+  { id: "Viewpoints & Scenery", type: "viewpoints" as FocusType, label: { en: "Viewpoints", he: "תצפיות ונוף" }, message: { en: "I want viewpoints and scenery", he: "אני רוצה תצפיות ונוף" }, image: "/images/traike/vibes-r23/viewpoints.jpg" },
+  { id: "Nature & Parks", type: "nature_parks" as FocusType, label: { en: "Parks", he: "טבע ופארקים" }, message: { en: "I want nature and parks", he: "אני רוצה טבע ופארקים" }, image: "/images/traike/vibes-r23/nature.jpg" },
+  { id: "Hidden Gems", type: "hidden_gems" as FocusType, label: { en: "Hidden gems", he: "פינות נסתרות" }, message: { en: "Show me hidden gems", he: "הראו לי פינות נסתרות" }, image: "/images/traike/vibes-r23/hidden.jpg" },
 ];
 
 function toAttraction(c: Candidate, params?: WalkParams): Attraction {
@@ -509,7 +511,7 @@ function toAttraction(c: Candidate, params?: WalkParams): Attraction {
   };
 }
 
-export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, onClear, onEnableLearning, lang = "en", fullScreen = false, onFullScreenChange, onEmptyChange, startTick = 0, presetTheme = null, moreRoute, moreSettings, moreSettingsTail, morePrefs, onFullPlanner, onChooseOnMap }: AssistantChatProps) {
+export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlacesChange, onBuild, getCurrentWalk, queuedPlaces, walking, onFocusPlace, walkReady, onStart, onSetOrigin, onFocusArea, prefill, resetTick, onClear, onEnableLearning, lang = "en", fullScreen = false, onFullScreenChange, onEmptyChange, startTick = 0, chatsTick = 0, presetTheme = null, moreRoute, moreSettings, moreSettingsTail, morePrefs, onFullPlanner, onChooseOnMap }: AssistantChatProps) {
   const t = COPY[lang];
   const getCurrentWalkRef = useRef(getCurrentWalk);
   getCurrentWalkRef.current = getCurrentWalk;
@@ -685,8 +687,18 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
       return true;
     };
     if (!seen.ready) {
+      // Round 58: the ticket is the head, the stops and the actions; its bottom (Save, Start walk) sits just above the composer.
+      const toBottom = () => {
+        const actions = page.querySelector<HTMLElement>(".r58-tkact");
+        if (!actions) return false;
+        const down = actions.getBoundingClientRect().bottom - room().bottom;
+        if (down > 0) page.scrollTop += down;
+        return true;
+      };
       const find = () => page.querySelector<HTMLElement>('[data-testid="plan-header-totals"]');
-      if (!scrollTo(find())) window.requestAnimationFrame(() => scrollTo(find()));
+      if (!toBottom()) {
+        if (!scrollTo(find())) window.requestAnimationFrame(() => scrollTo(find()));
+      } else window.requestAnimationFrame(() => toBottom());
       return;
     }
     if (seen.count === 0 || messages.length <= seen.count) return;
@@ -700,6 +712,12 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
   const [moreOpen, setMoreOpen] = useState(false);
   const [pastOpen, setPastOpen] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const chatsTickRef = useRef(chatsTick);
+  useEffect(() => {
+    if (chatsTick === chatsTickRef.current) return;
+    chatsTickRef.current = chatsTick;
+    setChatsSheet(true);
+  }, [chatsTick]);
   const startPanelRef = useRef<HTMLDivElement>(null);
   const startTickRef = useRef(startTick);
   useEffect(() => {
@@ -1540,7 +1558,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
               }}
               rows={1}
               disabled={!hydrated}
-              placeholder={t.placeholder}
+              placeholder={planMode ? (walkReady || messages.length > 0 ? PLAN_COPY[lang].changeWalk : PLAN_COPY[lang].tryPrompt) : t.placeholder}
               className={`block max-h-[92px] min-h-12 min-w-0 flex-1 resize-none [field-sizing:content] px-3 py-[10px] text-[16px] leading-[1.5] text-tk-ink placeholder:text-charcoal/50 ${planMode ? "tk-field-input bg-transparent focus:outline-none" : "rounded-[10px] border-[1.5px] border-[var(--tk-ctl)] bg-cream focus:outline-2 focus:outline-offset-1 focus:outline-forest"}`}
             />
             {planMode && !canSend ? micButton : null}

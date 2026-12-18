@@ -59,7 +59,7 @@ describe("dots in the chats while waiting", () => {
   it("assistant chat shows them while the reply is pending", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     render(<AssistantChat origin={{ lat: 32.08, lng: 34.78 }} isBuilding={false} onPlacesChange={vi.fn()} onBuild={vi.fn()} onFocusPlace={vi.fn()} walkReady={false} onStart={vi.fn()} onSetOrigin={vi.fn()} />);
-    fireEvent.change(screen.getByPlaceholderText(/Habima/), { target: { value: "cafe" } });
+    fireEvent.change(screen.getByPlaceholderText(/Habima|coffee by the sea|Change the walk/), { target: { value: "cafe" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     const status = screen.getByRole("status");
     expect(status.textContent).toBe("Thinking…");

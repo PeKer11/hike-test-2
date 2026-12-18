@@ -24,8 +24,8 @@ export const RowIcon = ({ d }: { d: string }) => (
 );
 
 const COPY = {
-  en: { dayNight: "Day / night", day: "Day", night: "Night", baseMap: "Base map", map: "Map", satellite: "Satellite" },
-  he: { dayNight: "יום / לילה", day: "יום", night: "לילה", baseMap: "סוג מפה", map: "מפה", satellite: "לוויין" },
+  en: { dayNight: "Appearance", day: "Day", night: "Night", baseMap: "Base map", map: "Map", satellite: "Satellite" },
+  he: { dayNight: "תצוגה", day: "יום", night: "לילה", baseMap: "סוג מפה", map: "מפה", satellite: "לוויין" },
 } as const;
 
 /** "Day / night" for the More sheet: the same choice the theme switch makes. */
@@ -33,14 +33,14 @@ export function DayNightRow({ lang }: { lang: Lang }) {
   const t = COPY[lang];
   const choice = useResolvedTheme();
   return (
-    <MoreRow icon={<SunIcon />} label={t.dayNight}>
+    <MoreRow icon={choice === "dark" ? <MoonIcon /> : <SunIcon />} label={t.dayNight}>
       <MoreSeg
         label={t.dayNight}
         value={choice}
         onChange={(id) => setChoice(id === "dark" ? "dark" : "light")}
         items={[
-          { id: "light", label: <SunIcon />, aria: t.day },
-          { id: "dark", label: <MoonIcon />, aria: t.night },
+          { id: "light", label: t.day },
+          { id: "dark", label: t.night },
         ]}
       />
     </MoreRow>

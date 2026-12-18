@@ -37,7 +37,7 @@ function failWith(status: number, body: unknown) {
 
 async function sendHebrew() {
   render(<AssistantChat {...props} lang="he" />);
-  fireEvent.change(screen.getByPlaceholderText(/מה בא לכם/), { target: { value: "קפה ליד הים" } });
+  fireEvent.change(screen.getByPlaceholderText(/מה בא לכם|קפה מול הים|מה לשנות/), { target: { value: "קפה ליד הים" } });
   fireEvent.click(screen.getByRole("button", { name: "שליחה" }));
 }
 
@@ -61,7 +61,7 @@ describe("assistant errors in the English UI", () => {
   it("a provider failure shows the English aiDown line", async () => {
     failWith(502, { code: "llm_unavailable", error: "x" });
     render(<AssistantChat {...props} />);
-    fireEvent.change(screen.getByPlaceholderText(/Habima/), { target: { value: "cafe" } });
+    fireEvent.change(screen.getByPlaceholderText(/Habima|coffee by the sea|Change the walk/), { target: { value: "cafe" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(screen.getByText("The assistant isn't available right now, try again.")).toBeTruthy());
   });

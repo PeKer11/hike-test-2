@@ -35,7 +35,7 @@ const COPY = {
     backToWalk: "Back to the walk",
     stops: (done: number, total: number) => `${done} of ${total} stops`,
     stopsOnly: (total: number) => `${total} ${total === 1 ? "stop" : "stops"}`,
-    arrival: "arrival",
+    arrival: "Arrival",
     km: "km",
     min: "min",
     whereToday: "Where to today?",

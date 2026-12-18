@@ -45,7 +45,7 @@ describe("clear button", () => {
   it("empties the thread and tells the planner to clear the walk", async () => {
     const onClear = vi.fn();
     render(<AssistantChat {...props} fullScreen onFullScreenChange={vi.fn()} onClear={onClear} />);
-    fireEvent.change(screen.getByPlaceholderText(/Habima/), { target: { value: "cafe near the sea" } });
+    fireEvent.change(screen.getByPlaceholderText(/Habima|coffee by the sea|Change the walk/), { target: { value: "cafe near the sea" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await screen.findByText("Here is an idea");
 

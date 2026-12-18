@@ -50,7 +50,7 @@ async function sendOnce(responseBody: unknown, extraProps: Record<string, unknow
       {...extraProps}
     />,
   );
-  fireEvent.change(screen.getByPlaceholderText(/Habima/), { target: { value: "I walk 2 km/h" } });
+  fireEvent.change(screen.getByPlaceholderText(/Habima|coffee by the sea|Change the walk/), { target: { value: "I walk 2 km/h" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(onBuild).toHaveBeenCalled());
   const send = (fetchMock.mock.calls as unknown as Array<[string, RequestInit]>).find(([url]) => url === "/api/assistant")!;

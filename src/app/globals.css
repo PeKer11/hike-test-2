@@ -1314,7 +1314,6 @@ html[data-splash-seen] .r34-splash { display: none; }
 /* Leaflet's own "Recommended" control moves to the bottom right with the same look; no stop names on the small map, numbered pins only */
 .tk-plan-small .leaflet-top.leaflet-right { top: auto; bottom: calc(var(--lip) + 10px); }
 .tk-plan-small .leaflet-top.leaflet-right > .leaflet-control { margin: 0 12px 0 0 !important; }
-.tk-plan-small .leaflet-tooltip-pane { display: none; }
 .tk-plan-small.has-plan .leaflet-top.leaflet-right > .leaflet-control:has(.tk-mappill) { display: none; }
 .tk-plan-scroll.is-chat-plan > aside .tk-exchange { margin-top: 0; }
 body:has(.r35-pc) .tk-plan-scroll.is-chat-plan.is-phone-plan > aside .tk-exchange { margin-top: 0; }
