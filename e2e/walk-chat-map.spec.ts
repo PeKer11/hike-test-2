@@ -39,7 +39,7 @@ test("the open walk chat never covers the whole map, and minimizing it gives the
   await openMore(page);
   await page.getByPlaceholder("Latitude").fill("32.0779");
   await page.getByPlaceholder("Longitude").fill("34.7742");
-  await page.getByRole("button", { name: "Build walking route" }).click();
+  await page.getByRole("button", { name: "Plan my walk" }).click();
   await expect(page.getByRole("heading", { name: "Your Walk Plan" })).toBeVisible({ timeout: 15_000 });
   await page.getByLabel(/Simulate this walk/).check();
   await page.getByRole("button", { name: "Start Walk" }).click();

@@ -16,7 +16,7 @@ const COPY = {
     signup: "Create your account",
     forgot: "Reset your password",
     reset: "Choose a new password",
-    skip: "Skip · Try first",
+    skip: "Skip, try first",
     welcome: "Walks built around you",
     welcomeLine: "Save routes, sync live walks & share stops.",
     forgotStrip: "Forgot your password?",
@@ -31,7 +31,7 @@ const COPY = {
     signup: "יצירת חשבון",
     forgot: "איפוס סיסמה",
     reset: "בחירת סיסמה חדשה",
-    skip: "דלג · נסה קודם",
+    skip: "דלג, נסה קודם",
     welcome: "מסלולים שנבנים סביבך",
     welcomeLine: "שמרו מסלולים, סנכרנו הליכות ושתפו תחנות.",
     forgotStrip: "שכחתם סיסמה?",
@@ -55,7 +55,7 @@ export function AuthScreen({ mode, initialError }: { mode: AuthMode; initialErro
   const strip =
     mode === "forgot" ? { title: t.forgotStrip, line: t.forgotLine } : mode === "reset" ? { title: t.resetStrip, line: t.resetLine } : { title: t.welcome, line: t.welcomeLine };
   return (
-    <main className="min-h-screen w-full bg-cream font-app-sans text-charcoal lg:flex lg:items-center lg:justify-center lg:py-10">
+    <main className="r58 r58-auth min-h-screen w-full bg-cream font-app-sans text-charcoal lg:flex lg:items-center lg:justify-center lg:py-10">
       <div className="mx-auto flex min-h-screen w-full max-w-[440px] flex-col md:max-w-[480px] md:border-x md:border-tk-hair lg:min-h-[600px] lg:max-w-[960px] lg:flex-row lg:overflow-hidden lg:border lg:border-[var(--tk-ctl)] lg:shadow-[0_4px_0_var(--tk-lip)]">
         <header className="relative isolate h-[294px] shrink-0 overflow-hidden bg-cream px-4 pb-4 pt-[max(14px,env(safe-area-inset-top))] lg:h-auto lg:w-1/2 lg:px-6 lg:pb-6 lg:pt-6">
           {/* eslint-disable-next-line @next/next/no-img-element */}

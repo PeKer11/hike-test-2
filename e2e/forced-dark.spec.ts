@@ -26,7 +26,7 @@ test("the cream UI stays light under forced dark mode", async ({ page }) => {
     localStorage.setItem("traike-consent-accepted", "1"); // the consent screen would dim the page
   });
   await page.goto("/app?view=plan");
-  await expect(page.getByRole("button", { name: "Build walking route" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Plan my walk" })).toBeVisible();
   // The opening footsteps cover the page for a moment on a first visit; sample after they are gone.
   await expect(page.getByTestId("splash")).toHaveCount(0);
   // The top of the Plan is the painted header; sample the cream form body below it, at the screen's left edge.

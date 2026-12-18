@@ -132,12 +132,12 @@ export function ExploreList({
                 <span className="block text-[14px] text-charcoal/70">
                   {p.rating !== undefined ? (
                     <>
-                      <StarIcon filled className="inline h-3.5 w-3.5 align-[-2px] text-terra" /> <bdi>{p.rating.toFixed(1)}</bdi> ·{" "}
+                      <StarIcon filled className="inline h-3.5 w-3.5 align-[-2px] text-terra" /> <bdi>{p.rating.toFixed(1)}</bdi>,{" "}
                     </>
                   ) : null}
                   {p.ratingCount ? (
                     <>
-                      <bdi>{p.ratingCount.toLocaleString("en-US")}</bdi> {t.reviews} ·{" "}
+                      <bdi>{p.ratingCount.toLocaleString("en-US")}</bdi> {t.reviews},{" "}
                     </>
                   ) : null}
                   <bdi>{d.n}</bdi> {d.unit}

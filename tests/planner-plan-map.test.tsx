@@ -56,7 +56,7 @@ async function build() {
   await act(async () => {});
   fireEvent.change(screen.getByPlaceholderText("Latitude"), { target: { value: String(A.lat) } });
   fireEvent.change(screen.getByPlaceholderText("Longitude"), { target: { value: String(A.lng) } });
-  fireEvent.click(screen.getByRole("button", { name: "Build walking route" }));
+  fireEvent.click(screen.getByRole("button", { name: "Plan my walk" }));
   await screen.findByRole("button", { name: "Start Walk" });
 }
 

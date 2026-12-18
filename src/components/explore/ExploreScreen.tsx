@@ -300,12 +300,12 @@ function ExploreBody({ lang, center, onClose, onAddToWalk, addedIds = [], route,
               <p className="text-[15px] text-charcoal/70">
                 {selected.rating !== undefined ? (
                   <>
-                    <StarIcon filled className="inline h-4 w-4 align-[-2px] text-terra" /> <bdi>{selected.rating.toFixed(1)}</bdi> ·{" "}
+                    <StarIcon filled className="inline h-4 w-4 align-[-2px] text-terra" /> <bdi>{selected.rating.toFixed(1)}</bdi>,{" "}
                   </>
                 ) : null}
                 {selected.ratingCount ? (
                   <>
-                    <bdi>{selected.ratingCount.toLocaleString("en-US")}</bdi> {t.reviews} ·{" "}
+                    <bdi>{selected.ratingCount.toLocaleString("en-US")}</bdi> {t.reviews},{" "}
                   </>
                 ) : null}
                 <bdi>{distanceLabel(selected.distM, lang, units).n}</bdi> {distanceLabel(selected.distM, lang, units).unit}

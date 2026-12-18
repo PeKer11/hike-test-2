@@ -196,7 +196,7 @@ function fillOrigin(origin: Coordinates = ORIGIN) {
 }
 
 function clickBuild() {
-  fireEvent.click(screen.getByRole("button", { name: "Build walking route" }));
+  fireEvent.click(screen.getByRole("button", { name: "Plan my walk" }));
 }
 
 /** Fill the form, build, and wait for the plan to land on screen. */

@@ -116,7 +116,7 @@ async function startRealWalk() {
   await flush();
   fireEvent.change(screen.getByPlaceholderText("Latitude"), { target: { value: String(ORIGIN.lat) } });
   fireEvent.change(screen.getByPlaceholderText("Longitude"), { target: { value: String(ORIGIN.lng) } });
-  fireEvent.click(screen.getByRole("button", { name: "Build walking route" }));
+  fireEvent.click(screen.getByRole("button", { name: "Plan my walk" }));
   await flush();
   fireEvent.click(screen.getByRole("button", { name: "Start Walk" }));
   await flush();

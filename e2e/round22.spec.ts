@@ -39,7 +39,7 @@ async function buildRoute(page: Page, here = false) {
     await page.getByPlaceholder("Latitude").fill(ORIGIN.lat);
     await page.getByPlaceholder("Longitude").fill(ORIGIN.lng);
   }
-  await page.getByRole("button", { name: "Build walking route" }).click();
+  await page.getByRole("button", { name: "Plan my walk" }).click();
   await expect(page.getByRole("heading", { name: "Your Walk Plan" })).toBeVisible({ timeout: 15_000 });
 }
 

@@ -256,7 +256,7 @@ async function startSimulatedWalk() {
   fireEvent.change(screen.getByPlaceholderText(/^(Longitude|קו אורך)$/), {
     target: { value: String(ORIGIN.lng) },
   });
-  fireEvent.click(screen.getByRole("button", { name: /^(Build walking route|בנה מסלול הליכה)$/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^(Plan my walk|בנה מסלול הליכה)$/ }));
   await flush();
   fireEvent.click(screen.getByLabelText(/Simulate this walk|הדמיית הליכה/));
   fireEvent.click(screen.getByRole("button", { name: /^(Start Walk|התחל הליכה)$/ }));
@@ -343,7 +343,7 @@ describe("the live-walk HUD", () => {
     await flush();
     fireEvent.change(screen.getByPlaceholderText("Latitude"), { target: { value: String(ORIGIN.lat) } });
     fireEvent.change(screen.getByPlaceholderText("Longitude"), { target: { value: String(ORIGIN.lng) } });
-    fireEvent.click(screen.getByRole("button", { name: "Build walking route" }));
+    fireEvent.click(screen.getByRole("button", { name: "Plan my walk" }));
     await flush();
     fireEvent.click(screen.getByLabelText(/Simulate this walk|הדמיית הליכה/));
     fireEvent.click(screen.getByRole("button", { name: "Start Walk" }));
@@ -381,7 +381,7 @@ describe("the openrouteservice credit sits off the map (feedback 2026-11-22, ite
     await flush();
     fireEvent.change(screen.getByPlaceholderText(/^(Latitude|קו רוחב)$/), { target: { value: String(ORIGIN.lat) } });
     fireEvent.change(screen.getByPlaceholderText(/^(Longitude|קו אורך)$/), { target: { value: String(ORIGIN.lng) } });
-    fireEvent.click(screen.getByRole("button", { name: /^(Build walking route|בנה מסלול הליכה)$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Plan my walk|בנה מסלול הליכה)$/ }));
     await flush();
 
     expect(screen.getAllByTestId("ors-credit")).toHaveLength(1);
@@ -473,7 +473,7 @@ describe("ending the walk during a mid-walk rebuild", () => {
 
   function expectWalkEnded() {
     expect(screen.queryByTestId("walk-hud")).toBeNull();
-    expect(screen.getByRole("button", { name: "Build walking route" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Plan my walk" })).toBeTruthy();
   }
 
   it("does not restart the walk when the held rebuild later succeeds", async () => {

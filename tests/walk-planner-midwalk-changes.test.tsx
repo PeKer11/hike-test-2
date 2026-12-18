@@ -173,7 +173,7 @@ async function startSimulatedWalk(opts: { loop?: boolean; hebrew?: boolean } = {
   fireEvent.change(screen.getByPlaceholderText("Latitude"), { target: { value: String(ORIGIN.lat) } });
   fireEvent.change(screen.getByPlaceholderText("Longitude"), { target: { value: String(ORIGIN.lng) } });
   if (opts.loop) fireEvent.change(screen.getByPlaceholderText("Any"), { target: { value: "0" } });
-  fireEvent.click(screen.getByRole("button", { name: "Build walking route" }));
+  fireEvent.click(screen.getByRole("button", { name: "Plan my walk" }));
   await flush();
   fireEvent.click(screen.getByLabelText(/Simulate this walk|הדמיית הליכה/));
   fireEvent.click(screen.getByRole("button", { name: "Start Walk" }));
@@ -293,7 +293,7 @@ describe("P5: a change asked for while an update is running is not lost silently
 
     // A fresh walk. The update that was cut short must not leave its "running" flag behind.
     hangRebuilds = false;
-    fireEvent.click(screen.getByRole("button", { name: "Build walking route" }));
+    fireEvent.click(screen.getByRole("button", { name: "Plan my walk" }));
     await flush();
     fireEvent.click(screen.getByRole("button", { name: "Start Walk" }));
     await flush();

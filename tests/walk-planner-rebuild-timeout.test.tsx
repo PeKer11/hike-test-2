@@ -217,7 +217,7 @@ async function startSimulatedWalk() {
   fireEvent.change(screen.getByPlaceholderText("Longitude"), {
     target: { value: String(ORIGIN.lng) },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Build walking route" }));
+  fireEvent.click(screen.getByRole("button", { name: "Plan my walk" }));
   await flush();
 
   fireEvent.click(screen.getByLabelText(/Simulate this walk|הדמיית הליכה/));

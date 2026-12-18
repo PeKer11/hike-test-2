@@ -127,7 +127,7 @@ test("a walker fills in the form and gets a plan back", async ({ page }) => {
   await page.locator('input[type="number"][min="0.5"][max="10"]').fill("1.5");
   await page.getByRole("button", { name: "Landmarks" }).click();
 
-  await page.getByRole("button", { name: "Build walking route" }).click();
+  await page.getByRole("button", { name: "Plan my walk" }).click();
 
   // Real Overpass + ORS is several round trips; the stub answers instantly.
   await expect(page.getByRole("heading", { name: "Your Walk Plan" })).toBeVisible(

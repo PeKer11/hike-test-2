@@ -33,7 +33,7 @@ describe("the sign-in frame", () => {
       render(<AuthScreen mode={mode} />);
       expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(heading);
       // The guide strip, the skip link and the appearance toggle are in every one.
-      expect(screen.getByText("Skip · Try first")).toBeTruthy();
+      expect(screen.getByText("Skip, try first")).toBeTruthy();
       expect(screen.getByText("Appearance")).toBeTruthy();
       expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeTruthy();
       await waitFor(() => expect(screen.getByRole("button", { name: /Continue|Create account|Send reset link|Save password/ })).toBeTruthy());

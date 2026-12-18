@@ -99,7 +99,7 @@ test("Start Walk fills the phone screen with the map and keeps the HUD out of th
   await openMore(page);
   await page.getByPlaceholder("Latitude").fill(ORIGIN.lat);
   await page.getByPlaceholder("Longitude").fill(ORIGIN.lng);
-  await page.getByRole("button", { name: "Build walking route" }).click();
+  await page.getByRole("button", { name: "Plan my walk" }).click();
   await expect(page.getByRole("heading", { name: "Your Walk Plan" })).toBeVisible({
     timeout: 15_000,
   });
@@ -173,7 +173,7 @@ test("the OSM attribution stays above the HUD while an alert card is showing", a
   await openMore(page);
   await page.getByPlaceholder("Latitude").fill(ORIGIN.lat);
   await page.getByPlaceholder("Longitude").fill(ORIGIN.lng);
-  await page.getByRole("button", { name: "Build walking route" }).click();
+  await page.getByRole("button", { name: "Plan my walk" }).click();
   await expect(page.getByRole("heading", { name: "Your Walk Plan" })).toBeVisible({
     timeout: 15_000,
   });
@@ -232,7 +232,7 @@ test("the direction options sheet stays out of the account-pill corner and above
   await openMore(page);
   await page.getByPlaceholder("Latitude").fill(ORIGIN.lat);
   await page.getByPlaceholder("Longitude").fill(ORIGIN.lng);
-  await page.getByRole("button", { name: "Build walking route" }).click();
+  await page.getByRole("button", { name: "Plan my walk" }).click();
   await expect(page.getByRole("heading", { name: "Your Walk Plan" })).toBeVisible({
     timeout: 15_000,
   });
@@ -295,7 +295,7 @@ test("the off-route card is centred in the map area, wide, with tall actions", a
   await openMore(page);
   await page.getByPlaceholder("Latitude").fill(ORIGIN.lat);
   await page.getByPlaceholder("Longitude").fill(ORIGIN.lng);
-  await page.getByRole("button", { name: "Build walking route" }).click();
+  await page.getByRole("button", { name: "Plan my walk" }).click();
   await expect(page.getByRole("heading", { name: "Your Walk Plan" })).toBeVisible({ timeout: 15_000 });
   await page.getByLabel(/Simulate this walk/).check();
   await page.getByRole("button", { name: "Start Walk" }).click();

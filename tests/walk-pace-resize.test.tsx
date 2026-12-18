@@ -64,7 +64,7 @@ async function startSimulatedWalk(minutes?: string) {
   fireEvent.change(screen.getByPlaceholderText(/^(Latitude|קו רוחב)$/), { target: { value: String(ORIGIN.lat) } });
   fireEvent.change(screen.getByPlaceholderText(/^(Longitude|קו אורך)$/), { target: { value: String(ORIGIN.lng) } });
   if (minutes) fireEvent.change(document.querySelector('input[type="number"][min="15"]') as HTMLInputElement, { target: { value: minutes } });
-  fireEvent.click(screen.getByRole("button", { name: /^(Build walking route|בנה מסלול הליכה)$/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^(Plan my walk|בנה מסלול הליכה)$/ }));
   await flush();
   fireEvent.click(screen.getByLabelText(/Simulate this walk|הדמיית הליכה/));
   fireEvent.click(screen.getByRole("button", { name: /^(Start Walk|התחל הליכה)$/ }));

@@ -20,7 +20,7 @@ test("the planner is public and the auth-backed surfaces stay quiet", async ({
   expect(response?.status()).toBe(200);
   expect(new URL(page.url()).pathname).toBe("/app");
   await expect(
-    page.getByRole("button", { name: "Build walking route" }),
+    page.getByRole("button", { name: "Plan my walk" }),
   ).toBeEnabled();
 
   // Nothing is remembered about a visitor who isn't anyone, so the panel that

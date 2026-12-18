@@ -103,7 +103,7 @@ async function startSimulatedWalk() {
   await flush();
   fireEvent.change(screen.getByPlaceholderText("Latitude"), { target: { value: String(ORIGIN.lat) } });
   fireEvent.change(screen.getByPlaceholderText("Longitude"), { target: { value: String(ORIGIN.lng) } });
-  fireEvent.click(screen.getByRole("button", { name: "Build walking route" }));
+  fireEvent.click(screen.getByRole("button", { name: "Plan my walk" }));
   await flush();
   fireEvent.click(screen.getByLabelText(/Simulate this walk|הדמיית הליכה/));
   fireEvent.click(screen.getByRole("button", { name: "Start Walk" }));
@@ -380,7 +380,7 @@ describe("'I need half an hour' (round 5)", () => {
     await flush();
     fireEvent.change(screen.getByPlaceholderText(/Latitude|קו רוחב/), { target: { value: String(ORIGIN.lat) } });
     fireEvent.change(screen.getByPlaceholderText(/Longitude|קו אורך/), { target: { value: String(ORIGIN.lng) } });
-    fireEvent.click(screen.getByRole("button", { name: /Build walking route|בנה מסלול הליכה/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Plan my walk|בנה מסלול הליכה/ }));
     await flush();
     fireEvent.click(screen.getByLabelText(/Simulate this walk|הדמיית הליכה/));
     fireEvent.click(screen.getByRole("button", { name: /Start Walk|התחל הליכה/ }));

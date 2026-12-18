@@ -8,6 +8,7 @@ import { Button, LoadingSpinner } from "@/components/ui";
 import { PLAN_COPY, VIBES, PACE_LABELS, CATEGORY_LABELS_PLAN, type PlanLang } from "@/components/route/plan-copy";
 import { ArrowIcon } from "@/components/ui/icons";
 import { SegRow } from "@/components/ui/SegRow";
+import { R58Icon } from "@/components/ui/r58-icons";
 import { BTN, CTRL_BOX, chipCell } from "@/components/ui/panel-style";
 import { StandingFactsPanel } from "@/components/StandingFactsPanel";
 import { WalkSettingsPanel } from "@/components/WalkSettingsPanel";
@@ -445,14 +446,14 @@ export function WalkCompanionPanel({
       {!chatOnly && (
         <>
           <div className={BLOCK}>
-            <span className={`${LABEL} mb-2`}>{t.vibeLabel}</span>
-            <div role="group" aria-label={t.vibeLabel} className="flex flex-wrap gap-[7px]">
+            <h2 className="r58-guesth">{t.hostHello}</h2>
+            <div role="group" aria-label={t.vibeLabel} className="r58-ideas">
               {VIBES.map((v) => {
                 const on = vibes.includes(v.id);
                 return (
-                  <button key={v.id} type="button" aria-pressed={on} onClick={() => toggleVibe(v.id)} className={`tk-chip !justify-start !pe-3 !ps-[6px] ${on ? "is-on" : ""}`}>
+                  <button key={v.id} type="button" aria-pressed={on} onClick={() => toggleVibe(v.id)} className="r58-idea">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={v.image} alt="" width={30} height={30} className="h-[30px] w-[30px] flex-none rounded-[4px] bg-tk-bar object-cover" />
+                    <img src={v.image} alt="" width={36} height={36} className="r58-ideaimg" />
                     <span>{v[lang]}</span>
                   </button>
                 );
@@ -463,7 +464,7 @@ export function WalkCompanionPanel({
           {promptSlot}
 
           <div className={BLOCK}>
-            <span className={`${LABEL} mb-2`}>{t.timeLabel}</span>
+            <span className={`${LABEL} mb-2`}>{t.timeQuestion}</span>
             <SegRow
               label={t.timeLabel}
               value={timePreset}
@@ -477,11 +478,20 @@ export function WalkCompanionPanel({
             />
           </div>
 
-          <details ref={moreRef} open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)} className="border-b border-tk-hair [&>summary::-webkit-details-marker]:hidden">
-            <summary className="tk-bar !border-0 cursor-pointer list-none !text-[14px]">
-              <span>{t.moreOptions}</span>
-              <span aria-hidden>{moreOpen ? "−" : "+"}</span>
+          <details ref={moreRef} open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)} className="r58-guestmore [&>summary::-webkit-details-marker]:hidden">
+            <summary className="r58-line r58-morerow">
+              <R58Icon name="tune" />
+              <span className="grow">{t.moreOptions}</span>
+              <R58Icon name="next" size="sm" className="r58-fwd mute" />
             </summary>
+            <div className="r58-overlay" dir={lang === "he" ? "rtl" : "ltr"}>
+              <button type="button" tabIndex={-1} aria-label={lang === "he" ? "סגירה" : "Close"} className="r58-scrim" onClick={() => setMoreOpen(false)} />
+              <section className="r58-sheet" role="dialog" aria-label={t.advanced}>
+                <span className="grip" aria-hidden />
+                <div className="sheetHead">
+                  <h2>{t.advanced}</h2>
+                  <button type="button" aria-label={lang === "he" ? "סגירה" : "Close"} className="r58-round" onClick={() => setMoreOpen(false)}><R58Icon name="close" /></button>
+                </div>
             <div className="space-y-4 px-4 py-3">
               {/* Location */}
               <div className="space-y-2">
@@ -582,6 +592,9 @@ export function WalkCompanionPanel({
             <WalkSettingsPanel settings={walkSettings} onChange={onWalkSettingsChange} lang={lang} />
             <StandingFactsPanel isSignedIn={isSignedIn} learnPreferences={walkSettings.preferenceLearningEnabled} lang={lang} />
             {moreSlot}
+                <button type="button" className="r58-primary" onClick={() => setMoreOpen(false)}>{lang === "he" ? "סיום" : "Done"}</button>
+              </section>
+            </div>
           </details>
         </>
       )}
