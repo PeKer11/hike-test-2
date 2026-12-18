@@ -26,12 +26,12 @@ import { BTN_ALT_SM, SEG_WRAP, segCell } from "@/components/ui/panel-style";
 
 // The two directions read as one setting with two halves, so they render as a
 // pair rather than as two unrelated rows scattered through the panel.
-const PACE_SETTINGS: { key: "slowPaceMode" | "fastPaceMode"; label: string; he: string }[] = [
+export const PACE_SETTINGS: { key: "slowPaceMode" | "fastPaceMode"; label: string; he: string }[] = [
   { key: "slowPaceMode", label: "When I fall behind", he: "כשאני מאחר" },
   { key: "fastPaceMode", label: "When I'm ahead", he: "כשאני מקדים" },
 ];
 
-const PACE_MODE_LABELS: { value: PaceResponseMode; text: string; he: string }[] = [
+export const PACE_MODE_LABELS: { value: PaceResponseMode; text: string; he: string }[] = [
   { value: "auto", text: "Reshape the walk", he: "לעצב מחדש את המסלול" },
   { value: "ask", text: "Ask me first", he: "לשאול אותי קודם" },
   { value: "off", text: "Leave it alone", he: "להשאיר כמו שזה" },
@@ -40,14 +40,14 @@ const PACE_MODE_LABELS: { value: PaceResponseMode; text: string; he: string }[] 
 // Same three answers as the pace rows, worded for the situation they answer:
 // off route, "reshape the walk" would read as an offer to change the plan when
 // what is actually on offer is redrawing the same plan to reach the walker.
-const DEVIATION_MODE_LABELS: { value: DeviationResponseMode; text: string; he: string }[] = [
+export const DEVIATION_MODE_LABELS: { value: DeviationResponseMode; text: string; he: string }[] = [
   { value: "auto", text: "Redraw from here", he: "לצייר מחדש מכאן" },
   { value: "ask", text: "Ask me first", he: "לשאול אותי קודם" },
   { value: "off", text: "Leave it alone", he: "להשאיר כמו שזה" },
 ];
 
 /** Hebrew for the panel's own words; English stays inline (tests and the live-walk sheet read it). */
-const HE = {
+export const HE = {
   title: "הגדרות הליכה",
   paceTitle: "אם הקצב שלי משתנה",
   behind: "כשאני מאחר",

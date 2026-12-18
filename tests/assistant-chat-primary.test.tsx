@@ -105,18 +105,31 @@ describe("the remembered attraction types", () => {
     expect(puts).toEqual([]);
   });
 
-  it("saves the switch and the choice from the preferences", async () => {
-    const { puts } = await render_({ types: ["viewpoints"], strict: false });
-    fireEvent.click(screen.getByTestId("more-open"));
-    fireEvent.click((await screen.findByRole("button", { name: "העדפות והגדרות הליכה" })));
+  // Round 58: the attraction types live on the walk settings page (Planning defaults), not in the + sheet.
+  it("saves the switch and the choice from the walk settings page", async () => {
+    const puts: Array<Record<string, unknown>> = [];
+    let saved = { types: ["viewpoints"], strict: false, available: true };
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/assistant/focus") {
+        if (init?.method === "PUT") {
+          const body = JSON.parse(String(init.body));
+          puts.push(body);
+          saved = { ...saved, ...body };
+        }
+        return new Response(JSON.stringify(saved));
+      }
+      return new Response("{}");
+    }));
+    const { PrefsPage } = await import("@/components/PrefsPage");
+    const { DEFAULT_WALK_SETTINGS } = await import("@/lib/types/walk-settings");
+    render(<PrefsPage settings={DEFAULT_WALK_SETTINGS} onChange={() => {}} lang="he" />);
+    const strict = await screen.findByRole("switch", { name: /רק הסוגים האלה/ });
     await act(async () => {
-      fireEvent.click(screen.getByRole("switch"));
+      fireEvent.click(strict);
     });
-    expect(screen.getByTestId("focus-pill").textContent).toContain("רק: תצפיות ונוף");
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "לשכוח את הבחירה" }));
     });
     expect(puts).toEqual([{ strict: true }, { types: [] }]);
-    expect(screen.queryByTestId("focus-pill")).toBeNull();
   });
 });

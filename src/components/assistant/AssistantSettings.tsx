@@ -48,7 +48,7 @@ export const MODEL_COPY = {
   },
 } as const;
 
-const KINDS: Array<{ key: string; label: string; he: string }> = [
+export const KINDS: Array<{ key: string; label: string; he: string }> = [
   { key: "landmark", label: "Landmarks", he: "אתרים" },
   { key: "museum", label: "Museums", he: "מוזיאונים" },
   { key: "park", label: "Parks", he: "פארקים" },
@@ -60,7 +60,7 @@ const KINDS: Array<{ key: string; label: string; he: string }> = [
   { key: "shopping", label: "Shopping", he: "קניות" },
 ];
 
-const COPY = {
+export const COPY = {
   en: { hint: "Used when you do not say otherwise. Leave a box empty for no limit.", noLimit: "No limit", pace: "Walking pace", notSure: "Not sure", like: "What I like (for “surprise me”)", less: "Less", normal: "Normal", more: "More", soft: "A soft lean, not a filter: I still mix in other kinds and learn from the walks you take." },
   he: { hint: "בשימוש כשלא אומרים אחרת. תיבה ריקה היא ללא הגבלה.", noLimit: "ללא הגבלה", pace: "קצב הליכה", notSure: "לא בטוח", like: "מה אני אוהב (ל״הפתיעו אותי״)", less: "פחות", normal: "רגיל", more: "יותר", soft: "נטייה עדינה, לא מסנן: אני עדיין משלב סוגים אחרים ולומד מההליכות שלכם." },
 } as const;
@@ -123,7 +123,7 @@ const FOCUS_COPY = {
 } as const;
 
 /** The remembered attraction types, kept in the account (unlike the rest of these preferences). */
-function FocusBlock({ focus, onSave, lang }: { focus: RememberedFocus; onSave: (change: { types?: FocusType[]; strict?: boolean }) => Promise<boolean>; lang: AssistantLang }) {
+export function FocusBlock({ focus, onSave, lang }: { focus: RememberedFocus; onSave: (change: { types?: FocusType[]; strict?: boolean }) => Promise<boolean>; lang: AssistantLang }) {
   const t = FOCUS_COPY[lang];
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);

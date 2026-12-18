@@ -29,6 +29,7 @@ const T = {
     anyDistance: "Any",
     roundTrip: "Enter 0 to finish where you started.",
     fullPlanner: "Full planner",
+    walkSettings: "Walk settings",
     done: "Done",
   },
   he: {
@@ -52,6 +53,7 @@ const T = {
     anyDistance: "כל מרחק",
     roundTrip: "למסלול מעגלי הזינו 0 במרחק הסיום.",
     fullPlanner: "תכנון מלא",
+    walkSettings: "הגדרות הליכה",
     done: "סיום",
   },
 } as const;
@@ -126,7 +128,7 @@ function NumberLine({ label, value, placeholder, onChange, step }: { label: stri
 }
 
 /** The design's Advanced planning sheet, wired to the chat's standing answers (the same values the gear menu and the limits box keep). */
-export function AdvancedSheet({ open, onClose, lang, defaults, onChange, startLabel, onStart, onFullPlanner }: { open: boolean; onClose: () => void; lang: AssistantLang; defaults: AssistantDefaults; onChange: (patch: Partial<AssistantDefaults>) => void; startLabel: string; onStart: () => void; onFullPlanner?: () => void }) {
+export function AdvancedSheet({ open, onClose, lang, defaults, onChange, startLabel, onStart, onFullPlanner, onWalkSettings }: { open: boolean; onClose: () => void; lang: AssistantLang; defaults: AssistantDefaults; onChange: (patch: Partial<AssistantDefaults>) => void; startLabel: string; onStart: () => void; onFullPlanner?: () => void; onWalkSettings?: () => void }) {
   const t = T[lang];
   const pace = defaults.paceMinPerKm;
   const preset = PACE_PRESETS.find((p) => p.value === pace);
@@ -160,11 +162,10 @@ export function AdvancedSheet({ open, onClose, lang, defaults, onChange, startLa
         <NumberLine label={t.maxWalk} value={defaults.maxWalkKm} placeholder={t.noLimit} onChange={(n) => onChange({ maxWalkKm: n && n > 0 ? n : undefined })} step={0.5} />
       </div>
       <p className="bodyText r58-quiet">{t.roundTrip}</p>
-      {onFullPlanner ? (
-        <Group icons>
-          <Line icon="tune" label={t.fullPlanner} onClick={() => { onClose(); onFullPlanner(); }} />
-        </Group>
-      ) : null}
+      <Group icons>
+        {onWalkSettings ? <Line icon="walk" label={t.walkSettings} onClick={() => { onClose(); onWalkSettings(); }} /> : null}
+        {onFullPlanner ? <Line icon="tune" label={t.fullPlanner} onClick={() => { onClose(); onFullPlanner(); }} /> : null}
+      </Group>
       <button type="button" className="r58-primary" onClick={onClose}>{t.done}</button>
     </Sheet>
   );

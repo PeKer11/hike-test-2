@@ -72,12 +72,12 @@ describe("the model choice by the message box", () => {
     expect(JSON.parse(localStorage.getItem("traike.assistantDefaults.v1") ?? "{}")).toMatchObject({ model: "regular", depth: "fast" });
   });
 
-  it("Preferences no longer repeats the model chips", async () => {
+  it("the + sheet shows the model as a row and Preferences as a link, with no model chips in it", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ types: [], strict: false, available: false }), { status: 200 })));
     render(<AssistantChat {...props} />);
     fireEvent.click(screen.getByTestId("more-open"));
-    fireEvent.click((await screen.findByRole("button", { name: "Preferences and walk settings" })));
-    await screen.findByTestId("street-settings");
+    expect(await screen.findByTestId("more-model")).toBeTruthy();
+    expect(screen.getByTestId("more-prefs")).toBeTruthy();
     expect(screen.queryByTestId("model-settings")).toBeNull();
   });
 });

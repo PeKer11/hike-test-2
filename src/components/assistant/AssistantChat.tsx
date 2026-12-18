@@ -1610,7 +1610,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
                 </MoreRow>
               ) : null}
               {moreSettingsTail?.(closeMore)}
-              <MoreRow icon={<R58Icon name="walk" />} label={t.prefsAndWalk} chevron={!prefsOpen} expanded={prefsOpen} onClick={() => setPrefsOpen((v) => !v)} />
+              <MoreRow icon={<R58Icon name="walk" />} label={t.prefsAndWalk} chevron testId="more-prefs" onClick={() => { closeMore(); window.history.pushState(null, "", "/app?view=me&page=walk"); }} />
               {prefsOpen ? (
                 <div className="tk-more-panel space-y-3">
                   <AssistantSettings defaults={defaults} onChange={setDefaults} lang={lang} focus={focusMemory.memory} onFocusSave={saveFocus} />
@@ -1621,7 +1621,7 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
           </MoreSheet>
           <ChatsSheet open={chatsSheet} onClose={() => setChatsSheet(false)} lang={lang} chats={chats} chatId={chatId} onOpenChat={(id) => { void openChat(id); closeMore(); }} onDeleteChat={(id) => void deleteChat(id)} onNewChat={() => { newChat(); closeMore(); }} />
           <ModelSheet open={modelSheet} onClose={() => setModelSheet(false)} lang={lang} defaults={defaults} onChange={setDefaults} />
-          <AdvancedSheet open={advancedSheet} onClose={() => setAdvancedSheet(false)} lang={lang} defaults={defaults} onChange={setDefaults} startLabel={originIsHere || !origin ? (lang === "he" ? "המיקום שלי" : "My location") : (lang === "he" ? "הנקודה שבחרת" : "The point you chose")} onStart={() => { setAdvancedSheet(false); closeMore(); setStartOpen(true); }} onFullPlanner={onFullPlanner ? () => { closeMore(); onFullPlanner(); } : undefined} />
+          <AdvancedSheet open={advancedSheet} onClose={() => setAdvancedSheet(false)} lang={lang} defaults={defaults} onChange={setDefaults} startLabel={originIsHere || !origin ? (lang === "he" ? "המיקום שלי" : "My location") : (lang === "he" ? "הנקודה שבחרת" : "The point you chose")} onStart={() => { setAdvancedSheet(false); closeMore(); setStartOpen(true); }} onFullPlanner={onFullPlanner ? () => { closeMore(); onFullPlanner(); } : undefined} onWalkSettings={() => { setAdvancedSheet(false); closeMore(); window.history.pushState(null, "", "/app?view=me&page=walk"); }} />
           </>
         ) : null}
         </div>

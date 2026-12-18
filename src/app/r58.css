@@ -476,3 +476,25 @@ div.r58-tkhit { cursor: default; }
 .r58-detailmap { position: relative; margin: 0 16px; height: 220px; overflow: hidden; border-radius: 20px; }
 .r58-detailmap > * { height: 100%; width: 100%; }
 .r58-detailmap .r58-mini { height: 130px; width: auto; margin: 45px auto; display: block; }
+
+/* ---- Me, walk settings page, sheets (design profile / prefs) ---------------------------------------------------------- */
+.r58-me, .r58-inner { background: var(--page) !important; color: var(--ink); }
+.r58-me .r36-col, .r58-inner .r36-col { max-width: 560px; margin-inline: auto; padding: 0 20px 140px; }
+.r58-me .r36-col > .r33-top, .r58-me .r36-col > .r35-planhead { margin-inline: -20px; }
+.r58-whoami { display: flex; align-items: center; gap: 14px; margin: 8px 4px 22px; }
+.r58-whoami h1 { font-size: var(--title); line-height: 1.2; font-weight: 700; }
+.r58-initial { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 50%; background: var(--shell); color: #fff; font-size: var(--section); font-weight: 700; }
+.r58-me .r58-group { margin-top: 0; }
+.r58-me .r58-title { margin-top: 24px; }
+.r58-me .r58-line .grow .block { display: block; }
+.r58-confirm { padding: 12px 0; }
+.r58-signout { display: flex; justify-content: center; margin-top: 18px; }
+.r58-signout .r36-out { border: 0; background: none; color: var(--ink); font-size: var(--body); font-weight: 600; min-height: 44px; }
+.r58-headrow { display: flex; align-items: center; height: 60px; margin-top: env(safe-area-inset-top, 0px); }
+.r58-prefs h1 { font-size: var(--title); line-height: 1.2; font-weight: 700; margin: 4px 4px 4px; }
+.r58-prefs .r58-title { margin-top: 24px; }
+.r58-prefnote { margin: 6px 4px 8px; line-height: 1.4; }
+.r58-prefs .r58-line .r58-field { width: 88px; }
+.r58-focusblock { margin-top: 12px; padding: 12px; background: var(--card); border-radius: 20px; box-shadow: var(--cardlift); }
+.r58-credits p { line-height: 1.55; margin-bottom: 12px; font-size: var(--body); }
+.r58-sheet .r36-credits a, .r58-credits a { text-decoration: none; }

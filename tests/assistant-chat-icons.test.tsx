@@ -39,8 +39,9 @@ describe("the assistant chat icons", () => {
     expect(button.textContent).toBe("Preferences and walk settings");
     expect(button.querySelector("svg")).not.toBeNull(); // the round-58 line icon
     expect(button.querySelector("svg[fill=currentColor]")).toBeNull(); // the old gear was a filled polygon
+    // Round 58: the row leads to the walk settings page.
     fireEvent.click(button);
-    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(window.location.search).toContain("page=walk");
   });
 
   it("says Preferences in Hebrew too", async () => {

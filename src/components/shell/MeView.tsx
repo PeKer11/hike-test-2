@@ -1,9 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { LogoutButton } from "@/components/auth/LogoutButton";
+import { Group, GroupTitle, Line, Meta, Sheet, Switcher } from "@/components/ui/r58";
+import { R58Icon, type R58IconName } from "@/components/ui/r58-icons";
+import { PrefsPage } from "@/components/PrefsPage";
 import { PhotoCredits } from "@/components/shell/PhotoCredits";
 import { PlanTopBar } from "@/components/shell/PlanTopBar";
 import { SocialMeCards } from "@/components/social/SocialMeCards";
@@ -136,7 +140,8 @@ export function MeView({
   const [name, setName] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [walkCount, setWalkCount] = useState<number | null>(null);
-  const [page, setPage] = useState<InnerPage>(null);
+  const initialPage = useSearchParams()?.get("page") === "walk" ? "walk" : null;
+  const [page, setPage] = useState<InnerPage>(initialPage);
   useBackToClose(page !== null, () => setPage(null), "traikeMePage");
   const theme = useResolvedTheme();
 
@@ -181,123 +186,89 @@ export function MeView({
   };
 
   const initials = (name ?? email) ? (name ?? email ?? "").trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join("") : "";
-  const row = (icon: React.ReactNode, label: React.ReactNode, end?: React.ReactNode) => (
-    <>
-      <span className="si">{icon}</span>
-      <span className="t">{label}</span>
-      {end}
-    </>
-  );
-  const innerTitle = page === "walk" ? t.walkSettings : page === "memory" ? t.remembers : t.credits;
-
+  const openCredits = page === "credits";
+  const openMemory = page === "memory";
+  const dir = lang === "he" ? "rtl" : "ltr";
+  const closeSheet = () => window.history.back();
+  const lineLink = (icon: R58IconName, label: React.ReactNode, onClick: () => void, testId?: string) => <Line icon={icon} label={label} onClick={onClick} testId={testId} />;
   return (
-    <div dir={lang === "he" ? "rtl" : "ltr"} className="tk-me r36-me fixed inset-0 z-[900] overflow-y-auto font-app-sans lg:start-[72px]">
+    <div dir={dir} className="tk-me r36-me r58 r58-me fixed inset-0 z-[900] overflow-y-auto font-app-sans lg:start-[72px]">
       <div className="r36-col">
         <PlanTopBar lang={lang} onCity={() => window.history.pushState(null, "", "/app?view=plan")} />
-        <div className="r36-who">
-          <span aria-hidden className="r36-ava">{initials || <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></svg>}</span>
-          <span className="r36-nm">
-            <b>{name ?? t.title}</b>
-            {walkCount !== null ? <span><em>{walkCount}</em> {t.walks}</span> : null}
-          </span>
+        <div className="r58-whoami">
+          <span aria-hidden className="r58-initial">{initials || <R58Icon name="user" />}</span>
+          <div>
+            <h1>{name ?? t.title}</h1>
+            {walkCount !== null ? <Meta items={[<><bdi>{walkCount}</bdi> {t.walks}</>]} /> : null}
+          </div>
         </div>
+        <Group icons>
+          <Line icon="globe" label={t.language} tail={<Switcher label={t.language} value={(settings?.uiLanguage === "auto" || !settings ? lang : settings.uiLanguage) as "en" | "he"} onChange={(id) => bridge.setSettings({ uiLanguage: id })} items={[{ id: "he", label: "עברית" }, { id: "en", label: "EN" }]} />} />
+          <Line icon={theme === "dark" ? "moon" : "sun"} label={t.dayNight} tail={<Switcher label={t.dayNight} value={theme} onChange={(id) => setChoice(id)} items={[{ id: "light", label: t.themeLabels.light }, { id: "dark", label: t.themeLabels.dark }]} />} />
+          {suggestedPace ? <Line icon="clock" label={<><span className="block">{t.pace}</span><span className="r58-quiet">{t.paceLine}</span></>} value={<><bdi>{Number(convertPace(suggestedPace, units).toFixed(1))}</bdi> {paceUnitLabel(lang, units)}</>} /> : null}
+          <Line icon="rule" label={t.units} tail={<Switcher label={t.units} value={units} onChange={setUnits} items={[{ id: "km", label: t.unitsKm }, { id: "miles", label: t.unitsMiles }]} />} />
+        </Group>
 
-        <div className="r36-grp">
-          <div className="r36-card">
-            <div className="r36-row">
-              {row(<Ico d={IC.globe} />, t.language, (
-                <Seg label={t.language} value={(settings?.uiLanguage === "auto" || !settings ? lang : settings.uiLanguage) as "en" | "he"} onChange={(id) => bridge.setSettings({ uiLanguage: id })} items={[{ id: "he", label: "עברית" }, { id: "en", label: "EN" }]} />
-              ))}
-            </div>
-            <div className="r36-row">
-              {row(<Ico d={IC.moon} />, t.dayNight, (
-                <Seg label={t.dayNight} value={theme} onChange={(id) => setChoice(id)} items={[{ id: "light", label: t.themeLabels.light }, { id: "dark", label: t.themeLabels.dark }]} />
-              ))}
-            </div>
-            {suggestedPace ? (
-              <div className="r36-row">
-                {row(<Ico d={IC.pace} />, <><span className="block">{t.pace}</span><span className="r36-sub">{t.paceLine}</span></>, <span className="v"><bdi>{Number(convertPace(suggestedPace, units).toFixed(1))}</bdi> {paceUnitLabel(lang, units)}</span>)}
+        <GroupTitle>{t.walking}</GroupTitle>
+        <Group icons>
+          {settings ? lineLink("tune", t.walkSettings, () => setPage("walk"), "me-walk-settings") : null}
+          {lineLink("save", t.remembers, () => setPage("memory"), "me-memory")}
+        </Group>
+
+        <GroupTitle>{t.account}</GroupTitle>
+        <Group icons>
+          {signedIn && email ? <Line icon="mail" label={<bdi dir="ltr" className="r36-mail">{email}</bdi>} /> : null}
+          {signedIn ? <Link href="/forgot-password" className="r58-line" data-testid="me-change-password"><R58Icon name="key" /><span className="grow">{t.changePassword}</span><R58Icon name="next" size="sm" className="r58-fwd mute" /></Link> : null}
+          {lineLink("info", t.credits, () => setPage("credits"), "me-credits")}
+          {confirming ? (
+            <div className="r36-confirm r58-confirm">
+              <p>{t.refreshLive}</p>
+              <div className="flex gap-2">
+                <button type="button" onClick={refresh} className="r58-primary">{t.refreshConfirm}</button>
+                <button type="button" onClick={() => setConfirming(false)} className="r58-chipbtn">{t.cancel}</button>
               </div>
-            ) : null}
-            <div className="r36-row">
-              {row(<Ico d={IC.rul} />, t.units, <Seg label={t.units} value={units} onChange={setUnits} items={[{ id: "km", label: t.unitsKm }, { id: "miles", label: t.unitsMiles }]} />)}
             </div>
-          </div>
-        </div>
-
-        {(
-          <div className="r36-grp">
-            <h2>{t.walking}</h2>
-            <div className="r36-card">
-              {settings ? (
-                <button type="button" className="r36-row" onClick={() => setPage("walk")}>{row(<Ico d={IC.sl} />, t.walkSettings, <span className="v"><Chev /></span>)}</button>
-              ) : null}
-              <button type="button" className="r36-row" onClick={() => setPage("memory")}>{row(<Ico d={IC.mem} />, t.remembers, <span className="v"><Chev /></span>)}</button>
-            </div>
-          </div>
-        )}
-
-        <div className="r36-grp">
-          <h2>{t.account}</h2>
-          <div className="r36-card">
-            {signedIn && email ? <div className="r36-row">{row(<Ico d={IC.mail} />, <bdi dir="ltr" className="r36-mail">{email}</bdi>)}</div> : null}
-            {signedIn ? (
-              <Link href="/forgot-password" className="r36-row">{row(<Ico d={IC.key} />, t.changePassword, <span className="v"><Chev /></span>)}</Link>
-            ) : null}
-            <button type="button" className="r36-row" onClick={() => setPage("credits")}>{row(<Ico d={IC.info} />, t.credits, <span className="v"><Chev /></span>)}</button>
-            {confirming ? (
-              <div className="r36-confirm">
-                <p>{t.refreshLive}</p>
-                <div className="flex gap-2">
-                  <button type="button" onClick={refresh} className={PRIMARY}>{t.refreshConfirm}</button>
-                  <button type="button" onClick={() => setConfirming(false)} className={BTN_ALT}>{t.cancel}</button>
-                </div>
-              </div>
-            ) : (
-              <button type="button" className="r36-row" onClick={refresh}>{row(<Ico d={IC.ref} />, t.refresh)}</button>
-            )}
-          </div>
-        </div>
-
-        <SocialMeCards lang={lang} signedIn={signedIn} />
-
-        <div className="r36-grp">
-          {signedIn ? (
-            <div className="r36-card"><LogoutButton className="r36-out" labels={t.logout} /></div>
           ) : (
-            <div className="flex justify-center"><Link href="/login" className="tk-start-pill no-underline">{t.logIn}</Link></div>
+            lineLink("refresh", t.refresh, refresh)
           )}
+        </Group>
+        <SocialMeCards lang={lang} signedIn={signedIn} />
+        <div className="r58-signout">
+          {signedIn ? <LogoutButton className="r58-plain r36-out" labels={t.logout} /> : <Link href="/login" className="r58-primary">{t.logIn}</Link>}
         </div>
       </div>
 
-      {page ? (
-        <div className="r36-inner fixed inset-0 z-[910] overflow-y-auto lg:start-[72px]" dir={lang === "he" ? "rtl" : "ltr"} role="dialog" aria-label={innerTitle}>
+      {page === "walk" && settings ? (
+        <div className="r36-inner r58-inner fixed inset-0 z-[910] overflow-y-auto lg:start-[72px]" dir={dir} role="dialog" aria-label={t.walkSettings}>
           <div className="r36-col">
-            <div className="r36-ih">
-              <button type="button" aria-label={t.back} onClick={() => window.history.back()} className="r36-back">
-                <svg aria-hidden width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" className="rtl:-scale-x-100"><path d="M15 5l-7 7 7 7" /></svg>
+            <div className="r58-headrow">
+              <button type="button" className="r58-plain" aria-label={t.back} onClick={() => window.history.back()} data-testid="me-back">
+                <R58Icon name="next" size="sm" className="r58-back" />
+                {lang === "he" ? "פרופיל" : "Me"}
               </button>
-              <h1>{innerTitle}</h1>
             </div>
-            {page === "walk" && settings ? <WalkSettingsPanel settings={settings} onChange={(next) => bridge.setSettings(next)} lang={lang} defaultOpen /> : null}
-            {page === "memory" ? <section aria-label={t.remembers}><StandingFactsPanel isSignedIn={signedIn} learnPreferences={settings?.preferenceLearningEnabled ?? false} lang={lang} defaultOpen /></section> : null}
-            {page === "credits" ? (
-              <section aria-label={t.credits} className="r36-credits">
-                <p>
-                  {lang === "he" ? (
-                    <>
-                מסלולים: © <bdi>openrouteservice</bdi> מאת <bdi>HeiGIT</bdi> | נתונים מ-<bdi>OpenStreetMap</bdi>, © תורמי <bdi>OpenStreetMap</bdi>. מזג אוויר: <bdi className="whitespace-nowrap">Open-Meteo</bdi>. מפות: <bdi>Google</bdi>.
-                    </>
-                  ) : (
-                    "Route: © openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors. Weather: Open-Meteo. Maps: Google."
-                  )}
-                </p>
-                <PhotoCredits lang={lang} />
-              </section>
-            ) : null}
+            <PrefsPage settings={settings} onChange={(next) => bridge.setSettings(next)} lang={lang} />
           </div>
         </div>
       ) : null}
+
+      <Sheet open={openMemory} onClose={closeSheet} title={t.remembers} closeLabel={t.back} dir={dir} testId="memory-sheet">
+        <section aria-label={t.remembers}><StandingFactsPanel isSignedIn={signedIn} learnPreferences={settings?.preferenceLearningEnabled ?? false} lang={lang} defaultOpen /></section>
+      </Sheet>
+      <Sheet open={openCredits} onClose={closeSheet} title={t.credits} closeLabel={t.back} dir={dir} testId="credits-sheet">
+        <section aria-label={t.credits} className="r36-credits r58-credits">
+          <p>
+            {lang === "he" ? (
+              <>
+                מסלולים: © <bdi>openrouteservice</bdi> מאת <bdi>HeiGIT</bdi>; נתונים מ-<bdi>OpenStreetMap</bdi>, © תורמי <bdi>OpenStreetMap</bdi>. מזג אוויר: <bdi className="whitespace-nowrap">Open-Meteo</bdi>. מפות: <bdi>Google</bdi>.
+              </>
+            ) : (
+              "Route: © openrouteservice.org by HeiGIT; Map data © OpenStreetMap contributors. Weather: Open-Meteo. Maps: Google."
+            )}
+          </p>
+          <PhotoCredits lang={lang} />
+        </section>
+      </Sheet>
     </div>
   );
 }
