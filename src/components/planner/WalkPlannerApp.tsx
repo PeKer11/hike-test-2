@@ -66,6 +66,7 @@ import { SideTabs, type SideTab } from "@/components/planner/SideTabs";
 import { FriendsPanel } from "@/components/walks/FriendsPanel";
 import { MyWalksPanel } from "@/components/walks/MyWalksPanel";
 import { R58Icon } from "@/components/ui/r58-icons";
+import { Group, Line, Sheet } from "@/components/ui/r58";
 import { PlanCard, PlanTicketActions } from "@/components/shell/PlanCard";
 import { PlanTopBar } from "@/components/shell/PlanTopBar";
 import { plainTitle } from "@/components/shell/HomeView";
@@ -403,6 +404,7 @@ export function WalkPlannerApp({
   const [openMoreTick, setOpenMoreTick] = useState(0);
   const [startTick, setStartTick] = useState(0);
   const [chatsTick, setChatsTick] = useState(0);
+  const [endAsk, setEndAsk] = useState(false);
   const [walkMoreOpen, setWalkMoreOpen] = useState(false);
   const [detailsEndConfirm, setDetailsEndConfirm] = useState(false);
   useEffect(() => {
@@ -5270,16 +5272,22 @@ export function WalkPlannerApp({
   const nextStopInfo = upcomingStops[0] ? { name: upcomingStops[0].name, minutes: stopMinutes(upcomingStops[0].id) } : null;
   const sheetLang = uiLang === "he" ? "he" : "en";
   const halfContent = walkMode ? (
-    <div className="space-y-2">
-      <p className="text-[13px] font-medium text-charcoal/60">{walkCopy.hud.sheet[sheetLang].upcoming}</p>
-      <ul className="space-y-1">
+    <div className="r58-livehalf">
+      <h3 className="r58-title">{walkCopy.hud.sheet[sheetLang].upcoming}</h3>
+      <ul className="r58-livelist r58-card">
         {upcomingStops.slice(0, 3).map((w) => (
-          <li key={w.id} dir="auto" className="flex items-baseline justify-between gap-3 text-[16px] text-tk-ink">
-            <span className="min-w-0 truncate">{w.name}</span>
-            {stopMinutes(w.id) !== null ? <span className="shrink-0 text-[13px] text-charcoal/60">{stopMinutes(w.id)} {sheetLang === "he" ? "דק׳" : "min"}</span> : null}
+          <li key={w.id} dir="auto" className="r58-livestop">
+            <span className="r58-livedot" aria-hidden />
+            <span className="grow min-w-0 truncate">{w.name}</span>
+            {stopMinutes(w.id) !== null ? <span className="r58-quiet shrink-0">{stopMinutes(w.id)} {sheetLang === "he" ? "דק׳" : "min"}</span> : null}
           </li>
         ))}
       </ul>
+      <h3 className="r58-title">{sheetLang === "he" ? "בדרך" : "On the way"}</h3>
+      <Group icons>
+        <Line icon="route" label={PLAN_COPY[sheetLang].routeBriefing} onClick={() => { setWalkMoreSub("brief"); setWalkMoreOpen(true); }} />
+        <Line icon="tune" label={PLAN_COPY[sheetLang].walkSettings} onClick={() => { setWalkMoreSub("settings"); setWalkMoreOpen(true); }} />
+      </Group>
     </div>
   ) : null;
   // The off-route card. `walkAlert` above still marks "a card is up" for the callout gate and the companion;
@@ -6338,6 +6346,9 @@ export function WalkPlannerApp({
                       </MoreRow>
                     </MoreGroup>
                   ) : null}
+                  <MoreGroup title={planCopy.groupRoute}>
+                    <MoreRow icon={<R58Icon name="end" />} label={uiLang === "he" ? "סיום הליכה" : "End walk"} onClick={() => { setWalkMoreOpen(false); setEndAsk(true); }} testId="more-end-walk" />
+                  </MoreGroup>
                 </MoreSheet>
               ) : null}
               {wm && isDetailsOpen ? (
@@ -6747,6 +6758,10 @@ export function WalkPlannerApp({
         </div>
       )}
 
+      <Sheet open={endAsk} onClose={() => setEndAsk(false)} title={uiLang === "he" ? "לסיים את ההליכה?" : "End this walk?"} closeLabel={uiLang === "he" ? "סגירה" : "Close"} dir={uiLang === "he" ? "rtl" : "ltr"} testId="end-walk-sheet">
+        <button type="button" className="r58-primary" data-testid="end-walk-confirm" onClick={() => { setEndAsk(false); handleEndWalk(); }}>{uiLang === "he" ? "סיום הליכה" : "End walk"}</button>
+        <button type="button" className="r58-plain r58-keepwalking" onClick={() => setEndAsk(false)}>{uiLang === "he" ? "ממשיכים ללכת" : "Keep walking"}</button>
+      </Sheet>
       {againFlow && (
         <WalkAgainSheet
           walk={againFlow.walk}
@@ -7028,6 +7043,9 @@ export function WalkPlannerApp({
             lang={uiLang === "he" ? "he" : "en"}
             onDetails={() => setIsDetailsOpen(true)}
             onEndWalk={handleEndWalk}
+            onMore={isSignedIn ? () => setWalkMoreOpen(true) : undefined}
+            onSkip={upcomingStops[0] ? () => skipAttraction(upcomingStops[0].id) : undefined}
+            voice={voiceSupported ? { on: voiceOn, toggle: () => { writeTtsOptIn(!voiceOn); setVoiceOn(!voiceOn); } } : null}
             creditExtras={mapCreditExtras}
           /></ScreenBoundary>
         )}

@@ -169,9 +169,9 @@ export const walkCopy = {
     paceUnit: "km/h",
     paused: "Paused",
     unknown: "—",
-    timeToFinish: "Left, with visits",
+    timeToFinish: "Time left",
     timeUnit: "min",
-    distanceToFinish: "Distance to finish",
+    distanceToFinish: "Distance left",
     distanceUnit: "km",
   },
   statsHe: {
@@ -179,9 +179,9 @@ export const walkCopy = {
     paceUnit: 'קמ"ש',
     paused: "עומדים",
     unknown: "—",
-    timeToFinish: "כולל ביקורים",
+    timeToFinish: "זמן שנותר",
     timeUnit: "דק׳",
-    distanceToFinish: 'ק"מ לסיום',
+    distanceToFinish: "מרחק שנותר",
     distanceUnit: 'ק"מ',
   },
   // "Continue, avoid alleys" at sunset. The check reads alleys, closed ways and house steps, not street lights: never promise light.

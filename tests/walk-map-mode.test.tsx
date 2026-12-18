@@ -49,7 +49,7 @@ describe("the mini bar", () => {
     expect(screen.getByTestId("map-credits")).toBeTruthy();
     expect(screen.queryByTestId("walk-ask-bar")).toBeNull();
     expect(screen.queryByTestId("walk-logo")).toBeNull();
-    expect(screen.queryByText(/ק"מ לסיום|ק״מ לסיום/)).toBeNull();
+    expect(screen.queryByText(/ק"מ לסיום|ק״מ לסיום|מרחק שנותר/)).toBeNull();
     fireEvent.pointerDown(screen.getByTestId("walk-next-stop"), { clientY: 500 });
     fireEvent.pointerUp(screen.getByTestId("walk-next-stop"), { clientY: 500 });
     fireEvent.click(screen.getByTestId("walk-next-stop"));

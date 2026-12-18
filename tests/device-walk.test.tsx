@@ -150,8 +150,7 @@ async function stream(n: number, fixOf: (i: number) => FixSpec) {
 }
 function speedCell(): string {
   const el = screen.queryByTestId("walk-stats");
-  const ps = el ? Array.from(el.querySelectorAll("p.text-\\[28px\\]")) : [];
-  return ps[2]?.textContent ?? "?";
+  return el?.querySelector("[data-testid=walk-pace]")?.textContent?.replace(/^[^:]*:\s*/, "") ?? "?";
 }
 const PAUSED = /Paused|עצירה/;
 
@@ -171,7 +170,7 @@ describe("Doppler stuck at 0 while walking (Note 9 hypothesis)", () => {
 describe("fixes worse than 50 m (Tab S6 network-only)", () => {
   const distanceToFinishKm = () => {
     const el = screen.getByTestId("walk-stats");
-    return parseFloat(el.querySelectorAll("p.text-\\[28px\\]")[0]!.textContent!);
+    return parseFloat(el.querySelectorAll(".r58-stats strong")[0]!.textContent!);
   };
 
   it("2 minutes of 60-90 m fixes walking: the walked distance grows by 100 m+, no off-route badge, no visit", async () => {

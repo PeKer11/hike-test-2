@@ -147,8 +147,8 @@ async function streamSpeed(acc: number) {
     });
     await advance(1_000);
     const el = screen.queryByTestId("walk-stats");
-    const ps = el ? Array.from(el.querySelectorAll("p.text-\\[28px\\]")) : [];
-    cells.push(ps[2]?.textContent ?? "?");
+    // Round 58: the pace is a meta line under the three numbers ("Pace: 3.1 km/h").
+    cells.push(el?.querySelector("[data-testid=walk-pace]")?.textContent?.replace(/^[^:]*:\s*/, "") ?? "?");
   }
   return cells;
 }

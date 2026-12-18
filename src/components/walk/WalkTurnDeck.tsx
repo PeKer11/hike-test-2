@@ -1,6 +1,6 @@
 import type { ReactNode, SyntheticEvent } from "react";
 
-import { WalkIcon } from "@/components/shell/icons";
+import { R58Icon } from "@/components/ui/r58-icons";
 import { ChatIcon, StrollerIcon, WheelchairIcon } from "@/components/ui/icons";
 
 /** A button on the deck: its press must not start a sheet drag, nor its click open or close the sheet. */
@@ -45,7 +45,15 @@ export function WalkTurnDeck({
   ask,
   access,
   collapse,
+  stopOf,
+  onMore,
+  moreLabel,
 }: {
+  /** Round 58: "2 of 3", after the label. */
+  stopOf?: string;
+  /** Round 58: the ••• button at the end of the title (the walk's controls sheet). */
+  onMore?: () => void;
+  moreLabel?: string;
   /** The mini bar's way to the chat. */
   ask?: { label: string; onOpen: () => void };
   /** The details sheet's deck: a chevron in the walker glyph's place that goes back to the walk. */
@@ -84,7 +92,7 @@ export function WalkTurnDeck({
     );
   }
   const Gear = access?.mode === "wheelchair" ? WheelchairIcon : StrollerIcon;
-  const square = "grid h-12 w-12 place-items-center rounded-[6px] border border-[var(--tk-hair)] bg-[var(--tk-cream)] text-[var(--tk-tk-ink)] shadow-[0_2px_0_var(--tk-lip)]";
+  const square = "r58-round";
   const chevron = collapse ? (
     <DeckButton label={collapse.label} testId="walk-deck-collapse" onPress={collapse.onPress} className={`${square} shrink-0`}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden className="h-6 w-6">
@@ -97,39 +105,22 @@ export function WalkTurnDeck({
       <Gear className="h-7 w-7" />
     </DeckButton>
   ) : null;
+  const more = onMore ? (
+    <DeckButton label={moreLabel ?? "···"} testId="walk-deck-more" onPress={onMore} className={`${square} shrink-0`}>
+      <R58Icon name="more" />
+    </DeckButton>
+  ) : null;
   return (
-    <div data-testid="walk-turn-deck" data-variant="full" className="tk-turn-deck -mx-4 flex flex-col gap-2.5 px-4 pb-3.5 pt-8">
-      {minutes !== null ? (
-        <div className="grid grid-cols-[48px_1fr_48px] items-center gap-3">
-          {chevron ?? gear ?? (
-            <span aria-hidden className={square}>
-              <WalkIcon className="h-6 w-6" />
-            </span>
-          )}
-          <p className="flex min-w-0 items-baseline gap-1.5">
-            <bdi className="font-app-serif text-[54px] font-semibold leading-[0.88] tracking-[-0.03em] tabular-nums [font-variation-settings:'SOFT'_100,'WONK'_1]">{minutes}</bdi>
-            <span className="text-[18px] font-semibold leading-none">{minUnit}</span>
-          </p>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/traike/3d/pin.png" alt="" aria-hidden className="h-[46px] w-[46px] justify-self-end object-contain drop-shadow-[0_6px_10px_rgba(27,38,32,0.32)]" />
+    <div data-testid="walk-turn-deck" data-variant="full" className="tk-turn-deck r58-deck">
+      <div className="r58-between">
+        <div className="r58-grow">
+          <span className="r58-quiet">{label}{stopOf ? `\u3000${stopOf}` : ""}</span>
+          <h2 data-testid="walk-next-stop" dir="auto"><bdi>{name}</bdi></h2>
         </div>
-      ) : null}
-      <div
-        data-testid="walk-next-stop"
-        dir="auto"
-        className={`flex items-center justify-between gap-2 text-[16px] font-semibold ${minutes !== null ? "border-t border-[rgba(255,245,232,0.22)] pt-2" : ""}`}
-      >
-        {minutes === null ? chevron ?? gear : null}
-        <span className="min-w-0 truncate">
-          {label} · <bdi>{name}</bdi>
-        </span>
-        {minutes !== null ? (
-          <span className="tk-time-tag shrink-0">
-            {arriveLabel ? <>{arriveLabel} </> : null}
-            <bdi dir="ltr">{etaClock(minutes)}</bdi>
-          </span>
-        ) : null}
+        {chevron ?? more ?? gear}
+        {chevron && gear ? gear : null}
       </div>
+      {minutes !== null ? <span className="sr-only">{minutes} {minUnit}{arriveLabel ? `, ${arriveLabel} ${etaClock(minutes)}` : ""}</span> : null}
     </div>
   );
 }

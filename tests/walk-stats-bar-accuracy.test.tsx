@@ -14,7 +14,7 @@ const STATS: WalkStatsData = {
   walkedM: 300,
   remainingM: 2100,
 };
-const speedCell = () => screen.getByTestId("walk-stats").querySelectorAll("p.text-\\[28px\\]")[2]!.textContent;
+const speedCell = () => screen.getByTestId("walk-pace").textContent!.replace(/^[^:]*:\s*/, "");
 
 afterEach(cleanup);
 

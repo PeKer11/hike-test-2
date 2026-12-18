@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { MapCredits } from "@/components/map/MapCredits";
 import { WalkAlertCard, type WalkAlert } from "@/components/walk/WalkAlertCard";
+import { R58Icon } from "@/components/ui/r58-icons";
 import { WalkChatScreen } from "@/components/walk/WalkChatScreen";
 import { CheckIcon, StopIcon, WarnIcon } from "@/components/ui/icons";
 import { TraikeLockup } from "@/components/ui/TraikeMark";
@@ -56,6 +57,13 @@ interface WalkHudProps {
   onMapFull?: (on: boolean) => void;
   /** "What's around" the route, on the open sheet. */
   onExplore?: () => void;
+  /** Round 58: the ••• button on the deck opens the walk's controls sheet. */
+  onMore?: () => void;
+  /** Round 58: End opens the app's "End this walk?" sheet (the caller's); without it the old two-tap confirm stays. */
+  onEndAsk?: () => void;
+  /** Round 58 quick row: Skip the next stop, and Voice on / off (only when the device speaks). */
+  onSkip?: () => void;
+  voice?: { on: boolean; toggle: () => void } | null;
 }
 
 /**
@@ -68,7 +76,7 @@ interface WalkHudProps {
  * map ends exactly above it (Google's logo and terms stay visible; Leaflet's
  * attribution is lifted clear of it).
  */
-export function WalkHud({ alert, notice = null, sharing = null, center, sheet, chat, stats, gpsState = "idle", lang = "en", nextStop, stopProgress = null, half, openTick = 0, onDetails, onEndWalk, creditExtras, access = null, mapFull, onMapFull, onExplore }: WalkHudProps) {
+export function WalkHud({ alert, notice = null, sharing = null, center, sheet, chat, stats, gpsState = "idle", lang = "en", nextStop, stopProgress = null, half, openTick = 0, onDetails, onEndWalk, onMore, onEndAsk, onSkip, voice = null, creditExtras, access = null, mapFull, onMapFull, onExplore }: WalkHudProps) {
   const [raised, setSheetState] = useState<Exclude<SheetState, "mini">>("peek");
   const [ownFull, setOwnFull] = useState(false);
   const full = mapFull ?? ownFull;
@@ -211,6 +219,9 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
               minUnit={t.minUnit}
               arriveLabel={t.arrive}
               compact={sheetState === "mini"}
+              stopOf={stopProgress && stopProgress.total > 0 ? (lang === "he" ? `${stopProgress.index} מתוך ${stopProgress.total}` : `${stopProgress.index} of ${stopProgress.total}`) : undefined}
+              onMore={onMore}
+              moreLabel={lang === "he" ? "פעולות הליכה" : "Walk controls"}
               ask={typeof chat === "function" ? { label: t.ask, onOpen: () => setChatOpen(true) } : undefined}
               access={access ? { mode: access.mode, label: t.accessLine[access.mode], onOpen: () => setAccessOpen((open) => !open) } : undefined}
             />
@@ -225,7 +236,7 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
             onClick={() => setChatOpen(true)}
             className="flex min-h-12 shrink-0 items-center gap-2.5 rounded-full border-[1.5px] border-terra bg-cream px-4 text-start text-[16px] font-semibold text-tk-ink shadow-[0_3px_10px_rgba(196,103,58,0.28)]"
           >
-            <span aria-hidden className="tk-champagne-ring" />
+            <R58Icon name="chat" className="r58-askico" />
             <span className="min-w-0 flex-1 truncate">{t.ask}</span>
           </button>
         ) : null}
@@ -290,11 +301,29 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
         ) : null}
         {stats && sheetState !== "mini" ? <WalkStatsBar stats={stats} lang={lang} /> : null}
         {sheetState === "half" || sheetState === "full" ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {typeof chat === "function" ? chat({ open: false, setOpen: setChatOpen }) : chat}
+          <div className="r58-quick">
+            {typeof chat === "function" ? <div className="r58-askrow">{chat({ open: false, setOpen: setChatOpen })}</div> : <div className="r58-askrow">{chat}</div>}
+            {voice ? (
+              <button type="button" className="r58-plain" aria-pressed={voice.on} onClick={voice.toggle}>
+                <R58Icon name={voice.on ? "audio" : "mute"} />
+                {lang === "he" ? "קול" : "Voice"}
+              </button>
+            ) : null}
+            {onSkip ? (
+              <button type="button" className="r58-plain" onClick={onSkip}>
+                <R58Icon name="skip" />
+                {lang === "he" ? "דילוג" : "Skip"}
+              </button>
+            ) : null}
             <button
               type="button"
+              className="r58-plain"
+              data-testid="walk-end"
               onClick={() => {
+                if (onEndAsk) {
+                  onEndAsk();
+                  return;
+                }
                 if (confirmEnd) {
                   setConfirmEnd(false);
                   onEndWalk();
@@ -302,10 +331,9 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
                   setConfirmEnd(true);
                 }
               }}
-              className="tk-btn tk-btn-secondary ms-auto min-h-[52px] shrink-0"
             >
-              <StopIcon />
-              {confirmEnd ? t.endConfirm : t.endWalk}
+              <R58Icon name="end" />
+              {confirmEnd && !onEndAsk ? t.endConfirm : t.endWalk}
             </button>
           </div>
         ) : null}

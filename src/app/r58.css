@@ -340,3 +340,31 @@ div.r58-tkhit { cursor: default; }
   .tk-plan-scroll.is-chat-plan aside .tk-dock { order: 100; margin-top: auto; position: sticky; bottom: 0; margin-inline: -20px; padding: 10px 20px 16px; background: linear-gradient(to bottom, transparent, var(--page) 14px); }
   .tk-plan-scroll.is-chat-plan .tk-stops-card { order: 13; }
 }
+
+/* ---- live walk (design live) -------------------------------------------------------------------------------------- */
+[data-testid="walk-hud"] { background: var(--page) !important; color: var(--ink); border: 0 !important; border-radius: 30px 30px 0 0 !important; box-shadow: var(--sheet-shadow) !important; font-family: var(--r35-font); }
+[data-testid="walk-hud"] [data-testid="walk-sheet-header"] > button span { background: var(--track) !important; }
+.tk-turn-deck.r58-deck { background: none !important; color: var(--ink) !important; margin: 0 !important; padding: 22px 0 4px !important; border: 0 !important; box-shadow: none !important; }
+.r58-deck h2 { font-size: var(--number); line-height: 1.24; font-weight: 700; margin: 0; }
+.r58-deck .r58-round { box-shadow: var(--btn-shadow); }
+.r58-livestats { display: flex; flex-direction: column; gap: 10px; }
+.r58-livestats .r58-stats strong.r58-over { color: var(--trail); }
+.r58-livestats .r58-journey { margin: 8px 6px; }
+.r58-pacemeta { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: var(--small); color: var(--muted); }
+.r58-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--track); flex: none; }
+.r58-dot.good { background: #39716C; } .r58-dot.warn { background: #E0A100; } .r58-dot.bad { background: var(--trail); } .r58-dot.paused { background: var(--track); }
+[data-testid="walk-ask-bar"] { background: var(--card) !important; border: 0 !important; border-radius: 999px !important; box-shadow: var(--cardlift) !important; color: var(--ink); min-height: 50px; font-size: var(--chat); font-weight: 700; }
+[data-testid="walk-ask-bar"] .r58-askico { color: var(--trail); order: 2; }
+.r58-quick { display: flex; align-items: center; justify-content: space-around; margin-top: 4px; }
+.r58-quick .r58-plain { font-size: var(--small); }
+.r58-livehalf { display: flex; flex-direction: column; }
+.r58-livelist { list-style: none; padding: 4px 16px; margin: 0; }
+.r58-livestop { display: flex; align-items: center; gap: 12px; min-height: 44px; position: relative; font-size: var(--chat); font-weight: 500; }
+.r58-livedot { width: 9px; height: 9px; flex: none; border: 2px solid var(--trail); border-radius: 50%; background: var(--card); }
+.r58-livestop:last-child .r58-livedot { background: var(--trail); }
+.r58-livestop:not(:last-child)::after { content: ""; position: absolute; top: 50%; inset-inline-start: 5.5px; height: 100%; width: 2px; background: var(--track); }
+.r58-keepwalking { width: 100%; margin-top: 12px; }
+[data-testid="walk-stop-chip"], [data-testid="walk-notice"], [data-testid="walk-sharing"], [data-testid="walk-access-card"], [data-testid="gps-chip"] { border-radius: 16px; }
+.r58-askrow { flex: 1 0 100%; }
+.r58-askrow .tk-btn-primary { min-height: 50px; width: 100%; border: 0 !important; border-radius: 999px !important; background: var(--card) !important; color: var(--ink) !important; box-shadow: var(--cardlift) !important; font-size: var(--chat); font-weight: 700; justify-content: center; }
+.r58-quick { flex-wrap: wrap; }

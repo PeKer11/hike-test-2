@@ -2,6 +2,7 @@ import { paceBarTone, type PaceTone } from "@/lib/walk/walk-stats";
 import { convertKm, distanceUnitLabel, speedUnitLabel } from "@/lib/utils/geo";
 import { useUnits } from "@/lib/utils/use-units";
 import { walkCopy } from "@/lib/walk/walk-copy";
+import { etaClock } from "@/components/walk/WalkTurnDeck";
 import { locateCopy } from "@/lib/geo/locate-copy";
 import type { SpeedState } from "@/lib/walk/speed-estimator";
 
@@ -81,31 +82,37 @@ export function WalkStatsBar({ stats, lang = "en" }: { stats: WalkStatsData; lan
   const pct = totalM > 0 ? Math.round(Math.min(1, Math.max(0, stats.walkedM / totalM)) * 100) : 0;
   const overBy = stats.overBudget && stats.timeToFinishMin !== null ? Math.max(1, Math.round(stats.elapsedMin + stats.timeToFinishMin - plannedTotalMin(stats))) : null;
 
+  const arrival = stats.timeToFinishMin === null ? null : etaClock(stats.timeToFinishMin);
+  const unitKm = units === "miles" ? distanceUnitLabel(lang, units) : t.distanceUnit;
+  const item = (label: string, value: string, unit?: string, tone?: string) => (
+    <div>
+      <span className="r58-quiet">{label}</span>
+      <strong className={tone}><bdi dir="ltr">{value}</bdi>{unit ? <span className="unit">{unit}</span> : null}</strong>
+    </div>
+  );
   return (
-    <div data-testid="walk-stats" className="space-y-2">
+    <div data-testid="walk-stats" className="r58-livestats">
       {stats.lowAccuracy ? (
-        <p className="mx-auto w-fit rounded-full bg-warn/15 px-3 py-0.5 text-center text-[13px] font-medium text-tk-ink">
+        <p className="mx-auto w-fit rounded-full bg-warn/15 px-3 py-0.5 text-center text-[15px] font-medium text-tk-ink">
           {locateCopy[lang].lowAccuracy}
         </p>
       ) : null}
-      <div className="flex divide-x divide-charcoal/10 rtl:divide-x-reverse">
-        <Stat
-          label={t.distanceToFinish}
-          value={stats.distanceToFinishKm === null ? t.unknown : convertKm(stats.distanceToFinishKm, units).toFixed(1)}
-          unit={stats.distanceToFinishKm === null ? undefined : units === "miles" ? distanceUnitLabel(lang, units) : t.distanceUnit}
-        />
-        <Stat
-          label={t.timeToFinish}
-          value={stats.timeToFinishMin === null ? t.unknown : String(Math.max(0, Math.round(stats.timeToFinishMin)))}
-          unit={stats.timeToFinishMin === null ? undefined : t.timeUnit}
-          tone={stats.overBudget ? "text-terra" : undefined}
-        />
-        <Stat label={t.pace} value={paceValue} unit={showPaceUnit ? (units === "miles" ? speedUnitLabel(lang, units) : t.paceUnit) : undefined} dot={stats.speedState === "paused" ? STOPPED_DOT : TONE_DOT[tone]} />
+      <div className="r58-stats">
+        {item(t.distanceToFinish, stats.distanceToFinishKm === null ? t.unknown : convertKm(stats.distanceToFinishKm, units).toFixed(1), stats.distanceToFinishKm === null ? undefined : unitKm)}
+        {item(t.timeToFinish, stats.timeToFinishMin === null ? t.unknown : String(Math.max(0, Math.round(stats.timeToFinishMin))), stats.timeToFinishMin === null ? undefined : t.timeUnit, stats.overBudget ? "r58-over" : undefined)}
+        {item(sheet.arrive, arrival ?? t.unknown)}
       </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-charcoal/10" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-        <div className="h-full rounded-full bg-forest" style={{ width: `${pct}%` }} />
+      <div className="r58-journey" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} style={{ ["--progress" as string]: `${pct}%` }}>
+        <i />
+        <span />
+        <span />
+        <span />
       </div>
-      {overBy !== null ? <p className="text-center text-[13px] font-medium text-terra">{sheet.overBudget(overBy)}</p> : null}
+      <p className="r58-pacemeta" data-testid="walk-pace">
+        <span aria-hidden className={`r58-dot ${stats.speedState === "paused" ? "paused" : tone}`} />
+        <bdi>{t.pace}: {paceValue}{showPaceUnit ? ` ${units === "miles" ? speedUnitLabel(lang, units) : t.paceUnit}` : ""}</bdi>
+      </p>
+      {overBy !== null ? <p className="text-center text-[15px] font-medium text-terra">{sheet.overBudget(overBy)}</p> : null}
     </div>
   );
 }

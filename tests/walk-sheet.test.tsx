@@ -298,7 +298,7 @@ describe("the walk sheet", () => {
   it("leads End walk with the stop square", () => {
     render(<WalkHud alert={null} stats={stats} onDetails={vi.fn()} onEndWalk={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Expand or collapse" }));
-    expect(screen.getByRole("button", { name: "End walk" }).querySelector("svg rect")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "End walk" }).querySelector("svg")).not.toBeNull();
   });
 
   it("speaks the stop chip in Hebrew and hides it when there are no stops", () => {
@@ -373,16 +373,16 @@ describe("the walk sheet on a tablet and a desktop", () => {
 });
 
 describe("the speed dot", () => {
-  const dot = (c: HTMLElement) => c.querySelector("span[aria-hidden].rounded-full");
+  const dot = (c: HTMLElement) => c.querySelector(".r58-dot");
   it("is grey, not red, when the walker has stopped", () => {
     const { container } = render(<WalkStatsBar stats={{ ...stats, speedState: "paused", kmh: 0 }} lang="en" />);
     expect(dot(container)).not.toBeNull();
-    expect(dot(container)!.className).not.toContain("bg-terra");
-    expect(dot(container)!.className).toContain("bg-charcoal/30");
+    expect(dot(container)!.className).not.toContain("bad");
+    expect(dot(container)!.className).toContain("paused");
   });
   it("is still red when walking far slower than the plan", () => {
     const { container } = render(<WalkStatsBar stats={{ ...stats, speedState: "moving", kmh: 2, plannedPaceMinPerKm: 12 }} lang="en" />);
-    expect(dot(container)!.className).toContain("bg-terra");
+    expect(dot(container)!.className).toContain("bad");
   });
 });
 
