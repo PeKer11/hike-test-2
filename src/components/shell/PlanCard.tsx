@@ -82,8 +82,8 @@ export function PlanTicketActions({
   return (
     <div className="r35-pgo r58-tkact">
       {onSave && saveLabel ? (
-        <button type="button" onClick={onSave} disabled={saveDisabled} className="r35-psave r58-plain">
-          <R58Icon name={saved ? "check" : "save"} />
+        <button type="button" onClick={onSave} disabled={saveDisabled} aria-pressed={!!saved} className="r35-psave r58-plain">
+          <R58Icon name="save" />
           {saveLabel}
         </button>
       ) : null}

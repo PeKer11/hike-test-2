@@ -398,6 +398,8 @@ div.r58-tkhit { cursor: default; }
 .r58-detailact { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .r58-detailact .r58-embark { flex: 1; }
 .r58-savedtag { color: var(--muted); }
+.r58-plain > .r58-ico { transition: fill .15s ease, color .15s ease; }
+.r58-plain[aria-pressed="true"] > .r58-ico { color: var(--trail); fill: var(--trail); }
 .r58-detailrows { margin-top: 4px; }
 .r58-back { transform: scaleX(1); }
 [dir="ltr"] .r58-back { transform: scaleX(-1); }

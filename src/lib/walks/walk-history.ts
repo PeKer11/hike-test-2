@@ -165,7 +165,7 @@ export const saveBuiltWalk = (w: NewSavedWalk): Promise<string | null> =>
 
 export async function updateWalk(
   id: string,
-  patch: { status?: "saved" | "completed"; visibility?: "private" | "friends"; totalMin?: number; distanceM?: number; hiddenFromProfile?: boolean },
+  patch: { status?: "planned" | "saved" | "completed"; visibility?: "private" | "friends"; totalMin?: number; distanceM?: number; hiddenFromProfile?: boolean },
 ): Promise<boolean> {
   const row: Record<string, unknown> = {};
   if (patch.status) row.status = patch.status;

@@ -211,8 +211,9 @@ export function MyWalksPanel({ isSignedIn, refreshKey, onWalkAgain, onEditAsNew,
         onBack={() => setDetailId(null)}
         onPrimary={() => onWalkAgain(w)}
         onSave={() => {
-          void updateWalk(w.id, { status: "saved" }).then((ok) => {
-            if (ok) setItems((cur) => cur.map((x) => (x.walk.id === w.id ? { ...x, walk: { ...x.walk, status: "saved" } } : x)));
+          const next = w.status === "saved" ? "planned" : "saved";
+          void updateWalk(w.id, { status: next }).then((ok) => {
+            if (ok) setItems((cur) => cur.map((x) => (x.walk.id === w.id ? { ...x, walk: { ...x.walk, status: next } } : x)));
           });
         }}
         onShowOnMap={onShowOnMap ? () => (onOpenOnMap && previewId !== w.id ? onOpenOnMap(w) : onShowOnMap(previewId === w.id ? null : w)) : undefined}

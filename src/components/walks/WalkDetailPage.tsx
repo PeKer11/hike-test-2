@@ -60,6 +60,7 @@ export interface WalkDetailProps {
   hiddenIds: Set<string>;
   onBack: () => void;
   onPrimary: () => void;
+  /** Save / un-save (planned <-> saved). */
   onSave: () => void;
   onShowOnMap?: () => void;
   onToggleShare: () => void;
@@ -139,8 +140,8 @@ export function WalkDetailPage(p: WalkDetailProps) {
         {p.making ? <p role="status" className="r58-quiet">{t.making}</p> : null}
         {p.notice ? <p role="status" className="r58-quiet">{p.notice}</p> : null}
         <div className="r58-detailact">
-          {w.status === "planned" ? (
-            <button type="button" className="r58-plain" onClick={p.onSave}><R58Icon name="save" />{t.save}</button>
+          {w.status !== "completed" ? (
+            <button type="button" className="r58-plain" aria-pressed={w.status === "saved"} onClick={p.onSave}><R58Icon name="save" />{w.status === "saved" ? t.saved : t.save}</button>
           ) : (
             <span className="r58-plain r58-savedtag"><R58Icon name="check" />{t.saved}</span>
           )}

@@ -5445,12 +5445,13 @@ export function WalkPlannerApp({
       onStart={() => handleStartWalk()}
       startDisabled={isWalkPlanLoading}
       saveLabel={isSignedIn && savedWalkIdRef.current ? (walkBookmarked ? planCopy.saved : planCopy.save) : undefined}
-      saveDisabled={walkBookmarked}
       saved={walkBookmarked}
       onSave={() => {
-        setWalkBookmarked(true);
+        // A toggle: a second tap un-saves (the walk goes back to "planned").
+        const next = !walkBookmarked;
+        setWalkBookmarked(next);
         void savedWalkIdRef.current
-          ?.then((id) => (id ? updateWalk(id, { status: "saved" }) : false))
+          ?.then((id) => (id ? updateWalk(id, { status: next ? "saved" : "planned" }) : false))
           .then(() => setWalksVersion((v) => v + 1));
       }}
     />
