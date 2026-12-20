@@ -173,10 +173,10 @@ describe("the three sheet states", () => {
     expect(capture).toHaveBeenCalledWith(7);
   });
 
-  it("peek shows the deck, the numbers and the credits only; Ask and End walk wait in half", () => {
+  it("peek shows the deck, the numbers, the ask capsule, the quick row and the credits (round 58 review 2: the quick row is in the default snap)", () => {
     render(withChat(chatWith()));
     expect(sheetState()).toBe("peek");
-    expect(screen.queryByRole("button", { name: "End walk" })).toBeNull();
+    expect(screen.getByRole("button", { name: "End walk" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy(); // one ask capsule in every snap (round 58)
     expect(screen.getByTestId("walk-turn-deck")).toBeTruthy();
     expect(screen.getByRole("progressbar")).toBeTruthy();

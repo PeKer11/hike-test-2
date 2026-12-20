@@ -230,8 +230,8 @@ function describeFollowUp(known: KnownSoFar, stopCount: number): string {
   }
   const got = parts.length > 0 ? `Got it: ${parts.join(", ")}.` : "Got it.";
   return stopCount > 0
-    ? `${got} Press Build walking route below.`
-    : `${got} Press Build walking route below and it will pick the places.`;
+    ? `${got} Press Plan my walk below.`
+    : `${got} Press Plan my walk below and it will pick the places.`;
 }
 
 interface PlacePromptPanelProps {
@@ -864,8 +864,8 @@ export function PlacePromptPanel({
   });
 
   return (
-    <section className="border-b border-tk-hair bg-cream px-4 py-3 font-app-sans">
-      <label htmlFor="plan-request" className="mb-2 block text-[16px] font-semibold leading-[1.42] text-tk-ink">
+    <section className="bg-transparent px-4 py-1 font-app-sans">
+      <label htmlFor="plan-request" className="sr-only">
         {t.requestLabel}
       </label>
       <div className="space-y-3">
@@ -1006,7 +1006,7 @@ export function PlacePromptPanel({
         }}
         rows={2}
         placeholder={t.requestPlaceholder}
-        className={`${CTRL_BOX} min-h-[74px] resize-y`}
+        className="r58-field r58-request"
       />
 
       {/* Only once something is typed: the one primary button below also sends it, so this is the quiet way to look first. */}

@@ -7,9 +7,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, LoadingSpinner } from "@/components/ui";
 import { PLAN_COPY, VIBES, PACE_LABELS, CATEGORY_LABELS_PLAN, type PlanLang } from "@/components/route/plan-copy";
 import { ArrowIcon } from "@/components/ui/icons";
-import { SegRow } from "@/components/ui/SegRow";
+import { Switcher } from "@/components/ui/r58";
 import { R58Icon } from "@/components/ui/r58-icons";
-import { BTN, CTRL_BOX, chipCell } from "@/components/ui/panel-style";
+import { CTRL_BOX, chipCell } from "@/components/ui/panel-style";
 import { StandingFactsPanel } from "@/components/StandingFactsPanel";
 import { WalkSettingsPanel } from "@/components/WalkSettingsPanel";
 import type { AttractionCategory, Coordinates } from "@/lib/types";
@@ -436,13 +436,13 @@ export function WalkCompanionPanel({
   const timePreset = availableMinutes === "" ? "open" : ["45", "60", "90"].includes(availableMinutes) ? availableMinutes : null;
   const toggleVibe = (id: string) => setVibes((prev) => (prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]));
 
-  const BLOCK = "border-b border-tk-hair px-4 py-3";
+  const BLOCK = "px-4 py-3";
   const LABEL = "block text-[16px] font-semibold leading-[1.42] text-tk-ink";
   const META = "block text-[14px] font-normal text-tk-sage";
 
   // The sheet (mockup r13): vibe row, the request box, time, a quiet "More options" bar, then the one primary button.
   return (
-    <section className={`-mx-4 bg-cream font-app-sans ${chatOnly ? "" : "pt-5"}`}>
+    <section className={`-mx-4 bg-transparent font-app-sans ${chatOnly ? "" : "pt-4"}`}>
       {!chatOnly && (
         <>
           <div className={BLOCK}>
@@ -465,9 +465,9 @@ export function WalkCompanionPanel({
 
           <div className={BLOCK}>
             <span className={`${LABEL} mb-2`}>{t.timeQuestion}</span>
-            <SegRow
+            <Switcher
               label={t.timeLabel}
-              value={timePreset}
+              value={timePreset ?? ""}
               onChange={(id) => setAvailableMinutes(id === "open" ? "" : id)}
               items={[
                 { id: "45", label: t.time45 },
@@ -605,7 +605,7 @@ export function WalkCompanionPanel({
         {formError && <p className="rounded-[6px] bg-rose-50 px-3 py-2 text-[13px] text-rose-700">{formError}</p>}
 
         {!chatOnly && (
-          <button type="button" onClick={submit} disabled={isLoading} className={`${BTN} w-full`}>
+          <button type="button" onClick={submit} disabled={isLoading} className="r58-primary w-full">
             {isLoading ? (
               <span className="inline-flex items-center gap-2">
                 <LoadingSpinner size="sm" />

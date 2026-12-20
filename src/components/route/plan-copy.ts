@@ -7,7 +7,7 @@ export const PLAN_COPY = {
   en: {
     vibeLabel: "Route vibe",
     requestLabel: "Stops or request",
-    requestPlaceholder: "I want to see Habima Square, the Jaffa port, and a good market",
+    requestPlaceholder: "Or type your own stops or request",
     timeLabel: "Time available",
     moreOptions: "Pace, starting point and more",
     timeQuestion: "How much time do you have?",
@@ -103,7 +103,7 @@ export const PLAN_COPY = {
   he: {
     vibeLabel: "אווירת המסלול",
     requestLabel: "תחנות או בקשה חופשית",
-    requestPlaceholder: "אני רוצה לעבור בכיכר הבימה, שוק טוב ולסיים בנמל יפו לקראת שקיעה",
+    requestPlaceholder: "אפשר גם לכתוב תחנות או בקשה משלכם",
     timeLabel: "זמן פנוי להליכה",
     moreOptions: "קצב, נקודת התחלה ועוד",
     timeQuestion: "כמה זמן יש לכם?",

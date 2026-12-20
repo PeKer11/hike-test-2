@@ -46,6 +46,8 @@ interface StandingFactsPanelProps {
    * stored still shows, because that is exactly when a walker wants to look.
    */
   learnPreferences?: boolean;
+  /** Shown when nothing is stored yet; without it the panel renders nothing. */
+  emptyText?: string;
   lang?: "he" | "en";
 }
 
@@ -74,6 +76,7 @@ export function StandingFactsPanel({
   learnPreferences = false,
   lang = "en",
   defaultOpen = false,
+  emptyText,
 }: StandingFactsPanelProps) {
   const he = lang === "he";
   const [facts, setFacts] = useState<StoredFact[]>([]);
@@ -247,7 +250,8 @@ export function StandingFactsPanel({
   };
 
   if (!isSignedIn || (facts.length === 0 && walked.length === 0 && focusTypes.length === 0)) {
-    return null;
+    // A sheet that opens on nothing shrinks to its title: the caller can give it one quiet line instead.
+    return isSignedIn && emptyText ? <p className="r58-quiet r58-prefnote" role="status">{emptyText}</p> : null;
   }
 
   return (

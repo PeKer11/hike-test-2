@@ -291,12 +291,12 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
         {/* One ask capsule in every snap: after the stats and the journey bar, before the quick row. */}
         {sheetState !== "mini" && typeof chat === "function" ? (
           <button type="button" data-testid="walk-ask-bar" aria-label={lang === "he" ? "שאלו" : "Ask"} onClick={() => setChatOpen(true)} className="r58-askbar">
-            <R58Icon name="mic" className="r58-askmic" />
-            <span className="min-w-0 flex-1 truncate">{lang === "he" ? "שאלו את Traike" : "Ask Traike"}</span>
             <R58Icon name="chat" className="r58-askico" />
+            <span className="min-w-0 flex-1 truncate">{lang === "he" ? "שאלו את Traike" : "Ask Traike"}</span>
+            <R58Icon name="mic" className="r58-askmic" />
           </button>
         ) : null}
-        {sheetState === "half" || sheetState === "full" ? (
+        {sheetState !== "mini" ? (
           <div className="r58-quick">
             {typeof chat !== "function" ? <div className="r58-askrow">{chat}</div> : null}
             {voice ? (

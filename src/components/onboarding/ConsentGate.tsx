@@ -1,5 +1,6 @@
 "use client";
 
+import { Switcher } from "@/components/ui/r58";
 import { socialEnabled } from "@/lib/social/flag";
 import type { UiLanguageSetting } from "@/lib/types/walk-settings";
 
@@ -57,46 +58,38 @@ export function ConsentGate({
       aria-modal="true"
       aria-labelledby="consent-title"
       dir={lang === "he" ? "rtl" : "ltr"}
-      className="fixed inset-0 z-[2000] flex items-center justify-center bg-charcoal/60 p-4 dark:bg-black/60"
+      className="r58-consent fixed inset-0 z-[2000] flex items-center justify-center bg-charcoal/60 p-4 dark:bg-black/60"
     >
       <div className="w-full max-w-md space-y-4 rounded-2xl bg-cream p-6 text-charcoal shadow-xl">
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="consent-title" className="font-display text-xl font-bold text-forest">
-            {t.title}
-          </h2>
-          <div role="group" aria-label={t.lang} className="flex gap-1 text-sm">
-            {(["he", "en"] as const).map((code) => (
-              <button
-                key={code}
-                type="button"
-                aria-pressed={lang === code}
-                onClick={() => onLanguage(code)}
-                className={`rounded-full px-3 py-1 ${
-                  lang === code ? "bg-forest text-cream" : "bg-charcoal/10"
-                }`}
-              >
-                {code === "he" ? "עברית" : "English"}
-              </button>
-            ))}
-          </div>
-        </div>
-        <p className="text-sm">{t.intro}</p>
-        <p className="text-sm">{t.learn}</p>
-        <p className="text-sm">{t.ai}</p>
-        <p className="text-xs text-charcoal/70">{t.control}</p>
-        {socialEnabled() ? <p className="text-xs text-charcoal/70">{t.social}</p> : null}
+        <h2 id="consent-title" className="r58-consent-title">
+          {t.title}
+        </h2>
+        <Switcher
+          label={t.lang}
+          value={lang}
+          onChange={(code) => onLanguage(code)}
+          items={[
+            { id: "he", label: "עברית" },
+            { id: "en", label: "English" },
+          ]}
+        />
+        <p className="r58-consent-p">{t.intro}</p>
+        <p className="r58-consent-p">{t.learn}</p>
+        <p className="r58-consent-p">{t.ai}</p>
+        <p className="r58-consent-p r58-quiet">{t.control}</p>
+        {socialEnabled() ? <p className="r58-consent-p r58-quiet">{t.social}</p> : null}
         <div className="flex flex-col gap-2">
           <button
             type="button"
             onClick={() => onAnswer(true)}
-            className="rounded-xl bg-forest px-4 py-3 font-semibold text-cream"
+            className="r58-primary"
           >
             {t.yes}
           </button>
           <button
             type="button"
             onClick={() => onAnswer(false)}
-            className="rounded-xl bg-charcoal/10 px-4 py-3"
+            className="r58-consent-no"
           >
             {t.no}
           </button>

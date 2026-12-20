@@ -72,7 +72,7 @@ describe("PlacePromptPanel follow-up reply", () => {
     render3(async () => jsonReply({ followUp: true, durationMinutes: 180, maxEndDistanceKm: 1 }));
     await reachFollowUp();
     await screen.findByRole("status");
-    fireEvent.change(screen.getByPlaceholderText(/Habima Square/), { target: { value: "something else" } });
+    fireEvent.change(screen.getByPlaceholderText(/Or type your own/), { target: { value: "something else" } });
     expect(screen.queryByRole("status")).toBeNull();
   });
 
@@ -84,7 +84,7 @@ describe("PlacePromptPanel follow-up reply", () => {
     await screen.findByRole("status");
     fetchMock.mockImplementation(() => new Promise(() => {}) as never);
     // The box empties after each send, so a new submit needs new text.
-    fireEvent.change(screen.getByPlaceholderText(/Habima Square/), { target: { value: "another walk" } });
+    fireEvent.change(screen.getByPlaceholderText(/Or type your own/), { target: { value: "another walk" } });
     fireEvent.click(screen.getByRole("button", { name: "Find these places" }));
     expect(screen.queryByRole("status")).toBeNull();
   });

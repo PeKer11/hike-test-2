@@ -35,7 +35,7 @@ describe("the sign-in frame", () => {
       // The guide strip, the skip link and the appearance toggle are in every one.
       expect(screen.getByText("Skip, try first")).toBeTruthy();
       expect(screen.getByText("Appearance")).toBeTruthy();
-      expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeTruthy();
+      expect(screen.getByRole("radiogroup", { name: "Appearance" })).toBeTruthy();
       await waitFor(() => expect(screen.getByRole("button", { name: /Continue|Create account|Send reset link|Save password/ })).toBeTruthy());
       // One primary button style (the shared control system), one input style.
       expect(screen.getByRole("button", { name: /Continue|Create account|Send reset link|Save password/ }).className).toContain("tk-btn-primary");

@@ -15,7 +15,7 @@ import { WalksTabs } from "@/components/shell/WalksTabs";
 import { useWalksSummary } from "@/lib/hooks/useWalksSummary";
 import { SheetSection } from "@/components/ui/SheetSection";
 import { R58Icon } from "@/components/ui/r58-icons";
-import { BTN, BTN_ALT_SM, BTN_SM, FIELD, chipCell } from "@/components/ui/panel-style";
+import { BTN_ALT_SM, BTN_SM, FIELD, chipCell } from "@/components/ui/panel-style";
 import { meetLabel, useMeetNames } from "@/lib/hooks/useMeetNames";
 import { useSocialClient } from "@/lib/hooks/useSocialClient";
 import type { PlannerBridge } from "@/lib/shell/planner-bridge";
@@ -140,7 +140,7 @@ export function SocialView({
       <Shell lang={lang} band={<WalksBand lang={lang} summary={null} />}>
         <SheetSection className="text-center">
           <p className="text-[18px] font-semibold text-tk-ink">{t.needSignIn}</p>
-          <Link href="/login" className={BTN}>
+          <Link href="/login" className="r58-primary r58-btn44">
             {t.logIn}
           </Link>
         </SheetSection>
@@ -268,7 +268,7 @@ export function SocialView({
       {profilesOn && mine.status === "none" ? (
         <SheetSection>
           <p className="text-[18px] font-semibold leading-6 text-tk-ink">{t.createTitle}</p>
-          <button type="button" className={BTN} onClick={() => setEdit(true)}>
+          <button type="button" className="r58-primary r58-btn44" onClick={() => setEdit(true)}>
             {t.createCta}
           </button>
         </SheetSection>

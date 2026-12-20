@@ -14,6 +14,20 @@ import type { SavedWalk } from "@/lib/walks/saved-walks";
 import { displayWalkTitle } from "@/lib/walks/walk-history";
 import type { WalkWithRuns } from "@/lib/walks/walk-runs";
 
+/** Centre and zoom that show the whole route in the 220px detail map (about 290 x 160 px kept clear of the pins and the edges). */
+function routeView(route: { lat: number; lng: number }[]) {
+  let south = 90, north = -90, west = 180, east = -180;
+  for (const c of route) {
+    south = Math.min(south, c.lat); north = Math.max(north, c.lat);
+    west = Math.min(west, c.lng); east = Math.max(east, c.lng);
+  }
+  const merc = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+  const lngFrac = Math.max((east - west) / 360, 1e-6);
+  const latFrac = Math.max(Math.abs(merc(north) - merc(south)) / (2 * Math.PI), 1e-6);
+  const zoom = Math.floor(Math.log2(Math.min(290 / (256 * lngFrac), 160 / (256 * latFrac))));
+  return { center: { lat: (south + north) / 2, lng: (west + east) / 2 }, zoom: Math.max(3, Math.min(17, zoom)) };
+}
+
 const T = {
   en: {
     back: "Walks", manage: "Manage walk", close: "Close", distance: "Distance", time: "Time", stops: "Stops", km: "km", min: "min",
@@ -74,6 +88,7 @@ export function WalkDetailPage(p: WalkDetailProps) {
   const close = () => setSheet(null);
   // The same map component the Plan page mounts (no map file touched); a walk with no stored route keeps the sketch.
   const route = useMemo(() => routeOf(w), [w]);
+  const view = useMemo(() => (route.length > 1 ? routeView(route) : null), [route]);
   const waypoints = useMemo(
     () => w.stops.filter((st) => Number.isFinite(st.lat) && Number.isFinite(st.lng)).map((st, i) => ({ id: `s${i}`, name: st.name, coordinates: { lat: st.lat, lng: st.lng }, required: false, isStart: false, isEnd: false })),
     [w.stops],
@@ -93,8 +108,8 @@ export function WalkDetailPage(p: WalkDetailProps) {
         </button>
       </div>
       <div className="r58-detailmap" data-testid="walk-detail-map">
-        {route.length > 1 ? (
-          <DynamicMap waypoints={waypoints} routeGeometry={route} center={route[0]} zoom={14} onMapClick={() => undefined} lang={p.lang} />
+        {route.length > 1 && view ? (
+          <DynamicMap waypoints={waypoints} routeGeometry={route} center={view.center} zoom={view.zoom} onMapClick={() => undefined} lang={p.lang} />
         ) : (
           <MiniRoute geometry={route} />
         )}

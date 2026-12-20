@@ -9,7 +9,7 @@ import { useSocialClient } from "@/lib/hooks/useSocialClient";
 import { socialCopy, type SocialLang } from "@/lib/social/copy";
 import { presenceEnabled, socialProfilesEnabled } from "@/lib/social/flag";
 import { getMyProfile, listMyBlocks, unblockUser, type BlockedUser, type MyProfile } from "@/lib/social/profiles";
-import { BTN, BTN_ALT_SM } from "@/components/ui/panel-style";
+import { BTN_ALT_SM } from "@/components/ui/panel-style";
 
 const CARD = "space-y-3 border-b border-tk-hair bg-cream px-4 py-3";
 
@@ -58,7 +58,7 @@ export function SocialMeCards({ lang, signedIn }: { lang: SocialLang; signedIn: 
         ) : (
           <>
             <p className="text-[16px] text-tk-ink">{t.meNoProfile}</p>
-            <button type="button" onClick={() => setEdit(true)} className={BTN}>
+            <button type="button" onClick={() => setEdit(true)} className="r58-primary r58-btn44">
               {t.createCta}
             </button>
           </>

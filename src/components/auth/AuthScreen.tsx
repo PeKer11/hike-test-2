@@ -5,7 +5,9 @@ import Link from "next/link";
 import { AuthForm } from "@/components/auth/AuthForm";
 import { PasswordResetForm } from "@/components/auth/PasswordResetForm";
 import { TraikeLockup } from "@/components/ui/TraikeMark";
-import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { Switcher } from "@/components/ui/r58";
+import { setChoice } from "@/lib/theme/theme";
+import { useResolvedTheme } from "@/lib/theme/useResolvedTheme";
 import { useAuthLang } from "@/lib/hooks/useAuthLang";
 
 export type AuthMode = "login" | "signup" | "forgot" | "reset";
@@ -52,6 +54,7 @@ const COPY = {
 export function AuthScreen({ mode, initialError }: { mode: AuthMode; initialError?: string }) {
   const lang = useAuthLang();
   const t = COPY[lang];
+  const theme = useResolvedTheme();
   const strip =
     mode === "forgot" ? { title: t.forgotStrip, line: t.forgotLine } : mode === "reset" ? { title: t.resetStrip, line: t.resetLine } : { title: t.welcome, line: t.welcomeLine };
   return (
@@ -101,9 +104,9 @@ export function AuthScreen({ mode, initialError }: { mode: AuthMode; initialErro
           ) : (
             <AuthForm mode={mode} initialError={initialError} lang={lang} />
           )}
-          <div className="flex items-center justify-between gap-3 border-t border-tk-hair px-4 py-3">
-            <span className="text-[16px] font-semibold text-tk-ink">{t.appearance}</span>
-            <ThemeToggle labels={t.themeLabels} />
+          <div className="r58-line r58-auththeme">
+            <span className="grow">{t.appearance}</span>
+            <Switcher label={t.appearance} value={theme} onChange={(id) => setChoice(id)} items={[{ id: "light", label: t.themeLabels.light }, { id: "dark", label: t.themeLabels.dark }]} />
           </div>
         </div>
       </div>

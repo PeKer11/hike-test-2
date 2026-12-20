@@ -5511,7 +5511,7 @@ export function WalkPlannerApp({
           narrow frame it is hidden until "Details" lifts it as a bottom sheet;
           from @4xl up it is simply the sidebar it always was. */}
       {/* Phone Plan: the map card and the sheet scroll together (CSS in globals.css, `.tk-plan-scroll`); everywhere else this wrapper adds no box. */}
-      <div className={`tk-plan-scroll${mapTop ? " is-phone-plan" : ""}${chatPlan ? " is-chat-plan" : ""}`}>
+      <div className={`tk-plan-scroll${mapTop ? " is-phone-plan" : ""}${chatPlan ? " is-chat-plan" : ""}${mapTop && !isSignedIn ? " is-guest-plan" : ""}`}>
       {chatPlan ? (
         <div className="r58-deskhead">
           <h2>{planLang === "he" ? "תכנון הליכה" : "Plan a walk"}</h2>
@@ -6831,11 +6831,10 @@ export function WalkPlannerApp({
             type="button"
             onClick={() => setMapFull((v) => !v)}
             aria-pressed={mapFull}
-            aria-label={isSignedIn ? PLAN_COPY[uiLang === "he" ? "he" : "en"][mapFull ? "backToPlan" : "fullMap"] : undefined}
-            className={isSignedIn ? "tk-rnd absolute right-3 top-3 z-[700] @3xl:!hidden" : "tk-champagne tk-mappill absolute bottom-3 start-3 z-[700] @3xl:!hidden"}
+            aria-label={PLAN_COPY[uiLang === "he" ? "he" : "en"][mapFull ? "backToPlan" : "fullMap"]}
+            className="tk-rnd absolute right-3 top-3 z-[700] @3xl:!hidden"
           >
-            {mapFull ? <CollapseIcon className={isSignedIn ? "h-5 w-5" : "h-4 w-4"} /> : <ExpandIcon className={isSignedIn ? "h-5 w-5" : "h-4 w-4"} />}
-            {isSignedIn ? null : PLAN_COPY[uiLang === "he" ? "he" : "en"][mapFull ? "backToPlan" : "fullMap"]}
+            {mapFull ? <CollapseIcon className="h-5 w-5" /> : <ExpandIcon className="h-5 w-5" />}
           </button>
         ) : null}
         {!walkMode && !hubTab && googleMap ? (

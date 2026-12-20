@@ -348,7 +348,7 @@ function PromptToFormHarness() {
 
 function promptBox() {
   return screen.getByPlaceholderText(
-    "I want to see Habima Square, the Jaffa port, and a good market",
+    "Or type your own stops or request",
   );
 }
 

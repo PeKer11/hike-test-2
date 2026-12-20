@@ -44,6 +44,7 @@ const COPY = {
     dayNight: "Appearance",
     themeLabels: { light: "Day", dark: "Night" },
     remembers: "What Traike remembers",
+    rememberEmpty: "Nothing saved yet",
     refresh: "Refresh the app",
     refreshLive: "A walk is live. Refresh anyway?",
     refreshConfirm: "Refresh",
@@ -71,6 +72,7 @@ const COPY = {
     dayNight: "מצב תצוגה",
     themeLabels: { light: "יום", dark: "לילה" },
     remembers: "מה Traike זוכר",
+    rememberEmpty: "עדיין לא נשמר כלום",
     refresh: "רענון האפליקציה",
     refreshLive: "יש הליכה פעילה. לרענן בכל זאת?",
     refreshConfirm: "רענון",
@@ -253,7 +255,7 @@ export function MeView({
       ) : null}
 
       <Sheet open={openMemory} onClose={closeSheet} title={t.remembers} closeLabel={t.back} dir={dir} testId="memory-sheet">
-        <section aria-label={t.remembers}><StandingFactsPanel isSignedIn={signedIn} learnPreferences={settings?.preferenceLearningEnabled ?? false} lang={lang} defaultOpen /></section>
+        <section aria-label={t.remembers}><StandingFactsPanel isSignedIn={signedIn} learnPreferences={settings?.preferenceLearningEnabled ?? false} lang={lang} defaultOpen emptyText={t.rememberEmpty} /></section>
       </Sheet>
       <Sheet open={openCredits} onClose={closeSheet} title={t.credits} closeLabel={t.back} dir={dir} testId="credits-sheet">
         <section aria-label={t.credits} className="r36-credits r58-credits">

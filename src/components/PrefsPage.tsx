@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { COPY as ASSIST_COPY, FocusBlock, KINDS, useAssistantDefaults } from "@/components/assistant/AssistantSettings";
 import { useFocusMemory } from "@/components/assistant/useFocusMemory";
-import { DEVIATION_MODE_LABELS, HE, PACE_MODE_LABELS, PACE_SETTINGS } from "@/components/WalkSettingsPanel";
+import { HE } from "@/components/WalkSettingsPanel";
 import { RouteTasteSection } from "@/components/RouteTasteSection";
 import { Group, GroupTitle, Line, Sheet, Switcher, Toggle58 } from "@/components/ui/r58";
 import { R58Icon } from "@/components/ui/r58-icons";
@@ -14,7 +14,6 @@ import { syncOptIn } from "@/lib/social/client";
 import { CALLOUT_LEVELS, MAX_DEVIATION_DISTANCE_M, MIN_DEVIATION_DISTANCE_M, clampDeviationDistance, stopFeedbackOffConfirm, toRouteOrderMode } from "@/lib/types/walk-settings";
 import type { DeviationResponseMode, PaceResponseMode, WalkSettings } from "@/lib/types/walk-settings";
 import { comfortCopy } from "@/lib/walk/comfort-copy";
-import { walkCopy } from "@/lib/walk/walk-copy";
 import type { FocusType } from "@/lib/assistant/focus";
 
 /**
@@ -49,48 +48,59 @@ export function PrefsPage({ settings, onChange, lang }: { settings: WalkSettings
       <span className="r58-quiet">{unit}</span>
     </div>
   );
-  const paceOptions = PACE_MODE_LABELS.map((o) => ({ id: o.value, label: he ? o.he : o.text }));
-  const devOptions = DEVIATION_MODE_LABELS.map((o) => ({ id: o.value, label: he ? o.he : o.text }));
+  // Visible labels follow the design's glossary; the stored values (auto / ask / off) are unchanged.
+  const paceOptions: { id: string; label: string }[] = [
+    { id: "auto", label: tx("Reroute", "תכנון מחדש") },
+    { id: "ask", label: tx("Ask me", "לשאול אותי") },
+    { id: "off", label: tx("No change", "ללא שינוי") },
+  ];
+  const devOptions: { id: string; label: string }[] = [
+    { id: "auto", label: tx("Reroute from here", "תכנון מחדש מכאן") },
+    { id: "ask", label: tx("Ask me", "לשאול אותי") },
+    { id: "off", label: tx("No change", "ללא שינוי") },
+  ];
+  const paceRows = [
+    { key: "slowPaceMode" as const, label: tx("Running late", "כשאני מאחר") },
+    { key: "fastPaceMode" as const, label: tx("Ahead of time", "כשאני מקדים") },
+  ];
   const intervalSeconds = Math.round(settings.paceCheckIntervalMs / 1000);
-  const discovery = walkCopy.discovery[lang];
-  const order = walkCopy.routeOrder[lang];
 
   return (
     <div className="r58 r58-prefs" dir={dir} data-testid="prefs-page">
       <h1>{tx("Walk settings", HE.title)}</h1>
 
-      <GroupTitle>{tx("Pace changes", HE.paceTitle)}</GroupTitle>
+      <GroupTitle>{tx("Pace changes", "שינויים בקצב")}</GroupTitle>
       <Group icons={false}>
-        {PACE_SETTINGS.map(({ key, label, he: labelHe }) => (
-          <ChoiceRow key={key} title={tx(label, labelHe)} options={paceOptions} value={settings[key]} set={(id) => onChange({ [key]: id as PaceResponseMode })} />
+        {paceRows.map(({ key, label }) => (
+          <ChoiceRow key={key} title={label} options={paceOptions} value={settings[key]} set={(id) => onChange({ [key]: id as PaceResponseMode })} />
         ))}
-        {numberRow(tx("Check pace every", HE.interval), tx("sec", "שניות"), intervalSeconds, (n) => onChange({ paceCheckIntervalMs: n * 1000 }), 30)}
+        {numberRow(tx("Check pace every", "בדיקת קצב כל"), tx("sec", "שניות"), intervalSeconds, (n) => onChange({ paceCheckIntervalMs: n * 1000 }), 30)}
       </Group>
 
-      <GroupTitle>{tx("Off route", HE.offTitle)}</GroupTitle>
+      <GroupTitle>{tx("Off route", "סטייה מהמסלול")}</GroupTitle>
       <Group icons={false}>
-        {numberRow(tx("Distance off route", HE.offDistance), tx("m", "מטרים"), settings.deviationDistanceM, (n) => onChange({ deviationDistanceM: clampDeviationDistance(n) }), MIN_DEVIATION_DISTANCE_M, MAX_DEVIATION_DISTANCE_M)}
-        <ChoiceRow title={tx("If I go off route", HE.howRespond)} options={devOptions} value={settings.deviationMode} set={(id) => onChange({ deviationMode: id as DeviationResponseMode })} />
-        {settings.deviationMode === "ask" ? toggle(tx("If I don't answer but keep walking one way", HE.silenceLabel), settings.continueHeadingOnSilence, (v) => onChange({ continueHeadingOnSilence: v }), settings.continueHeadingOnSilence ? tx("On: a held direction redraws the walk around where I'm going.", HE.silenceOn) : tx("Off: silence leaves the old route alone.", HE.silenceOff)) : null}
-        <ChoiceRow
-          title={tx("A new route from here", "מסלול חדש מכאן")}
-          options={[{ id: "ask", label: order.ask }, { id: "keep", label: order.keepOption }, { id: "reorder", label: order.reorderOption }]}
-          value={settings.routeOrderMode}
-          set={(id) => onChange({ routeOrderMode: toRouteOrderMode(id) })}
-        />
-        {toggle(tx("Start the new walk for me", HE.startNew), settings.autoResumeAfterRebuild, (v) => onChange({ autoResumeAfterRebuild: v }), settings.autoResumeAfterRebuild ? tx("On: tracking picks up on the new route.", HE.startNewOn) : tx("Off: I wait for Start walk.", HE.startNewOff))}
+        {numberRow(tx("Distance off route", "מרחק מהמסלול"), tx("m", "מטרים"), settings.deviationDistanceM, (n) => onChange({ deviationDistanceM: clampDeviationDistance(n) }), MIN_DEVIATION_DISTANCE_M, MAX_DEVIATION_DISTANCE_M)}
+        <ChoiceRow title={tx("If I go off route", "תגובה לסטייה")} options={devOptions} value={settings.deviationMode} set={(id) => onChange({ deviationMode: id as DeviationResponseMode })} />
+        {settings.deviationMode === "ask" ? toggle(tx("Keep going one way", "ממשיך לכיוון אחד"), settings.continueHeadingOnSilence, (v) => onChange({ continueHeadingOnSilence: v }), settings.continueHeadingOnSilence ? tx("On: a held direction redraws the walk around where I'm going.", HE.silenceOn) : tx("Off: silence leaves the old route alone.", HE.silenceOff)) : null}
+        {toggle(tx("Resume automatically after rerouting", "המשך הליכה אוטומטי אחרי עדכון המסלול"), settings.autoResumeAfterRebuild, (v) => onChange({ autoResumeAfterRebuild: v }), settings.autoResumeAfterRebuild ? tx("On: tracking picks up on the new route.", HE.startNewOn) : tx("Off: I wait for Start walk.", HE.startNewOff))}
       </Group>
 
       <GroupTitle>{tx("Along the way", "בדרך")}</GroupTitle>
       <Group icons={false}>
-        <ChoiceRow title={discovery["level.title"]} label={discovery["level.label"]} options={CALLOUT_LEVELS.map((l) => ({ id: l, label: discovery[`level.${l}`] }))} value={settings.calloutLevel} set={(id) => onChange({ calloutLevel: id as WalkSettings["calloutLevel"] })} />
+        <ChoiceRow title={tx("Suggestions", "הצעות בדרך")} options={CALLOUT_LEVELS.map((l) => ({ id: l, label: l === "quiet" ? tx("Fewer", "מעט") : l === "normal" ? tx("Normal", "רגיל") : tx("More", "הרבה") }))} value={settings.calloutLevel} set={(id) => onChange({ calloutLevel: id as WalkSettings["calloutLevel"] })} />
         <ChoiceRow
-          title={tx("When I add a stop", HE.addStop)}
-          options={[{ id: "propose", label: tx("Suggest a place, then ask if it fits", HE.propose) }, { id: "ask", label: tx("Ask what kind of place first", HE.askKind) }]}
+          title={tx("Stop order", "סדר התחנות")}
+          options={[{ id: "ask", label: tx("Ask me", "לשאול אותי") }, { id: "keep", label: tx("Keep order", "לשמור על הסדר") }, { id: "reorder", label: tx("Shortest route", "לקצר את הדרך") }]}
+          value={settings.routeOrderMode}
+          set={(id) => onChange({ routeOrderMode: toRouteOrderMode(id) })}
+        />
+        <ChoiceRow
+          title={tx("Add a stop", "הוספת תחנה")}
+          options={[{ id: "propose", label: tx("Suggest a place", "להציע מקום") }, { id: "ask", label: tx("Ask first", "לשאול מה מתאים") }]}
           value={settings.stopSuggestionMode}
           set={(id) => onChange({ stopSuggestionMode: id === "ask" ? "ask" : "propose" })}
         />
-        {toggle(tx("Ask about the stops after a walk", "לשאול על העצירות בסוף הליכה"), settings.askStopFeedback, (v) => { if (v || window.confirm(stopFeedbackOffConfirm(he))) onChange({ askStopFeedback: v }); })}
+        {toggle(tx("Ask about stops at the end", "משוב על תחנות בסיום"), settings.askStopFeedback, (v) => { if (v || window.confirm(stopFeedbackOffConfirm(he))) onChange({ askStopFeedback: v }); })}
       </Group>
 
       <GroupTitle>{tx("Planning defaults", "ברירות מחדל לתכנון")}</GroupTitle>
