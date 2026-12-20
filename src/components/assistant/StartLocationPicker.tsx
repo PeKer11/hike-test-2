@@ -217,7 +217,7 @@ export function StartLocationPicker({ onPick, origin, onApproximate, lang, sheet
         {status ? (
           <p dir="auto" className="r58-quiet r58-startnote">{status}</p>
         ) : label ? (
-          <p dir="auto" className="r58-quiet r58-startnote">{words.startingFrom} {label}</p>
+          <p dir="auto" className="r58-quiet r58-startnote">{words.startingFrom} {label.replace(" · ", ", ")}</p>
         ) : null}
         <div className="r58-group icons">
           <button type="button" className="r58-line" onClick={() => startLocating(false)}>
@@ -285,7 +285,7 @@ export function StartLocationPicker({ onPick, origin, onApproximate, lang, sheet
         <p dir="auto" className="mt-[4px] text-start text-[13px] text-charcoal/70">{status}</p>
       ) : label ? (
         <p dir="auto" className="mt-[4px] truncate text-[13px] text-tk-sage">
-          {words.startingFrom} {label}
+          {words.startingFrom} {label.replace(" · ", ", ")}
         </p>
       ) : null}
     </div>

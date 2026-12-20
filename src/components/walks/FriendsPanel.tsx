@@ -186,10 +186,10 @@ export function FriendsPanel({ onPlan, expanded = false }: { onPlan?: (w: Planna
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="font-display text-[15px] text-tk-ink">{w.title}</p>
-                        <p className="text-tk-sage">
-                          {w.ownerLabel}
-                          {w.totalMin !== null ? ` · ${w.totalMin} min` : ""}
-                          {w.distanceM !== null ? ` · ${convertKm(w.distanceM / 1000, units).toFixed(1)} ${distanceUnitLabel("en", units)}` : ""}
+                        <p className="text-tk-sage r58-meta">
+                          <span>{w.ownerLabel}</span>
+                          {w.totalMin !== null ? <span>{w.totalMin} min</span> : null}
+                          {w.distanceM !== null ? <span>{convertKm(w.distanceM / 1000, units).toFixed(1)} {distanceUnitLabel("en", units)}</span> : null}
                         </p>
                         {w.stops.length > 0 && <p className="text-tk-sage">{w.stops.filter((s) => s.name).map((s) => s.name).join(" → ")}{w.stops.some((s) => !s.name) ? ` +${w.stops.filter((s) => !s.name).length}` : ""}</p>}
                       </div>

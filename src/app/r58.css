@@ -41,7 +41,7 @@
 .r58-ico.sm { width: 17px; height: 17px; } .r58-ico.lg { width: 26px; height: 26px; }
 [dir="rtl"] .r58-fwd { transform: scaleX(-1); }
 .r58 { font-family: var(--r35-font); color: var(--ink); }
-.r58 button, button.r58 { font: inherit; }
+:where(.r58 button, button.r58) { font-family: inherit; }
 .r58-meta { display: flex; align-items: center; gap: 10px; font-size: var(--small); color: var(--muted); flex-wrap: wrap; }
 .r58-meta > span + span { border-inline-start: 1px solid var(--track); padding-inline-start: 10px; }
 .r58-stats { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--small); }
@@ -60,7 +60,7 @@
 .r58-line > .r58-ico:first-child, .r58-line .mute { color: var(--muted); }
 div.r58-line { cursor: default; }
 .r58-switcher { display: flex; align-items: center; padding: 3px; background: var(--tile); border-radius: 999px; font-size: var(--small); font-weight: 600; flex: none; }
-.r58-switcher button { flex: 1; min-height: 44px; min-width: 44px; padding-inline: 12px; border: 0; background: none; border-radius: 999px; color: var(--muted); white-space: nowrap; font: inherit; font-weight: 600; cursor: pointer; }
+.r58-switcher button { flex: 1 1 auto; min-height: 44px; min-width: 44px; padding-inline: 10px; border: 0; background: none; border-radius: 999px; color: var(--muted); white-space: normal; font: inherit; font-weight: 600; cursor: pointer; }
 .r58-switcher .on { color: var(--ink); background: var(--card); box-shadow: var(--cardlift); }
 .r58-line .r58-switcher { background: var(--page); padding: 0; }
 .r58-line .r58-switcher .on { background: var(--shell); color: #fff; box-shadow: none; }
@@ -70,7 +70,7 @@ div.r58-line { cursor: default; }
 .r58-toggle span::before { content: ""; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: var(--btn-shadow); transition: transform .18s; }
 .r58-toggle[aria-checked="true"] span { background: var(--trail); }
 .r58-toggle[aria-checked="true"] span::before { transform: translateX(20px); }
-.r58-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding-inline: 20px; border: 0; border-radius: 999px; background: var(--fill); color: var(--coal); font: inherit; font-size: var(--chat); font-weight: 700; white-space: nowrap; cursor: pointer; text-decoration: none; }
+.r58-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding-inline: 20px; border: 0; border-radius: 999px; background: var(--fill); color: var(--coal); font: inherit; font-size: var(--chat); font-weight: 700; white-space: normal; line-height: 1.25; cursor: pointer; text-decoration: none; }
 .r58-primary:disabled { opacity: .42; cursor: default; }
 .r58-plain { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; min-width: 44px; padding-inline: 8px; border: 0; background: none; color: inherit; font: inherit; font-size: var(--body); font-weight: 600; cursor: pointer; }
 .r58-round { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--card); color: inherit; box-shadow: var(--btn-shadow); cursor: pointer; }
@@ -216,7 +216,7 @@ div.r58-line { cursor: default; }
 .r58-homeheading { width: 100%; justify-content: space-between; margin: 0 0 4px; font-size: var(--lead); font-weight: 700; padding-inline: 4px; }
 .r58-walkrow { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .r58-hit { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; border: 0; background: none; padding: 0; color: inherit; text-align: start; font: inherit; cursor: pointer; }
-.r58-hit h3 { font-size: var(--label); margin-bottom: 6px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r58-hit h3 { font-size: var(--label); margin-bottom: 6px; font-weight: 700; overflow-wrap: anywhere; }
 .r58-again { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 1px solid var(--track); border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .r58-homelinks { margin: 12px 4px 0; }
 .r58-homelinks .r58-line { font-weight: 600; font-size: var(--label); min-height: 58px; }
@@ -255,7 +255,7 @@ div.r58-line { cursor: default; }
 .tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-cat-foot > svg, .tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-cat-foot .grow + svg { display: none; }
 .tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-cat-foot .grow { display: block; }
 .r58-skip { order: 6; display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: 44px; padding: 0 5px 0 6px; margin-top: -4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--small); font-weight: 600; cursor: pointer; flex: none; }
-.r58-skip:hover { text-decoration: underline; text-underline-offset: 3px; }
+.r58-skip:hover { color: var(--ink); }
 .tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-tile { flex-shrink: 0; }
 
 /* messages: the walker's bubble is orange, the reply is on the tile colour (tails are round 36's) */
@@ -283,9 +283,9 @@ div.r58-tkhit { cursor: default; }
 .tk-plan-scroll.is-chat-plan .tk-stops-card { order: 13 !important; margin: -12px 0 0 !important; padding: 0 16px !important; border: 0 !important; border-radius: 0 !important; box-shadow: var(--cardlift) !important;
   background: linear-gradient(var(--line), var(--line)) 16px 0 / calc(100% - 32px) 1px no-repeat, linear-gradient(var(--line), var(--line)) 16px 100% / calc(100% - 32px) 1px no-repeat, var(--card) !important; }
 .tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop { min-height: 44px; border-bottom: 0; }
-.tk-plan-scroll.is-chat-plan .tk-stop-main { grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: 12px; min-height: 44px; }
-.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop .ring { width: 22px; height: 22px; background: var(--shell) !important; color: #fff; border: 2px solid var(--card); font-size: 13px; }
-.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop .name { font-size: var(--chat); font-weight: 500; }
+.tk-plan-scroll.is-chat-plan .tk-stop-main { grid-template-columns: 26px minmax(0, 1fr) auto; column-gap: 12px; min-height: 44px; }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop .ring { justify-self: center; width: 26px; height: 26px; line-height: 1; box-shadow: none; background: var(--shell) !important; color: #fff; border: 2px solid var(--card); font-size: var(--small); }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop .name { font-size: var(--chat); font-weight: 500; white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; padding-block: 8px; color: var(--ink); }
 .tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop .tag { color: var(--muted); font-size: var(--small); }
 .tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop.is-picked { background: color-mix(in srgb, var(--orange) 14%, transparent); }
 .r58-tkact { order: 14; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: -12px 0 0 !important; padding: 10px 16px 16px; border-radius: 0 0 22px 22px; background: var(--card); box-shadow: var(--cardlift); }
@@ -311,11 +311,7 @@ div.r58-tkhit { cursor: default; }
 /* review fixes: small-map buttons follow .mapTools (column, inline end), ticket ring markers joined by a line */
 .tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-plan-map .tk-rnd { right: auto !important; left: auto !important; inset-inline: auto 12px !important; inset-inline-end: 12px !important; top: 12px; }
 .tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop { position: relative; }
-.tk-plan-scroll.is-chat-plan .tk-stop-main { grid-template-columns: 22px minmax(0, 1fr) auto; }
-.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop .ring { justify-self: center; width: 13px; height: 13px; font-size: 0; color: transparent; background: var(--card) !important; border: 2px solid var(--trail) !important; border-radius: 50%; position: relative; z-index: 1; }
-.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop .ring svg { display: none; }
-.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop:last-child .ring { background: var(--trail) !important; }
-.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop:not(:last-child)::after { content: ""; position: absolute; top: 50%; inset-inline-start: 10px; height: 100%; width: 2px; background: var(--track); }
+.tk-plan-scroll.is-chat-plan .tk-stops-card .tk-stop:not(:only-child)::before { display: block; inset-inline-start: 12px; pointer-events: none; background: var(--track); }
 
 /* ---- desktop Plan (design deskSplit): top row, map, a chat column with its own header and the composer at the bottom ---- */
 .r58-deskhead { display: none; }
@@ -460,7 +456,7 @@ div.r58-tkhit { cursor: default; }
 .r36-wh .r36-sum { padding: 4px 0 0; }
 .r36-ttl { min-width: 0; flex: 1; }
 .r36-trow { align-items: center !important; }
-.r58-meta { flex-wrap: nowrap; white-space: nowrap; }
+.r58-meta { row-gap: 4px; overflow-wrap: anywhere; }
 .r58-wcard .r58-meta { flex-wrap: wrap; row-gap: 2px; }
 .r58-wcard .r58-meta > span { display: inline-flex; }
 .r58-wcard .r58-meta > span:first-child { padding-inline-start: 0; border-inline-start: 0; }
@@ -532,15 +528,15 @@ div.r58-tkhit { cursor: default; }
   .tk-plan-scroll.is-guest-plan.is-phone-plan { --guestmap: 200px; background: var(--page); }
   .tk-plan-scroll.is-guest-plan.is-phone-plan > .tk-plan-map { order: 2; position: relative; z-index: 0; isolation: isolate; flex: none; width: 100%; height: var(--guestmap); min-height: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: var(--tile); overflow: hidden; }
   .tk-plan-scroll.is-guest-plan.is-phone-plan > .tk-plan-map > section { flex: none; height: var(--guestmap); background: var(--tile) !important; }
-  .tk-plan-scroll.is-guest-plan.is-phone-plan > .tk-plan-map > .tk-plan-credit { position: absolute; inset: auto 0 0 0; z-index: 900; display: block; margin: 0; padding: 0 8px; background: color-mix(in srgb, var(--page) 78%, transparent); color: var(--muted); font-size: 10px; line-height: 14px; text-align: start; }
+  .tk-plan-scroll.is-guest-plan.is-phone-plan > .tk-plan-map > .tk-plan-credit { position: absolute; inset: auto 0 0 0; z-index: 900; display: block; margin: 0; padding: 0 8px; background: color-mix(in srgb, var(--page) 78%, transparent); color: var(--muted); font-size: var(--small); line-height: 1.2; text-align: start; }
   .tk-plan-scroll.is-guest-plan.is-phone-plan > .tk-plan-map .tk-rnd { right: auto !important; left: auto !important; inset-inline: auto 12px !important; top: 12px; }
   .tk-plan-scroll.is-guest-plan.is-phone-plan > aside.planner-sidebar, .tk-plan-scroll.is-guest-plan.is-phone-plan > aside.planner-sidebar > .bg-cream { background: transparent !important; border: 0; }
   .tk-plan-scroll.is-guest-plan.is-phone-plan > aside.planner-sidebar { position: relative; z-index: 1; }
 }
 .tk-plan-scroll.is-guest-plan .r58-guesth { margin: 0 0 12px; }
-.tk-plan-scroll.is-guest-plan .r58-ideas { display: flex; gap: 10px; margin-inline: -16px; padding: 2px 16px 6px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+.tk-plan-scroll.is-guest-plan .r58-ideas { display: flex; gap: 10px; margin-inline: -16px; padding: 2px 16px 6px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 16px; scrollbar-width: none; }
 .tk-plan-scroll.is-guest-plan .r58-ideas::-webkit-scrollbar { display: none; }
-.tk-plan-scroll.is-guest-plan .r58-idea { flex: 0 0 auto; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; width: 128px; min-height: 0; padding: 0 0 8px; border-radius: 12px; text-align: center; font-size: 15px; line-height: 1.25; scroll-snap-align: start; overflow: hidden; }
+.tk-plan-scroll.is-guest-plan .r58-idea { flex: 0 0 auto; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; width: clamp(118px, 32vw, 132px); min-height: 0; padding: 0 0 8px; border-radius: 12px; text-align: center; font-size: 15px; line-height: 1.25; scroll-snap-align: start; overflow: hidden; }
 .tk-plan-scroll.is-guest-plan .r58-idea:last-child:nth-child(odd) { grid-column: auto; }
 .tk-plan-scroll.is-guest-plan .r58-ideaimg { width: 100%; height: 56px; border-radius: 12px 12px 0 0; margin-bottom: 7px; }
 .tk-plan-scroll.is-guest-plan .r58-idea > span { padding-inline: 6px; white-space: normal; }
@@ -574,3 +570,168 @@ body:has([data-view="plan"] .r58-consent, [data-view="walk"] .r58-consent, [data
 /* P8: stop names on the map are just bold text with a cream halo, no box (Leaflet tooltip) */
 .leaflet-tooltip.tk-stop-name { background: none; border: 0; box-shadow: none; padding: 0; color: #123433; text-shadow: 0 0 3px #FFFAF0, 0 0 3px #FFFAF0, 0 0 6px #FFFAF0; white-space: nowrap; max-width: none; }
 .leaflet-tooltip.tk-stop-name::before { display: none; }
+
+/* Phone shell. Keep the floating bar above pages, but below modal sheets. */
+.r58-frame { background: var(--page); }
+.r58-frame:has(.r58-guestmore[open], .r58-overlay:not(.r58-guestmore > *), [data-testid="walk-chat-screen"]),
+.r58-me:has(.r58-overlay, [data-testid="photo-credits"], .r58-inner) { z-index: 1100; }
+.r33-top { min-height: 58px; height: auto; gap: 10px; }
+.r33-top a.r33-wm { display: inline-flex; align-items: center; min-height: 44px; }
+.r33-top .r33-city { min-height: 44px; height: auto; padding-block: 8px; }
+.r33-top .r33-city span { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.3; }
+.r33-tabs .r33-tab { font-family: var(--r35-font); font-size: var(--small); }
+.r58-homepage { display: flow-root; }
+.r58-home .r58-cta { font-size: var(--chat); font-weight: 700; }
+.r58-journey i::after { box-sizing: content-box; }
+.r58-line .value, .r58-grow, .r58-stats > div { min-width: 0; overflow-wrap: anywhere; }
+.r58-line .r58-switcher { gap: 2px; }
+.r58-line .r58-switcher button { padding-inline: 12px; }
+.r58-switcher { max-width: 100%; }
+.r58-switcher button { line-height: 1.25; }
+.r58-consent .r58-switcher button { padding-inline: 16px; }
+
+@media (max-height: 755px) and (max-width: 600px) {
+  .r58-homecol { padding-bottom: calc(208px + env(safe-area-inset-bottom)); }
+  .r58-base { height: calc(234px + env(safe-area-inset-bottom)); }
+  .r58-hello { padding-top: 4px; }
+  .r58-homebody { padding-top: 14px; }
+  .r58-resume { padding: 16px; }
+  .r58-journey { margin-block: 16px; }
+  .r58-cta { margin-top: 14px; }
+  .r58-homelinks { margin-top: 8px; }
+  .r58-homelinks .r58-line { min-height: 50px; }
+}
+
+/* Guest planner and walk library share the same paper, type and controls as Home. */
+.r58-frame .r58-hub-login {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 52px;
+  min-width: min(100%, 200px); padding: 10px 24px; border: none; border-radius: 999px;
+  font: 700 var(--chat)/1.25 var(--r35-font); letter-spacing: normal; text-decoration: none;
+  background: var(--fill); color: var(--coal); box-shadow: none;
+}
+.tk-plan-scroll.is-guest-plan { color: var(--ink); font-family: var(--r35-font); }
+.tk-plan-scroll.is-guest-plan .r58-idea > span { margin-block: auto; }
+.tk-plan-scroll.is-guest-plan .r58-idea[aria-pressed="true"] { outline: 2px solid var(--trail); outline-offset: -2px; }
+.tk-plan-scroll.is-guest-plan .r58-request { padding: 12px 14px; border-radius: 16px; box-shadow: var(--cardlift); }
+.r58-request::placeholder { color: var(--muted); opacity: 1; }
+.tk-plan-scroll.is-guest-plan .r58-switcher button { padding-inline: 4px; flex: 1; }
+.is-guest-plan .planner-sidebar .tk-bar {
+  border: none; background: transparent; color: var(--ink); box-shadow: none;
+  font: 600 var(--body)/1.35 var(--r35-font); letter-spacing: normal; padding-inline: 16px;
+}
+@media (max-width: 600px) {
+  .tk-plan-scroll.is-guest-plan.is-phone-plan { --guestmap: clamp(134px, calc(100dvh - 582px), 222px); }
+  .is-guest-plan .planner-sidebar section:has(> .r58-guestmore) { padding-top: 4px; }
+  .is-guest-plan .planner-sidebar section:has(> .r58-guestmore) > .py-3 { padding-block: 8px; }
+  .tk-plan-scroll.is-guest-plan .r58-guesth { margin-bottom: 8px; }
+  .tk-plan-scroll.is-guest-plan .r58-request { min-height: 56px; height: 56px; padding-block: 8px; line-height: 20px; }
+  .tk-plan-scroll.is-guest-plan .r58-morerow { min-height: 44px; }
+}
+
+/* Advanced plan is a sheet within the older planner. Keep its controls local. */
+.r58-guestmore .r58-sheet > .space-y-4 { padding: 4px 0; }
+.r58-guestmore .r58-sheet .justify-between { flex-wrap: wrap; }
+.r58-guestmore .r58-sheet .sheetHead { flex-wrap: nowrap; }
+.r58-guestmore .r58-sheet :is(input:not([type="checkbox"], [type="radio"]), select) {
+  min-width: 0; min-height: 48px; border: 0; border-radius: 14px; padding: 10px 12px;
+  background: var(--card); color: var(--ink); box-shadow: var(--cardlift); font: 400 var(--body)/1.35 var(--r35-font);
+}
+.r58-guestmore :is(.tk-chip, .tk-champagne, .tk-seg, .tk-seg-cell) {
+  min-height: 44px; border: 0; border-radius: 16px; background: var(--tile); color: var(--ink);
+  box-shadow: none; font: 600 var(--small)/1.3 var(--r35-font); letter-spacing: normal; white-space: normal;
+}
+.r58-guestmore .tk-chip { padding: 8px 12px; }
+.r58-guestmore :is(.tk-chip,.tk-seg-cell).is-on { background: var(--shell); color: #fff; }
+:root[data-theme="dark"] .r58-guestmore :is(.tk-chip,.tk-seg-cell).is-on { background: var(--ink); color: var(--page); }
+.r58-guestmore .tk-champagne { background: var(--card); box-shadow: var(--cardlift); }
+.r58-guestmore .r58-primary { width: 100%; }
+
+/* Keep long names readable, including the compact walk header and saved routes. */
+:is(.r58-frame, .r58, .r58-sheet, [data-view="social"], [data-testid="walk-chat-screen"])
+  :is(.truncate, .line-clamp-2, .r36-mail, .r36-row .t, .r36-nm b, .tk-cat-foot .grow):not(.leaflet-container *) {
+  min-width: 0; white-space: normal; overflow-wrap: anywhere; overflow: visible;
+  text-overflow: clip; -webkit-line-clamp: unset;
+}
+.tk-turn-deck[data-variant="compact"] { height: auto; min-height: 44px; }
+.r58-tkhead .r35-pt, .r58-whoami h1, .r58-sheet h2, .r58-resume h2 { min-width: 0; overflow-wrap: anywhere; }
+.r58-tkact { flex-wrap: wrap; gap: 8px; }
+.r58-tkact .r58-embark { min-width: min(100%, 166px); white-space: normal; }
+.r58-tkact .r35-psave { min-width: 44px; min-height: 44px; }
+.tk-field :is(button, .tk-btn), .tk-exchange [data-role] button[aria-label] { min-width: 44px; min-height: 44px; }
+.tk-plan-scroll.is-chat-plan .tk-tiles.is-cats { scroll-padding-inline: var(--gut); }
+.tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-tile { min-width: 112px; height: auto; }
+.tk-plan-scroll.is-chat-plan .tk-cat-foot { font-size: var(--small); }
+.tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-plan-map > .tk-plan-credit {
+  font-size: var(--small); line-height: 1.2; height: auto; min-height: 24px; text-align: center;
+}
+.tk-plan-scroll.is-phone-plan > .tk-plan-map > .tk-plan-credit a {
+  display: inline-block; position: relative;
+}
+.tk-plan-scroll.is-phone-plan > .tk-plan-map > .tk-plan-credit a::after {
+  content: ""; position: absolute; inset: calc(50% - 22px) 0;
+}
+.tk-plan-scroll.is-phone-plan > .tk-plan-map > .tk-plan-credit { text-wrap: balance; padding-block: 4px; text-align: center; }
+@media (max-width: 767px) {
+  body:has(nav.r33-tabs) .r58-frame:has(.is-guest-plan.is-phone-plan) { padding-bottom: calc(var(--r34-bar) + 8px); }
+  body:has(nav.r33-tabs) .tk-plan-scroll.is-phone-plan.is-guest-plan { padding-bottom: 0; scroll-padding-block: 12px; }
+}
+.r36-inner.r58-inner .r36-col > .r58-prefs { margin-inline: 0; }
+.r58-prefs .r58-line:has(.r58-switcher) { flex-wrap: wrap; padding-block: 8px; }
+.r58-prefs .r58-line:has(.r58-switcher) .grow { flex-basis: 9em; }
+.r58-prefs .r58-line .r58-switcher { margin-inline-start: auto; }
+.r58-me .r58-inner .r36-col { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+
+/* Legacy utility sizes on secondary content. Leave Leaflet and its controls alone. */
+:is(.r58-frame, .r58, .r58-sheet, [data-view="social"], [data-testid="walk-chat-screen"])
+  :is(.text-xs, .text-sm, [class*="text-[10px]"], [class*="text-[11px]"], [class*="text-[12px]"], [class*="text-[13px]"], [class*="text-[14px]"]):not(.leaflet-container *) {
+  font-size: var(--small); line-height: 1.4;
+}
+:is(.r58-frame, .r58, .r58-sheet, [data-view="social"]) a:not(.tk-plan-credit *, .leaflet-container *) { text-decoration: none; }
+:where(.r58-sheet, .r58-auth, .r58-prefs, .r58-me, [data-view="social"]) :is(button, summary, a):where(:not(.sr-only)) {
+  min-width: 44px; min-height: 44px;
+}
+:is(.r58, .r58-sheet, .planner-sidebar) :is(a, button, input, textarea, summary):focus-visible {
+  outline: 2px solid var(--ink); outline-offset: 2px;
+}
+
+/* Sign in, sign up and password recovery. The illustration remains full bleed. */
+.r58-auth .bg-cream { background-color: var(--page); }
+.r58-auth header > .bg-gradient-to-b { background: linear-gradient(transparent, var(--page)); }
+.r58-auth header > [dir="ltr"] { height: auto; min-height: 44px; }
+.r58-auth a { display: inline-flex; align-items: center; justify-content: center; }
+.r58-auth header .tk-champagne {
+  height: auto; background: var(--card); color: var(--ink); border: 0; box-shadow: var(--cardlift);
+  font: 600 var(--small)/1.25 var(--r35-font); letter-spacing: normal; padding-block: 8px;
+}
+.r58-auth header h1 { font: 700 var(--number)/1.18 var(--r35-font); }
+.r58-auth header .bg-paper {
+  background: var(--card); border: 0; border-radius: 20px; box-shadow: var(--cardlift); padding: 12px 16px;
+}
+.r58-auth header .bg-paper img { border: none; }
+.r58-auth .text-tk-ink { color: var(--ink); }
+.r58-auth .text-tk-sage { color: var(--muted); }
+.r58-auth input:not([type="checkbox"]) { box-shadow: var(--cardlift) !important; }
+.r58-auth .tk-btn-primary { font-family: var(--r35-font); letter-spacing: normal; }
+.r58-auth .r58-auththeme { margin-bottom: max(20px, env(safe-area-inset-bottom)); }
+@media (max-width: 767px) {
+  .r58-auth header { height: auto; }
+  .r58-auth header > .text-center { height: auto; gap: 32px; }
+  .r58-auth header h1 { margin-top: clamp(36px, 7dvh, 72px); }
+  .r58-auth header + div { padding-inline: 4px; }
+}
+
+@media (max-width: 767px) {
+  /* The guest form scrolls behind its action. Release the action at the end
+     of the form so that the separate advanced planner stays reachable. */
+  .is-guest-plan.is-phone-plan .r58-guestmore + div:has(> .r58-primary) {
+    position: sticky; bottom: 0; z-index: 2; padding-block: 12px 4px;
+    background: linear-gradient(transparent, var(--page) 12px);
+  }
+  body:has(nav.r33-tabs) .tk-plan-scroll.is-phone-plan.is-guest-plan { scroll-padding-bottom: 76px; }
+  .r58-me > .r36-col {
+    max-height: calc(100dvh - var(--r34-bar) - 8px); overflow-y: auto;
+    overscroll-behavior: contain; padding-bottom: 16px;
+  }
+  .r58-me .r58-whoami > div { min-width: 0; }
+  .r58-confirm > .flex { flex-wrap: wrap; }
+}

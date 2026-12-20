@@ -5595,7 +5595,7 @@ export function WalkPlannerApp({
         {hubTab && !isSignedIn && (
           <div className="relative z-10 mx-auto max-w-[440px] space-y-3 px-4 py-6 text-center">
             <EmptyState image="signed-out.png" title={uiLang === "he" ? (view === "walks" ? "התחברו כדי לראות את ההליכות שלכם" : "התחברו כדי לראות את החברים שלכם") : view === "walks" ? "Log in to see your walks" : "Log in to see your friends"} />
-            <Link href="/login" className={BTN}>
+            <Link href="/login" className={`${BTN} r58-hub-login`}>
               {uiLang === "he" ? "התחברות" : "Log in"}
             </Link>
           </div>
@@ -6393,7 +6393,7 @@ export function WalkPlannerApp({
                 <WalkSlot walking={walkMode} order={15}>
                 <details className={walkMode ? "rounded-tk-card bg-tk-card shadow-tk-card" : "contents [&>summary]:hidden"} open={!walkMode || chatOpen}
                   onToggle={(e) => { if (walkMode) setChatOpen(e.currentTarget.open); }}>
-                <summary className="cursor-pointer px-4 py-2.5 font-brand text-sm font-semibold text-tk-ink">{uiLang === "he" ? "צ׳אט עם Traike · תכנון מחדש" : "Chat with Traike · re-plan"}</summary>
+                <summary className="cursor-pointer px-4 py-2.5 font-brand text-sm font-semibold text-tk-ink">{uiLang === "he" ? "צ׳אט עם Traike — תכנון מחדש" : "Chat with Traike — re-plan"}</summary>
                 <ScreenBoundary name="assistant-chat" {...guard}><AssistantChat
                   startTick={startTick}
                   chatsTick={chatsTick}
@@ -6968,7 +6968,7 @@ export function WalkPlannerApp({
               </button>
             )}
             <button type="button" onClick={() => setWalkPreview(null)} className="pointer-events-auto flex cursor-pointer items-center gap-1.5 rounded-full bg-tk-ink px-4 py-1.5 text-sm font-medium text-tk-card shadow-lg">
-              {walkPreview.title} · {uiLang === "he" ? "סגירה" : "Close"}
+              <bdi>{walkPreview.title}</bdi><span className="r58-pillsep">{uiLang === "he" ? "סגירה" : "Close"}</span>
               <CloseIcon className="h-4 w-4" />
             </button>
           </div>
@@ -6988,7 +6988,7 @@ export function WalkPlannerApp({
             sharing={
               presenceSharing && !presenceGhost
                 ? {
-                    label: uiLang === "he" ? (presenceAudience === "public" ? "משתפים · כולם" : "משתפים · חברים") : presenceAudience === "public" ? "Sharing · nearby" : "Sharing · friends",
+                    label: uiLang === "he" ? (presenceAudience === "public" ? "משתפים עם כולם" : "משתפים עם חברים") : presenceAudience === "public" ? "Sharing nearby" : "Sharing with friends",
                     hideLabel: uiLang === "he" ? "הסתרה" : "Hide",
                     onHide: () => {
                       setPresenceGhost(true);
