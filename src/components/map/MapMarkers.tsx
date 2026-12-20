@@ -102,7 +102,7 @@ export function MapMarkers({
             {/* Always-on label beside the disc: just the name, bold, no box. */}
             <Tooltip permanent direction="right" offset={[20, 0]} opacity={1} className="tk-stop-name">
               <span dir="auto" className="text-[15px] font-bold">
-                {waypoint.name}
+                {waypoint.name.replace(/^\d+\.\s*/, "")}
               </span>
             </Tooltip>
             <Popup>

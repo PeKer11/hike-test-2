@@ -84,11 +84,11 @@ export function GoogleStopMarkers({
               <span className="block" dangerouslySetInnerHTML={{ __html: pinHtml({ label, pinned: pinnedIds.includes(waypoint.id), next: nextStopId === waypoint.id, visited: visitedIds?.includes(waypoint.id) === true, finish: finishStopId === waypoint.id || waypoint.destination === true }) }} />
               {nextStopId === undefined ? (
                 <span dir="auto" className={PIN_NAME} style={PIN_NAME_STYLE}>
-                  {waypoint.name}
+                  {waypoint.name.replace(/^\d+\.\s*/, "")}
                 </span>
               ) : nextStopId === waypoint.id ? (
                 <span dir="auto" className={`${PIN_NAME} max-w-[18ch]`} style={PIN_NAME_STYLE}>
-                  {waypoint.name}
+                  {waypoint.name.replace(/^\d+\.\s*/, "")}
                 </span>
               ) : null}
             </div>
