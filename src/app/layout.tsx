@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Alef, Assistant, Fraunces, Frank_Ruhl_Libre, Heebo, Jost, Karantina, Manrope, Open_Sans, Playpen_Sans_Hebrew, Rubik, Secular_One } from "next/font/google";
 import { ThemeSync } from "@/components/theme/ThemeSync";
+import { INSTALL_INIT_SCRIPT } from "@/lib/pwa/install";
 import { THEME_INIT_SCRIPT } from "@/lib/theme/theme";
 import "./globals.css";
 import "./r58.css";
@@ -68,6 +69,8 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         {/* Before first paint: this session has already seen the opening (or sessionStorage is blocked), so the splash is hidden by CSS. */}
         <script dangerouslySetInnerHTML={{ __html: SPLASH_INIT_SCRIPT }} />
+        {/* Before React: keep the browser's one install offer for the "Install Traike" button. */}
+        <script dangerouslySetInnerHTML={{ __html: INSTALL_INIT_SCRIPT }} />
       </head>
       <body
         className={`${heebo.variable} ${secular.variable} ${fraunces.variable} ${manrope.variable} ${assistant.variable} ${frank.variable} ${karantina.variable} ${rubik.variable} ${playpen.variable} ${jost.variable} ${alef.variable} ${openSans.variable} antialiased`}

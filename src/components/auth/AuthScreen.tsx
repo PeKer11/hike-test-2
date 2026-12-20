@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { AuthForm } from "@/components/auth/AuthForm";
 import { PasswordResetForm } from "@/components/auth/PasswordResetForm";
+import { InstallApp } from "@/components/pwa/InstallApp";
 import { TraikeLockup } from "@/components/ui/TraikeMark";
 import { Switcher } from "@/components/ui/r58";
 import { setChoice } from "@/lib/theme/theme";
@@ -104,6 +105,7 @@ export function AuthScreen({ mode, initialError }: { mode: AuthMode; initialErro
           ) : (
             <AuthForm mode={mode} initialError={initialError} lang={lang} />
           )}
+          <div className="r58-authinstall"><InstallApp lang={lang} /></div>
           <div className="r58-line r58-auththeme">
             <span className="grow">{t.appearance}</span>
             <Switcher label={t.appearance} value={theme} onChange={(id) => setChoice(id)} items={[{ id: "light", label: t.themeLabels.light, aria: "Light" }, { id: "dark", label: t.themeLabels.dark, aria: "Dark" }]} />

@@ -42,6 +42,7 @@ export const R58_PATHS = {
   share: "M12 15V2m-4 4 4-4 4 4M7 10H4v11h16V10h-3",
   trash: "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
   list: "M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1",
+  install: "M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4",
 } as const;
 
 export type R58IconName = keyof typeof R58_PATHS;

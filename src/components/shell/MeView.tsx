@@ -10,6 +10,7 @@ import { R58Icon, type R58IconName } from "@/components/ui/r58-icons";
 import { PrefsPage } from "@/components/PrefsPage";
 import { PhotoCredits } from "@/components/shell/PhotoCredits";
 import { PlanTopBar } from "@/components/shell/PlanTopBar";
+import { InstallApp } from "@/components/pwa/InstallApp";
 import { SocialMeCards } from "@/components/social/SocialMeCards";
 import { StandingFactsPanel } from "@/components/StandingFactsPanel";
 import { WalkSettingsPanel } from "@/components/WalkSettingsPanel";
@@ -209,6 +210,7 @@ export function MeView({
           <Line icon={theme === "dark" ? "moon" : "sun"} label={t.dayNight} tail={<Switcher label={t.dayNight} value={theme} onChange={(id) => setChoice(id)} items={[{ id: "light", label: t.themeLabels.light }, { id: "dark", label: t.themeLabels.dark }]} />} />
           {suggestedPace ? <Line icon="clock" label={<><span className="block">{t.pace}</span><span className="r58-quiet">{t.paceLine}</span></>} value={<><bdi>{Number(convertPace(suggestedPace, units).toFixed(1))}</bdi> {paceUnitLabel(lang, units)}</>} /> : null}
           <Line icon="rule" label={t.units} tail={<Switcher label={t.units} value={units} onChange={setUnits} items={[{ id: "km", label: t.unitsKm }, { id: "miles", label: t.unitsMiles }]} />} />
+          <InstallApp lang={lang} />
         </Group>
 
         <GroupTitle>{t.walking}</GroupTitle>

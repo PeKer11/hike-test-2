@@ -552,6 +552,8 @@ div.r58-tkhit { cursor: default; }
 .r58-auth .r58-auththeme { width: auto; margin: 4px 16px 24px; cursor: default; }
 .r58-auth a { font-size: 15px; }
 .r58-auth .r58-auththeme .r58-switcher { background: var(--tile); }
+.r58-auth .r58-authinstall { margin: 4px 16px 0; }
+.r58-auth .r58-authinstall:empty { display: none; }
 /* consent: the design's primitives, text at 15px or more. The gate is a modal: the tab pill hides while it is open (the pill's
    z-index sits above the planner layer the gate lives in) and the scrim beats the planner's `.tk-planner > div` page ground. */
 .r58-consent { padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important; align-items: flex-start !important; overflow-y: auto; background: color-mix(in oklab, var(--tk-charcoal) 60%, transparent) !important; }
