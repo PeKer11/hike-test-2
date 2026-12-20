@@ -106,7 +106,7 @@ export function AuthScreen({ mode, initialError }: { mode: AuthMode; initialErro
           )}
           <div className="r58-line r58-auththeme">
             <span className="grow">{t.appearance}</span>
-            <Switcher label={t.appearance} value={theme} onChange={(id) => setChoice(id)} items={[{ id: "light", label: t.themeLabels.light }, { id: "dark", label: t.themeLabels.dark }]} />
+            <Switcher label={t.appearance} value={theme} onChange={(id) => setChoice(id)} items={[{ id: "light", label: t.themeLabels.light, aria: "Light" }, { id: "dark", label: t.themeLabels.dark, aria: "Dark" }]} />
           </div>
         </div>
       </div>
