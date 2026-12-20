@@ -691,7 +691,10 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
       const toBottom = () => {
         const actions = page.querySelector<HTMLElement>(".r58-tkact");
         if (!actions) return false;
-        const down = actions.getBoundingClientRect().bottom - room().bottom;
+        let down = actions.getBoundingClientRect().bottom - room().bottom;
+        // Never past the ticket's head: on a short phone (390x664) its title wins over the buttons.
+        const head = page.querySelector<HTMLElement>(".r58-tkhead");
+        if (head) down = Math.min(down, head.getBoundingClientRect().top - room().top);
         if (down > 0) page.scrollTop += down;
         return true;
       };
