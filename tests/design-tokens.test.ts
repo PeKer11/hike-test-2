@@ -28,9 +28,9 @@ describe("anti-slop guards on the walk, map, ui and planner components", () => {
 });
 
 describe("route colours", () => {
-  it("are the deep green route and the gold trail, per theme", () => {
-    expect(routeColors("light")).toMatchObject({ route: "#25604b", walked: "#f6b81c" });
-    expect(routeColors("dark")).toMatchObject({ route: "#7fc4a0", walked: "#f6b81c" });
+  it("are the design orange route and the gold trail, per theme (round 58 P8)", () => {
+    expect(routeColors("light")).toMatchObject({ route: "#EB652C", walked: "#f6b81c" });
+    expect(routeColors("dark")).toMatchObject({ route: "#FF9954", walked: "#f6b81c" });
   });
 });
 

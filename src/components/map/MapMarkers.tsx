@@ -40,13 +40,13 @@ export interface StopFocus {
   seq: number;
 }
 
-function createMarkerIcon(label: string, pinned: boolean, finish: boolean) {
+function createMarkerIcon(label: string, pinned: boolean, finish: boolean, next: boolean, visited: boolean) {
   const { w, h } = pinSize(false);
   return L.divIcon({
     className: "custom-map-marker",
-    html: pinHtml({ label, pinned, finish }),
+    html: pinHtml({ label, pinned, finish, next, visited }),
     iconSize: [w, h],
-    iconAnchor: [w / 2, h],
+    iconAnchor: [w / 2, h / 2],
   });
 }
 
@@ -74,6 +74,8 @@ export function MapMarkers({
   onPopupClose,
 }: MapMarkersProps) {
   const markers = useRef(new Map<string, L.Marker>());
+  // The next stop is known only from the stops already passed: no walk, no orange disc (no new data path).
+  const nextId = visitedIds && visitedIds.length > 0 ? waypoints.find((w) => !visitedIds.includes(w.id))?.id : undefined;
   return (
     <>
       {waypoints.map((waypoint, index) => {
@@ -84,7 +86,7 @@ export function MapMarkers({
           <Marker
             key={waypoint.id}
             position={[waypoint.coordinates.lat, waypoint.coordinates.lng]}
-            icon={createMarkerIcon(label, isPinned, waypoint.destination === true)}
+            icon={createMarkerIcon(label, isPinned, waypoint.destination === true, nextId === waypoint.id, visitedIds?.includes(waypoint.id) === true)}
             ref={(m) => {
               if (m) markers.current.set(waypoint.id, m);
               else markers.current.delete(waypoint.id);
@@ -97,10 +99,10 @@ export function MapMarkers({
               ...(onPopupClose ? { popupclose: () => onPopupClose(waypoint.id) } : {}),
             }}
           >
-            {/* Always-on label beside the marker: "E – <place name>". */}
-            <Tooltip permanent direction="right" offset={[18, -28]} opacity={0.95}>
-              <span dir="auto" className="text-[13px] font-semibold">
-                {label ? `${label} – ` : ""}{waypoint.name}
+            {/* Always-on label beside the disc: just the name, bold, no box. */}
+            <Tooltip permanent direction="right" offset={[20, 0]} opacity={1} className="tk-stop-name">
+              <span dir="auto" className="text-[15px] font-bold">
+                {waypoint.name}
               </span>
             </Tooltip>
             <Popup>

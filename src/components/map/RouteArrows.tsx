@@ -11,9 +11,10 @@ const M_PER_DEG = 111_320;
 function arrowIcon(bearingDeg: number, color: string) {
   return L.divIcon({
     className: "",
-    iconSize: [14, 14],
-    iconAnchor: [7, 7],
-    html: `<svg width="14" height="14" viewBox="0 0 14 14" style="transform:rotate(${bearingDeg}deg);display:block"><path d="M7 1 L12 12 L7 9.5 L2 12 Z" fill="#fff" stroke="${color}" stroke-width="1.4" stroke-linejoin="round"/></svg>`,
+    iconSize: [18, 18],
+    iconAnchor: [9, 9],
+    // White arrow, route-coloured stroke, and a cream outline under it so it reads on any map (design arrows43).
+    html: `<svg width="18" height="18" viewBox="-2 -2 18 18" style="transform:rotate(${bearingDeg}deg);display:block;overflow:visible"><path d="M7 1 L12 12 L7 9.5 L2 12 Z" fill="#FFFAF0" stroke="#FFFAF0" stroke-width="3.8" stroke-linejoin="round"/><path d="M7 1 L12 12 L7 9.5 L2 12 Z" fill="#fff" stroke="${color}" stroke-width="1.75" stroke-linejoin="round"/></svg>`,
   });
 }
 

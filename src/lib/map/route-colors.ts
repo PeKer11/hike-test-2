@@ -7,8 +7,8 @@ export type MapTheme = "light" | "dark";
 export type BaseMap = "map" | "satellite";
 
 const COLORS = {
-  light: { route: "#25604b", walked: "#f6b81c", casing: "#ffffff" },
-  dark: { route: "#7fc4a0", walked: "#f6b81c", casing: "#1f1d19" },
+  light: { route: "#EB652C", walked: "#f6b81c", casing: "#FFFAF0" },
+  dark: { route: "#FF9954", walked: "#f6b81c", casing: "#262F2E" },
 } as const;
 
 export const routeColors = (theme: MapTheme) => COLORS[theme];

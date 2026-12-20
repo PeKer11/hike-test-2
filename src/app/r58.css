@@ -563,3 +563,6 @@ div.r58-tkhit { cursor: default; }
 [dir="rtl"] .tk-walk-map .leaflet-container > .pointer-events-none.absolute.right-3 { right: auto; left: 12px; }
 [dir="rtl"] .tk-walk-map .walk-hud .leaflet-top.leaflet-right { left: auto; right: 14px; }
 .r58-primary.r58-btn44 { min-height: 44px; font-size: var(--body); }
+/* P8: stop names on the map are just bold text with a cream halo, no box (Leaflet tooltip) */
+.leaflet-tooltip.tk-stop-name { background: none; border: 0; box-shadow: none; padding: 0; color: #123433; text-shadow: 0 0 3px #FFFAF0, 0 0 3px #FFFAF0, 0 0 6px #FFFAF0; white-space: nowrap; max-width: none; }
+.leaflet-tooltip.tk-stop-name::before { display: none; }

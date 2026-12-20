@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { SATELLITE_TRAIL, walkedTrail, type BaseMap, type MapTheme } from "@/lib/map/route-colors";
+import { SATELLITE_TRAIL, routeColors, walkedTrail, type BaseMap, type MapTheme } from "@/lib/map/route-colors";
 
 function luminance(hex: string): number {
   const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -39,6 +39,13 @@ const IMAGERY: Record<string, string> = {
   roofConcrete: "#d0cbc3",
 };
 
+describe("route colours (round 58 P8)", () => {
+  it("is the design's orange line with a cream casing by day, and the night orange over a dark casing", () => {
+    expect(routeColors("light")).toMatchObject({ route: "#EB652C", casing: "#FFFAF0" });
+    expect(routeColors("dark")).toMatchObject({ route: "#FF9954", casing: "#262F2E" });
+  });
+});
+
 describe("walked trail colours", () => {
   it("is brand gold, quieter than the route, on the roadmap in both themes (it was warm grey)", () => {
     expect(walkedTrail("light", "map")).toEqual({
@@ -68,8 +75,8 @@ describe("walked trail colours", () => {
   const ROADMAP_DARK: Record<string, string> = { land: "#242f3e", road: "#38414e", highway: "#746855", park: "#263c3f", water: "#17263c" };
 
   it.each([
-    ["light", ROADMAP_LIGHT, "#25604b", 0.95],
-    ["dark", ROADMAP_DARK, "#7fc4a0", 0.95],
+    ["light", ROADMAP_LIGHT, "#EB652C", 0.95],
+    ["dark", ROADMAP_DARK, "#FF9954", 0.95],
   ] as const)("on the %s roadmap it is weak but visible: at least 1.8:1 and below the route's own contrast", (theme, backgrounds, route, routeOpacity) => {
     const trail = walkedTrail(theme, "map");
     for (const [name, bg] of Object.entries(backgrounds)) {

@@ -64,11 +64,24 @@ describe("pinHtml", () => {
     expect(pinHtml({ label: "2" })).not.toContain(PIN_RING_COLOR);
   });
 
-  it("is the 3D pin with the stop's number, with none of the old flat colours", () => {
+  it("is a cream disc with a dark ring and the stop's number, centred in a 44px hit area (round 58 P8)", () => {
     const html = pinHtml({ label: "3", pinned: true });
-    expect(html).toContain("pin-map.png");
+    expect(html).toContain("background:#F8F5EA");
+    expect(html).toContain("border:2.5px solid #123433");
+    expect(html).toContain("width:44px;height:44px");
     expect(html).toContain(">3<");
+    expect(html).not.toContain("pin-map.png");
     expect(html).not.toMatch(/#dc2626|#16a34a|#2563eb/);
+  });
+
+  it("paints the next stop orange with a dark number, and a passed stop with a check instead of its number", () => {
+    const next = pinHtml({ label: "2", next: true });
+    expect(next).toContain("background:#FF8A44");
+    expect(next).toContain("color:#152A28");
+    const done = pinHtml({ label: "1", visited: true });
+    expect(done).toContain("data-visited");
+    expect(done).toContain("<path d=\"M5 12.5");
+    expect(done).not.toContain(">1<");
   });
 
   it("marks the next stop and the finish differently", () => {

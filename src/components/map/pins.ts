@@ -1,6 +1,6 @@
 /**
- * The walk's own markers, as HTML strings so Google and Leaflet draw the same thing: the glossy 3D pin from the walk
- * deck for stops (the number sits in its cream ring), the same pin with a checkered flag where the walk ends, and a
+ * The walk's own markers, as HTML strings so Google and Leaflet draw the same thing: a cream disc with a dark ring and the
+ * stop's number (orange for the next stop, a check once passed, a flag where the walk ends), centred on its point, and a
  * small cream disc where it starts (never orange: that is the walker's own dot).
  */
 import type { Coordinates, Waypoint } from "@/lib/types";
@@ -9,28 +9,32 @@ import { haversineDistance } from "@/lib/utils/geo";
 /** Amber ring: the same "this one is pinned" the list's pin button uses. */
 export const PIN_RING_COLOR = "rgba(245,158,11,0.9)";
 
-const PIN_IMAGE = "/images/traike/3d/pin-map.png";
-const SIZE = { stop: { w: 34, h: 46 }, next: { w: 42, h: 56 } } as const;
-export const pinSize = (next: boolean) => (next ? SIZE.next : SIZE.stop);
+/** The disc is 31px inside a 44px hit area; the anchor is the centre (round 58 P8, option A). */
+const HIT = 44;
+const DISC = 31;
+const INK = "#123433";
+const CREAM = "#F8F5EA";
+const NEXT_FILL = "#FF8A44";
+const NEXT_INK = "#152A28";
+export const pinSize = (_next: boolean) => ({ w: HIT, h: HIT });
 
-const FLAG = '<svg viewBox="0 0 12 12" width="68%" height="68%" aria-hidden="true"><path fill="#1e3d2f" d="M1 1h1.4v10H1z"/><path fill="#fff7ec" stroke="#1e3d2f" stroke-width=".7" d="M2.4 1.4h8.4v6H2.4z"/><path fill="#1e3d2f" d="M2.4 1.4h2.8v2H2.4zm5.6 0h2.8v2H8zM5.2 3.4H8v2H5.2zM2.4 5.4h2.8v2H2.4zm5.6 0h2.8v2H8z"/></svg>';
+const FLAG = '<svg viewBox="0 0 12 12" width="68%" height="68%" aria-hidden="true"><path fill="#123433" d="M1 1h1.4v10H1z"/><path fill="#F8F5EA" stroke="#123433" stroke-width=".7" d="M2.4 1.4h8.4v6H2.4z"/><path fill="#123433" d="M2.4 1.4h2.8v2H2.4zm5.6 0h2.8v2H8zM5.2 3.4H8v2H5.2zM2.4 5.4h2.8v2H2.4zm5.6 0h2.8v2H8z"/></svg>';
+const CHECK = '<svg viewBox="0 0 24 24" width="62%" height="62%" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-/** A stop's pin. `finish`: the walk ends at this stop, or (with no label) at this point. The tip is the bottom centre. */
-export function pinHtml({ label = "", pinned = false, next = false, finish = false }: { label?: string; pinned?: boolean; next?: boolean; finish?: boolean }): string {
-  const { w, h } = pinSize(next);
-  const ring = Math.round(w * 0.58);
-  // The ring of the artwork is centred 37% down; the number (or the flag) covers it and its orange button.
-  const face = `position:absolute;left:${(w - ring) / 2}px;top:${Math.round(h * 0.37 - ring / 2)}px;width:${ring}px;height:${ring}px;border-radius:9999px;display:flex;align-items:center;justify-content:center;`;
-  const halo = next ? `<span data-halo style="${face}box-shadow:0 0 0 ${Math.round(w * 0.28)}px rgba(210,96,47,0.28);"></span>` : "";
-  const glow = pinned ? `box-shadow:0 0 0 3px ${PIN_RING_COLOR};` : "";
-  const inner = finish && !label ? FLAG : label;
-  const badge = finish && label ? `<span data-flag style="position:absolute;right:-8px;top:-6px;width:20px;height:20px;border-radius:9999px;background:#d2602f;display:flex;align-items:center;justify-content:center;">${FLAG}</span>` : "";
-  return `<span data-pin="${finish ? "finish" : next ? "next" : "stop"}" style="position:relative;display:block;width:${w}px;height:${h}px;filter:drop-shadow(0 4px 5px rgba(27,38,32,0.38));">${halo}<img src="${PIN_IMAGE}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;${finish && !label ? "filter:sepia(1) saturate(5) hue-rotate(-22deg) brightness(1.35);" : ""}"/><span style="${face}background:radial-gradient(circle at 35% 30%,#fffdf6,#efe2c8);color:#1e3d2f;font-weight:800;font-size:${next ? 15 : 13}px;${glow}">${inner}</span>${badge}</span>`;
+/** A stop's disc. `finish`: the walk ends at this stop, or (with no label) at this point. `visited`: a check instead of the number. The anchor is the centre. */
+export function pinHtml({ label = "", pinned = false, next = false, finish = false, visited = false }: { label?: string; pinned?: boolean; next?: boolean; finish?: boolean; visited?: boolean }): string {
+  const glow = pinned ? `box-shadow:0 0 0 3px ${PIN_RING_COLOR},0 2px 5px rgba(18,52,51,0.3);` : "box-shadow:0 2px 5px rgba(18,52,51,0.3);";
+  const fill = next ? NEXT_FILL : CREAM;
+  const ink = next ? NEXT_INK : INK;
+  const inner = visited ? CHECK : finish && !label ? FLAG : label;
+  const halo = next ? `<span data-halo style="position:absolute;left:50%;top:50%;width:${DISC}px;height:${DISC}px;margin:-${DISC / 2}px 0 0 -${DISC / 2}px;border-radius:9999px;box-shadow:0 0 0 7px rgba(255,138,68,0.32);"></span>` : "";
+  const badge = finish && label ? `<span data-flag style="position:absolute;right:1px;top:1px;width:18px;height:18px;border-radius:9999px;background:${CREAM};border:1.5px solid ${INK};display:flex;align-items:center;justify-content:center;">${FLAG}</span>` : "";
+  return `<span data-pin="${finish ? "finish" : next ? "next" : "stop"}"${visited ? " data-visited" : ""} style="position:relative;display:flex;align-items:center;justify-content:center;width:${HIT}px;height:${HIT}px;">${halo}<span style="position:relative;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:${DISC}px;height:${DISC}px;border-radius:9999px;background:${fill};border:2.5px solid ${INK};color:${ink};font-weight:800;font-size:15px;line-height:1;${glow}">${inner}</span>${badge}</span>`;
 }
 
 export const START_SIZE = 18;
 export function startHtml(): string {
-  return `<span data-pin="start" style="display:block;width:${START_SIZE}px;height:${START_SIZE}px;border-radius:9999px;background:radial-gradient(circle at 35% 30%,#fffdf6,#e9d9bb);border:3px solid #1e3d2f;box-shadow:0 3px 5px rgba(27,38,32,0.35);box-sizing:border-box;"></span>`;
+  return `<span data-pin="start" style="display:block;width:${START_SIZE}px;height:${START_SIZE}px;border-radius:9999px;background:#F8F5EA;border:3px solid #123433;box-shadow:0 3px 5px rgba(27,38,32,0.35);box-sizing:border-box;"></span>`;
 }
 
 /** Ends this close make one place: a loop, or a walk that ends at a stop. */

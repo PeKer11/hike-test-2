@@ -14,7 +14,8 @@ import type { HeadingStore } from "@/lib/walk/heading-store";
 import type { Announcement } from "@/lib/walk/poi-announcer";
 
 const OFFSET = { width: 0, height: -48 } as const;
-const PIN_NAME = "absolute right-full top-1 me-1 w-max rounded bg-paper/95 text-[13px] font-semibold shadow";
+const PIN_NAME = "absolute start-full top-1/2 ms-0.5 w-max -translate-y-1/2 text-[15px] font-bold leading-tight text-[#123433]";
+const PIN_NAME_STYLE = { textShadow: "0 0 3px #FFFAF0, 0 0 3px #FFFAF0, 0 0 6px #FFFAF0" } as const;
 
 /** Numbered stops: tap toggles the pin (when allowed) and opens the same info the Leaflet popup showed. */
 export function GoogleStopMarkers({
@@ -71,20 +72,22 @@ export function GoogleStopMarkers({
             position={waypoint.coordinates}
             // Stops and the chat's places stay above the top-rated pins (300).
             zIndex={350}
+            anchorLeft="-50%"
+            anchorTop="-50%"
             onClick={() => {
               onTogglePin?.(waypoint.id);
               setOpenId(waypoint.id);
             }}
           >
-            {/* The name is out of the flow, so the marker's anchor stays the pin's own tip. */}
+            {/* The name is out of the flow, so the marker's anchor stays the disc's own centre. */}
             <div className="relative" data-testid="map-stop-marker">
-              <span className="block" dangerouslySetInnerHTML={{ __html: pinHtml({ label, pinned: pinnedIds.includes(waypoint.id), next: nextStopId === waypoint.id, finish: finishStopId === waypoint.id || waypoint.destination === true }) }} />
+              <span className="block" dangerouslySetInnerHTML={{ __html: pinHtml({ label, pinned: pinnedIds.includes(waypoint.id), next: nextStopId === waypoint.id, visited: visitedIds?.includes(waypoint.id) === true, finish: finishStopId === waypoint.id || waypoint.destination === true }) }} />
               {nextStopId === undefined ? (
-                <span dir="auto" className={`${PIN_NAME} px-1`}>
-                  {label ? `${label} – ` : ""}{waypoint.name}
+                <span dir="auto" className={PIN_NAME} style={PIN_NAME_STYLE}>
+                  {waypoint.name}
                 </span>
               ) : nextStopId === waypoint.id ? (
-                <span dir="auto" className={`${PIN_NAME} max-w-[18ch] truncate px-1.5`}>
+                <span dir="auto" className={`${PIN_NAME} max-w-[18ch]`} style={PIN_NAME_STYLE}>
                   {waypoint.name}
                 </span>
               ) : null}
@@ -138,7 +141,7 @@ export function GoogleEndMarkers({ ends }: { ends: ReturnType<typeof endMarkers>
         </AdvancedMarker>
       ) : null}
       {ends.finish ? (
-        <AdvancedMarker position={ends.finish} zIndex={345}>
+        <AdvancedMarker position={ends.finish} zIndex={345} anchorLeft="-50%" anchorTop="-50%">
           <span className="block" dangerouslySetInnerHTML={{ __html: pinHtml({ finish: true }) }} />
         </AdvancedMarker>
       ) : null}
