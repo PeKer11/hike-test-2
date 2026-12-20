@@ -158,7 +158,14 @@ function FitPath({ path }: { path?: Coordinates[] }) {
   const map = useMap();
   useEffect(() => {
     const b = path ? boundsOf(path) : null;
-    if (b) map.fitBounds([[b.south, b.west], [b.north, b.east]], { padding: [48, 48] });
+    if (!b) return;
+    // A short map strip (phones 664-740 tall: about 145 px, the sheet's top covering its last ~23 px) keeps the route
+    // big enough to read: a thin top margin, the bottom one clear of the sheet. Taller maps keep 48 px all round.
+    const short = map.getSize().y < 180;
+    map.fitBounds(
+      [[b.south, b.west], [b.north, b.east]],
+      short ? { paddingTopLeft: [48, 16], paddingBottomRight: [48, 40] } : { padding: [48, 48] },
+    );
   }, [map, path]);
   return null;
 }
