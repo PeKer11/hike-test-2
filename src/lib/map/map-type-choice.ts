@@ -1,6 +1,7 @@
 import type { BaseMap } from "./route-colors";
 
-const KEY = "traike.mapType.v1";
+// v2 (2026-12-21): picks saved while the planner still opened on the plain map are dropped once, so satellite shows by default.
+const KEY = "traike.mapType.v2";
 
 /** The walker's own pick, or null when they never made one (or storage is blocked). */
 export function loadMapType(): BaseMap | null {
