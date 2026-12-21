@@ -108,10 +108,11 @@ export function WalkStatsBar({ stats, lang = "en" }: { stats: WalkStatsData; lan
         <span />
         <span />
       </div>
-      <p className="r58-pacemeta" data-testid="walk-pace">
+      {/* No reading yet and not paused: the line would only say "—", so it waits for a number. */}
+      {stats.speedState !== "paused" && stats.kmh === null ? null : <p className="r58-pacemeta" data-testid="walk-pace">
         <span aria-hidden className={`r58-dot ${stats.speedState === "paused" ? "paused" : tone}`} />
         <bdi>{t.pace}: {paceValue}{showPaceUnit ? ` ${units === "miles" ? speedUnitLabel(lang, units) : t.paceUnit}` : ""}</bdi>
-      </p>
+      </p>}
       {overBy !== null ? <p className="text-center text-[15px] font-medium text-terra">{sheet.overBudget(overBy)}</p> : null}
     </div>
   );

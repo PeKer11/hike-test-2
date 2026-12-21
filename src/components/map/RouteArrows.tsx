@@ -1,8 +1,8 @@
 "use client";
 
 import L from "leaflet";
-import { useMemo, useState } from "react";
-import { Marker, useMapEvents } from "react-leaflet";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { Marker, useMap } from "react-leaflet";
 
 import type { Coordinates } from "@/lib/types";
 
@@ -22,8 +22,13 @@ function arrowIcon(bearingDeg: number, color: string) {
 
 /** Small white arrows along a route so a loop reads as going one way. */
 export function RouteArrows({ geometry, color }: { geometry: Coordinates[]; color: string }) {
-  const map = useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
-  const [zoom, setZoom] = useState(() => map.getZoom());
+  const map = useMap();
+  // Read from the map itself, so a zoom set while this is mounting (the walk's first fit) is not missed.
+  const onZoom = useCallback((changed: () => void) => {
+    map.on("zoomend", changed);
+    return () => void map.off("zoomend", changed);
+  }, [map]);
+  const zoom = useSyncExternalStore(onZoom, () => map.getZoom());
   const arrows = useMemo(() => {
     if (geometry.length < 2) return [];
     const cosLat = Math.cos((geometry[0].lat * Math.PI) / 180);
