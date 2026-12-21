@@ -5,6 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { HomeView, RouteThumb } from "@/components/shell/HomeView";
 import { PlannerBridge } from "@/lib/shell/planner-bridge";
+import { withWalkClient } from "@/lib/walks/walk-history";
+import type { SavedWalk } from "@/lib/walks/saved-walks";
+
+// Signed-in Home reads the last walks through this; each test that needs walks hands them in.
+vi.mock("@/lib/walks/walk-history", async (orig) => ({ ...(await orig<typeof import("@/lib/walks/walk-history")>()), withWalkClient: vi.fn(async () => null) }));
 
 afterEach(() => {
   cleanup();
@@ -109,6 +114,27 @@ describe("Home last-walk card", () => {
     expect(resumeWalk).toHaveBeenCalled();
     expect(onNavigate).toHaveBeenLastCalledWith("walk");
     vi.unstubAllGlobals();
+  });
+
+  it("gives the last saved walk the same big card as the round 58 design: first stop, totals, and Start walk", async () => {
+    const stop = (name: string, lng: number) => ({ name, category: "landmark", lat: 32.52, lng });
+    const walk: SavedWalk = {
+      id: "w1", title: "Binyamina quarry", status: "saved", areaLabel: null, start: { lat: 32.52, lng: 34.94 }, totalMin: 174, distanceM: 5300,
+      stops: [stop("Quarry", 34.95), stop("Square", 34.96)], params: {}, visibility: "private", createdAt: "2026-12-08T10:00:00Z", completedAt: null,
+    };
+    vi.mocked(withWalkClient).mockResolvedValueOnce([walk]);
+    const bridge = new PlannerBridge();
+    const walkAgain = vi.fn();
+    bridge.publish({}, undefined, { walkAgain } as never);
+    render(<HomeView greetingName={null} lang="en" bridge={bridge} walkLive={false} signedIn onNavigate={vi.fn()} />);
+    expect(await screen.findByRole("heading", { name: "Quarry" })).toBeTruthy();
+    expect(screen.getByText("Next stop")).toBeTruthy();
+    expect(screen.getByText("5.3")).toBeTruthy();
+    expect(screen.getByText("174")).toBeTruthy();
+    expect(screen.queryByText("Where to today?")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Start walk" }));
+    expect(walkAgain).toHaveBeenCalledWith(walk);
+    expect(screen.getByRole("button", { name: "Plan a new walk" })).toBeTruthy();
   });
 });
 

@@ -3,15 +3,17 @@ import type { MapTheme } from "./route-colors";
 
 /** The round 58 map colours (design tokens --water, --land, ...). Canvas wants literal colours, so both themes are here. */
 export const MAP_PAINT = {
-  light: { water: "#A2D7DF", land: "#F0ECE0", block: "#E6E0D1", beach: "#FAE7BA", park: "#B6D1AD", road: "#FFFFFF", paths: "#FAF8F1", label: "#47605E", halo: "#F7F6F1" },
-  dark: { water: "#183F51", land: "#29393D", block: "#304046", beach: "#58584B", park: "#284E43", road: "#4A5D62", paths: "#3B5056", label: "#C1D2CE", halo: "#1B2A2E" },
+  light: { water: "#A2D7DF", land: "#F0ECE0", block: "#E6E0D1", beach: "#FAE7BA", park: "#B6D1AD", wood: "#DCE3CE", road: "#FFFFFF", paths: "#FAF8F1", label: "#47605E", halo: "#F7F6F1" },
+  dark: { water: "#183F51", land: "#29393D", block: "#304046", beach: "#58584B", park: "#284E43", wood: "#29403F", road: "#4A5D62", paths: "#3B5056", label: "#C1D2CE", halo: "#1B2A2E" },
 } as const;
 
-type Area = "park" | "beach" | "water" | "block";
+type Area = "park" | "wood" | "beach" | "water" | "block";
 type Road = "paths" | "street" | "main" | "avenue";
 export type TilePaths = { areas: Record<Area, Path2D>; roads: Record<Road, Path2D>; streams: Path2D };
 
-const PARK_COVER = new Set(["wood", "grass", "farmland"]);
+// Only real parks get the park green; fields, meadows and scrub stay plain land, as on Google and Apple maps, and forest is a pale green.
+// (Round 58 on the phone, 2026-12-21: around Binyamina fields and forest made a third of the map park green.)
+const PARK_GRASS = new Set(["park", "garden", "golf_course", "recreation_ground", "village_green", "allotments"]);
 const PARK_USE = new Set(["park", "cemetery", "pitch", "playground", "garden", "zoo", "stadium"]);
 
 export function areaOf(layer: string, f: TileFeature): Area | null {
@@ -19,7 +21,7 @@ export function areaOf(layer: string, f: TileFeature): Area | null {
   const cls = String(f.tags.class ?? "");
   if (layer === "water") return f.tags.brunnel === "tunnel" ? null : "water";
   if (layer === "building") return "block";
-  if (layer === "landcover") return cls === "sand" ? "beach" : PARK_COVER.has(cls) ? "park" : null;
+  if (layer === "landcover") return cls === "sand" ? "beach" : cls === "wood" ? "wood" : cls === "grass" && PARK_GRASS.has(String(f.tags.subclass ?? "")) ? "park" : null;
   if (layer === "landuse") return PARK_USE.has(cls) ? "park" : null;
   return null;
 }
@@ -60,7 +62,7 @@ export function pathsOf(tile: VectorTile): TilePaths {
   const known = built.get(tile);
   if (known) return known;
   const p: TilePaths = {
-    areas: { park: new Path2D(), beach: new Path2D(), water: new Path2D(), block: new Path2D() },
+    areas: { park: new Path2D(), wood: new Path2D(), beach: new Path2D(), water: new Path2D(), block: new Path2D() },
     roads: { paths: new Path2D(), street: new Path2D(), main: new Path2D(), avenue: new Path2D() },
     streams: new Path2D(),
   };
@@ -153,6 +155,7 @@ export async function paintBase(g: CanvasRenderingContext2D, frame: MapFrame, th
         g.stroke(p.areas[key]);
       }
     };
+    area("wood");
     area("park");
     area("beach");
     area("water");

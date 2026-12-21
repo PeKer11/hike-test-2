@@ -53,6 +53,11 @@ describe("what gets painted", () => {
     expect(areaOf("water", f(3, { class: "river", brunnel: "tunnel" }))).toBeNull();
     expect(areaOf("landcover", f(3, { class: "sand" }))).toBe("beach");
     expect(areaOf("landuse", f(3, { class: "park" }))).toBe("park");
+    // Fields and meadows stay plain land, forest is its own pale green, a park keeps the park green.
+    expect(areaOf("landcover", f(3, { class: "farmland", subclass: "farmland" }))).toBeNull();
+    expect(areaOf("landcover", f(3, { class: "grass", subclass: "meadow" }))).toBeNull();
+    expect(areaOf("landcover", f(3, { class: "wood", subclass: "forest" }))).toBe("wood");
+    expect(areaOf("landcover", f(3, { class: "grass", subclass: "park" }))).toBe("park");
   });
   it("knows a main road from a street and a path", () => {
     expect([roadOf(f(2, { class: "primary" })), roadOf(f(2, { class: "minor" })), roadOf(f(2, { class: "path" }))]).toEqual(["avenue", "street", "paths"]);

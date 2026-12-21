@@ -3,7 +3,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { CoastScene } from "@/components/shell/CoastScene";
-import { WalkSummary } from "@/components/walks/WalkSummary";
 import { MiniRoute } from "@/components/walks/MiniRoute";
 import { useResolvedTheme } from "@/lib/theme/useResolvedTheme";
 import { R58Icon } from "@/components/ui/r58-icons";
@@ -45,6 +44,7 @@ const COPY = {
     planNew: "Plan a new walk",
     viewRoute: "View route",
     walkAgain: "Walk again",
+    startWalk: "Start walk",
     time: "Time",
     distance: "Distance",
   },
@@ -70,6 +70,7 @@ const COPY = {
     planNew: "תכנון הליכה חדשה",
     viewRoute: "הצגת המסלול",
     walkAgain: "ללכת שוב",
+    startWalk: "התחל הליכה",
     time: "זמן",
     distance: "מרחק",
   },
@@ -227,7 +228,10 @@ export function HomeView({
       return { name: t.backToWalk, next: null as string | null, distPct: 0, geometry: null, total: 0, done: 0, legs: 0, subKm: null as number | null, subMin: null as number | null, pct: null, live: true, minLeft: null, kmLeft: null, arrival: null, snapshot: null, walk: null as SavedWalk | null };
     }
     if (last) {
-      return { name: displayWalkTitle(last, lang), next: null as string | null, distPct: 0, geometry: last.geometry ?? null, total: last.stops.length, done: 0, legs: 0, subKm: last.distanceM != null ? last.distanceM / 1000 : null, subMin: last.totalMin != null ? Math.round(last.totalMin) : null, pct: null, live: false, minLeft: null, kmLeft: null, arrival: null, snapshot: null, walk: last };
+      // Not started: the same big card as a walk in progress (the round 58 Home), its first stop as the next one and the whole walk's totals.
+      const km = last.distanceM != null ? last.distanceM / 1000 : null;
+      const min = last.totalMin != null ? Math.round(last.totalMin) : null;
+      return { name: displayWalkTitle(last, lang), next: last.stops[0]?.name ?? null, distPct: 0, geometry: last.geometry ?? null, total: last.stops.length, done: 0, legs: last.stops.length + (last.isLoop ? 1 : 0), subKm: km, subMin: min, pct: null, live: false, minLeft: min, kmLeft: km, arrival: min != null ? new Date(now + min * 60000) : null, snapshot: null, walk: last };
     }
     return null;
   })();
@@ -261,7 +265,6 @@ export function HomeView({
   const timeFmt = (d: Date) => d.toLocaleTimeString(lang === "he" ? "he-IL" : "en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
   const dateLine = new Intl.DateTimeFormat(lang === "he" ? "he-IL" : "en-US", { weekday: "long", day: "numeric", month: "long" }).format(new Date(now));
   const legCount = card?.legs ?? 0;
-  const subParts = card && !card.live ? [card.subKm != null ? `${convertKm(card.subKm, units).toFixed(1)} ${kmUnit}` : null, card.subMin != null ? `${card.subMin} ${t.min}` : null].filter(Boolean) : [];
   const arrowIcon = <R58Icon name="arrow" className="r58-fwd" />;
   const socialRow = incomingRequest
     ? contextRow(socialCopy[lang].wantsToWalk(incomingRequest.otherName))
@@ -273,7 +276,10 @@ export function HomeView({
     onNavigate("plan");
   };
   const inProgress = card !== null && card.live;
-  const resumable = card !== null && (card.live || card.snapshot !== null);
+  // Round 58 Home: any walk (in progress, or the last one saved) gets the big card; with none, "Where to today?".
+  const resumable = card !== null;
+  const fresh = card !== null && card.walk !== null;
+  const ctaLabel = !card ? "" : card.walk ? (card.walk.status === "completed" || card.walk.completedAt ? t.walkAgain : t.startWalk) : card.live && !card.snapshot ? t.backToWalk : t.continueWalk;
   return (
     <div dir={dir} className={`r33-home r58 r58-home font-app-sans fixed inset-0 z-[900] overflow-y-auto lg:start-[72px]${lang === "en" ? " r33-en" : ""}`}>
       <div className="r58-homepage">
@@ -298,7 +304,7 @@ export function HomeView({
                     <p className="r58-quiet">{card.next ? t.nextStop : card.live ? t.underway : t.lastTitle}</p>
                     <h2><bdi>{plainTitle(card.next ?? card.name)}</bdi></h2>
                   </div>
-                  <button type="button" className="r58-minibtn" aria-label={t.viewRoute} onClick={() => onNavigate("walk")} data-testid="home-thumb">
+                  <button type="button" className="r58-minibtn" aria-label={t.viewRoute} onClick={() => (fresh ? openCard() : onNavigate("walk"))} data-testid="home-thumb">
                     <MiniRoute geometry={card.geometry} />
                   </button>
                 </div>
@@ -310,13 +316,13 @@ export function HomeView({
                 ) : null}
                 {card.minLeft !== null && card.kmLeft !== null && card.arrival ? (
                   <div className="r58-stats">
-                    <div><span className="r58-quiet">{t.distanceLeft}</span><strong><bdi>{convertKm(card.kmLeft, units).toFixed(1)}</bdi><span className="unit">{kmUnit}</span></strong></div>
-                    <div><span className="r58-quiet">{t.timeLeft}</span><strong><bdi>{card.minLeft}</bdi><span className="unit">{t.min}</span></strong></div>
+                    <div><span className="r58-quiet">{fresh ? t.distance : t.distanceLeft}</span><strong><bdi>{convertKm(card.kmLeft, units).toFixed(1)}</bdi><span className="unit">{kmUnit}</span></strong></div>
+                    <div><span className="r58-quiet">{fresh ? t.time : t.timeLeft}</span><strong><bdi>{card.minLeft}</bdi><span className="unit">{t.min}</span></strong></div>
                     <div><span className="r58-quiet">{t.arrival}</span><strong><bdi>{timeFmt(card.arrival)}</bdi></strong></div>
                   </div>
                 ) : null}
-                <button type="button" className="r58-primary r58-cta" onClick={openCard} aria-label={card.live && !card.snapshot ? t.backToWalk : t.continueWalk}>
-                  {card.live && !card.snapshot ? t.backToWalk : t.continueWalk}
+                <button type="button" className="r58-primary r58-cta" onClick={openCard} aria-label={ctaLabel}>
+                  {ctaLabel}
                   {arrowIcon}
                 </button>
               </article>
@@ -336,22 +342,6 @@ export function HomeView({
                 ) : null}
               </article>
             )}
-            {!resumable && last ? (
-              <section className="r58-past" aria-label={t.lastTitle}>
-                <button type="button" className="r58-plain r58-homeheading" onClick={() => onNavigate("walks")}>
-                  {t.lastTitle}
-                  <R58Icon name="next" size="sm" className="r58-fwd mute" />
-                </button>
-                <div className="r58-walkrow r58-wcard">
-                  <button type="button" className="r58-hit r58-whit" onClick={openCard} aria-label={`${plainTitle(card?.name ?? "")}, ${t.walkAgain}`}>
-                    <WalkSummary walk={last} lang={lang} parts={subParts} />
-                  </button>
-                  <button type="button" className="r58-again" aria-label={t.walkAgain} title={t.walkAgain} onClick={openCard}>
-                    <R58Icon name="walk" />
-                  </button>
-                </div>
-              </section>
-            ) : null}
             <div className="r58-homelinks">
               {socialRow}
               {inProgress || resumable ? row("spark", t.planNew, () => onNavigate("plan")) : null}
