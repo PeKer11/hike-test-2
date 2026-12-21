@@ -978,3 +978,6 @@ body:has([data-view="plan"] .r58-consent, [data-view="walk"] .r58-consent, [data
 @media (min-width: 768px) {
   .tk-plan-scroll > .tk-plan-map .tk-rnd.tk-rnd-me, .tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-plan-map .tk-rnd.tk-rnd-me { inset: 12px 12px auto auto !important; }
 }
+
+/* Painted squares overlap by a pixel, so no hairline shows between them when the map rests between two zoom steps. */
+.leaflet-painted-pane canvas.leaflet-tile { width: 513px !important; height: 513px !important; }

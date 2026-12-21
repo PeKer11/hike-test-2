@@ -163,10 +163,14 @@ function FitPath({ path }: { path?: Coordinates[] }) {
     // A short map strip (phones 664-740 tall: about 145 px) keeps the route big enough to read with a thin top margin.
     // The sheet's top and the map credit cover the last ~42 px of the Plan strip, so the bottom margin clears a disc above them.
     const short = map.getSize().y < 180;
+    // Whole zoom steps double the scale, so the route could end up half the size that fits: this fit may stop in between.
+    const snap = map.options.zoomSnap;
+    map.options.zoomSnap = 0.25;
     map.fitBounds(
       [[b.south, b.west], [b.north, b.east]],
-      short ? { paddingTopLeft: [64, 22], paddingBottomRight: [64, 60] } : { paddingTopLeft: [64, 40], paddingBottomRight: [64, 64] },
+      short ? { paddingTopLeft: [64, 18], paddingBottomRight: [64, 57] } : { paddingTopLeft: [64, 30], paddingBottomRight: [64, 60] },
     );
+    map.options.zoomSnap = snap;
   }, [map, path]);
   return null;
 }
