@@ -5608,7 +5608,7 @@ export function WalkPlannerApp({
             onClick={() => closeAdvanced()}
             aria-pressed
             title={uiLang === "he" ? "חזרה לבניית הליכה פשוטה" : "Back to the simple walk builder"}
-            className="tk-bar relative z-10 w-full cursor-pointer text-start"
+            className="tk-bar relative z-10 w-full cursor-pointer text-start r58-simple-link"
           >
             <span>{PLAN_COPY[uiLang === "he" ? "he" : "en"].simple}</span>
             <CollapseIcon className="h-4 w-4" />
@@ -5628,7 +5628,7 @@ export function WalkPlannerApp({
             </button>
           ) : null}
           {isAdvancedOpen && (
-            <Card className="space-y-2">
+            <Card className="space-y-2 r58-modes">
               <div className="text-sm font-semibold text-forest">{uiLang === "he" ? "סוג תכנון" : "Planning mode"}</div>
               <div className="grid grid-cols-3 gap-2">
                 <Button

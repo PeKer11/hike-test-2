@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AuthForm } from "@/components/auth/AuthForm";
 import { PasswordResetForm } from "@/components/auth/PasswordResetForm";
 import { InstallApp } from "@/components/pwa/InstallApp";
-import { TraikeLockup } from "@/components/ui/TraikeMark";
+import { CoastScene } from "@/components/shell/CoastScene";
 import { Switcher } from "@/components/ui/r58";
 import { setChoice } from "@/lib/theme/theme";
 import { useResolvedTheme } from "@/lib/theme/useResolvedTheme";
@@ -46,12 +46,8 @@ const COPY = {
   },
 } as const;
 
-/**
- * Every sign-in page (round 13, screen F): sign in, sign up, forgot and reset password share this one frame. The lit-lantern arch
- * under a sunset sky, a paper strip with the guide, then the form on the cream sheet. No tab bar: this is before the app.
- * Phone: one column, as designed. Tablet (md): the same column, 480px, on the cream page. Desktop (lg): a 960px card, the
- * arch and the guide on the start half, the form on the other.
- */
+/** One shared sign-in shell. The same animated shoreline as Home sits above
+ * the form on a phone and beside it on a wide display. */
 export function AuthScreen({ mode, initialError }: { mode: AuthMode; initialError?: string }) {
   const lang = useAuthLang();
   const t = COPY[lang];
@@ -62,15 +58,17 @@ export function AuthScreen({ mode, initialError }: { mode: AuthMode; initialErro
     <main className="r58 r58-auth min-h-screen w-full bg-cream font-app-sans text-charcoal lg:flex lg:items-center lg:justify-center lg:py-10">
       <div className="mx-auto flex min-h-screen w-full max-w-[440px] flex-col md:max-w-[480px] md:border-x md:border-tk-hair lg:min-h-[600px] lg:max-w-[960px] lg:flex-row lg:overflow-hidden lg:border lg:border-[var(--tk-ctl)] lg:shadow-[0_4px_0_var(--tk-lip)]">
         <header className="relative isolate h-[294px] shrink-0 overflow-hidden bg-cream px-4 pb-4 pt-[max(14px,env(safe-area-inset-top))] lg:h-auto lg:w-1/2 lg:px-6 lg:pb-6 lg:pt-6">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/traike/band-login.svg" alt="" aria-hidden className="absolute inset-0 -z-10 h-full w-full object-cover object-top dark:hidden" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/traike/band-login-night.svg" alt="" aria-hidden className="absolute inset-0 -z-10 hidden h-full w-full object-cover object-top dark:block" />
-          <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-[46%] bg-gradient-to-b from-transparent to-cream lg:hidden" />
-
+          <div className="r58-auth-coast"><CoastScene night={theme === "dark"} /></div>
+          <noscript>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/images/traike/band-login.svg" alt="" aria-hidden className="absolute inset-0 -z-10 h-full w-full object-cover object-top dark:hidden" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/images/traike/band-login-night.svg" alt="" aria-hidden className="absolute inset-0 -z-10 hidden h-full w-full object-cover object-top dark:block" />
+            <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-[46%] bg-gradient-to-b from-transparent to-cream lg:hidden" />
+          </noscript>
           <div dir="ltr" className="flex h-9 items-center justify-between gap-2">
             <Link href="/" className="w-fit text-[#FFF7EC] [text-shadow:0_1px_10px_rgba(60,20,6,0.55)]">
-              <TraikeLockup />
+              <span className="r33-wm">TRAIKE</span>
             </Link>
             <Link
               href="/app"
@@ -83,9 +81,6 @@ export function AuthScreen({ mode, initialError }: { mode: AuthMode; initialErro
           </div>
 
           <div className="flex h-[calc(100%-36px)] flex-col items-center justify-between text-center">
-            <h1 dir="auto" className="mt-16 font-display text-[28px] font-normal leading-[1.12] text-[#FFF7EC] [text-shadow:0_1px_12px_rgba(50,16,4,0.6)] lg:mt-[196px] lg:text-[32px]">
-              {t[mode]}
-            </h1>
             <div className="flex w-full items-center gap-3 rounded-[6px] border border-tk-hair bg-paper px-3 py-2 text-start shadow-[0_2px_0_var(--tk-lip)]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/images/traike/guide-avatar.jpg" alt="" className="h-[46px] w-[46px] shrink-0 rounded-full border-2 border-[var(--tk-ctl)] object-cover object-[50%_8%] dark:hidden" />
@@ -100,6 +95,9 @@ export function AuthScreen({ mode, initialError }: { mode: AuthMode; initialErro
         </header>
 
         <div className="flex-1 bg-cream lg:flex lg:w-1/2 lg:flex-col lg:justify-center">
+          <h1 dir="auto" className="mt-16 font-display text-[28px] font-normal leading-[1.12] text-[#FFF7EC] [text-shadow:0_1px_12px_rgba(50,16,4,0.6)] lg:mt-[196px] lg:text-[32px]">
+            {t[mode]}
+          </h1>
           {mode === "forgot" || mode === "reset" ? (
             <PasswordResetForm mode={mode === "forgot" ? "request" : "update"} initialError={initialError} lang={lang} />
           ) : (

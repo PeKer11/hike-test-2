@@ -620,7 +620,7 @@ body:has([data-view="plan"] .r58-consent, [data-view="walk"] .r58-consent, [data
   font: 600 var(--body)/1.35 var(--r35-font); letter-spacing: normal; padding-inline: 16px;
 }
 @media (max-width: 600px) {
-  .tk-plan-scroll.is-guest-plan.is-phone-plan { --guestmap: clamp(134px, calc(100dvh - 582px), 222px); }
+  .tk-plan-scroll.is-guest-plan.is-phone-plan { --guestmap: clamp(134px, calc(100dvh - 696px), 222px); }
   .is-guest-plan .planner-sidebar section:has(> .r58-guestmore) { padding-top: 4px; }
   .is-guest-plan .planner-sidebar section:has(> .r58-guestmore) > .py-3 { padding-block: 8px; }
   .tk-plan-scroll.is-guest-plan .r58-guesth { margin-bottom: 8px; }
@@ -659,7 +659,7 @@ body:has([data-view="plan"] .r58-consent, [data-view="walk"] .r58-consent, [data
 .r58-tkact .r35-psave { min-width: 44px; min-height: 44px; }
 .tk-field :is(button, .tk-btn), .tk-exchange [data-role] button[aria-label] { min-width: 44px; min-height: 44px; }
 .tk-plan-scroll.is-chat-plan .tk-tiles.is-cats { scroll-padding-inline: var(--gut); }
-.tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-tile { min-width: 112px; height: auto; }
+.tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-tile { min-width: 102px; height: auto; }
 .tk-plan-scroll.is-chat-plan .tk-cat-foot { font-size: var(--small); }
 .tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-plan-map > .tk-plan-credit {
   font-size: var(--small); line-height: 1.2; height: auto; min-height: 24px; text-align: center;
@@ -694,30 +694,49 @@ body:has([data-view="plan"] .r58-consent, [data-view="walk"] .r58-consent, [data
   outline: 2px solid var(--ink); outline-offset: 2px;
 }
 
-/* Sign in, sign up and password recovery. The illustration remains full bleed. */
-.r58-auth .bg-cream { background-color: var(--page); }
-.r58-auth header > .bg-gradient-to-b { background: linear-gradient(transparent, var(--page)); }
-.r58-auth header > [dir="ltr"] { height: auto; min-height: 44px; }
+/* Authentication shares the Home wordmark, day/night scene and form palette. */
+.r58-auth > div { border: 0; box-shadow: none; min-height: 100dvh; }
+.r58-auth header { height: auto; background: var(--air); padding: max(12px, env(safe-area-inset-top)) 20px 0; }
+.r58-auth-coast { position: absolute; inset: auto 0 0; height: auto; aspect-ratio: 390 / 330; z-index: -1; pointer-events: none; }
+.r58-auth-coast svg { --air: inherit; }
+.r58-auth header > [dir="ltr"] { min-height: 44px; height: auto; }
 .r58-auth a { display: inline-flex; align-items: center; justify-content: center; }
+.r58-auth header .r33-wm { text-shadow: none; }
 .r58-auth header .tk-champagne {
   height: auto; background: var(--card); color: var(--ink); border: 0; box-shadow: var(--cardlift);
-  font: 600 var(--small)/1.25 var(--r35-font); letter-spacing: normal; padding-block: 8px;
+  font: 600 var(--small)/1.25 var(--r35-font); letter-spacing: normal; padding: 8px 14px;
 }
-.r58-auth header h1 { font: 700 var(--number)/1.18 var(--r35-font); }
+.r58-auth header .tk-champagne-ring { background: var(--orange); border: 0; box-shadow: none; width: 8px; height: 8px; }
+.r58-auth header > .text-center { height: auto; margin: clamp(90px, 16dvh, 148px) 0 16px; }
 .r58-auth header .bg-paper {
   background: var(--card); border: 0; border-radius: 20px; box-shadow: var(--cardlift); padding: 12px 16px;
 }
 .r58-auth header .bg-paper img { border: none; }
+.r58-auth header + div { background: var(--page); padding: 24px 6px max(16px, env(safe-area-inset-bottom)); }
+.r58-auth h1 { font: 700 var(--heading)/1.2 var(--r35-font); color: var(--ink); margin: 0 16px 8px; text-shadow: none; }
 .r58-auth .text-tk-ink { color: var(--ink); }
 .r58-auth .text-tk-sage { color: var(--muted); }
-.r58-auth input:not([type="checkbox"]) { box-shadow: var(--cardlift) !important; }
+.r58-auth form > .border-b { border: 0; padding-bottom: 0; }
+.r58-auth form label { font: 600 var(--small)/1.4 var(--r35-font); }
+.r58-auth form input:not([type="checkbox"]) { box-shadow: 0 0 0 1px var(--line) !important; min-height: 50px; border-radius: 15px !important; }
 .r58-auth .tk-btn-primary { font-family: var(--r35-font); letter-spacing: normal; }
-.r58-auth .r58-auththeme { margin-bottom: max(20px, env(safe-area-inset-bottom)); }
-@media (max-width: 767px) {
-  .r58-auth header { height: auto; }
-  .r58-auth header > .text-center { height: auto; gap: 32px; }
-  .r58-auth header h1 { margin-top: clamp(36px, 7dvh, 72px); }
-  .r58-auth header + div { padding-inline: 4px; }
+.r58-auth .r58-authinstall { border-top: 1px solid var(--line); }
+.r58-auth .r58-auththeme { margin-bottom: 0; }
+@media (min-width: 768px) {
+  .r58-auth { display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .r58-auth > div { min-height: 0; border-radius: 32px; overflow: hidden; box-shadow: var(--nav-shadow); }
+}
+@media (min-width: 1024px) {
+  .r58-auth > div { min-height: 600px; }
+  .r58-auth header { padding: 28px; }
+  .r58-auth header > .text-center { margin: 68px auto 0; }
+  .r58-auth header .bg-paper { padding: 16px; max-width: 360px; }
+  .r58-auth header + div { padding: 36px 26px; }
+  .r58-auth h1 { font-size: var(--title); }
+}
+@media (max-height: 710px) and (max-width: 767px) {
+  .r58-auth header > .text-center { margin: 80px 0 12px; }
+  .r58-auth header + div { padding-top: 16px; }
 }
 
 @media (max-width: 767px) {
@@ -734,4 +753,51 @@ body:has([data-view="plan"] .r58-consent, [data-view="walk"] .r58-consent, [data
   }
   .r58-me .r58-whoami > div { min-width: 0; }
   .r58-confirm > .flex { flex-wrap: wrap; }
+}
+
+/* Desktop navigation occupies the middle lane between the wordmark and city. */
+@media (min-width: 1024px) {
+  .r58-home .r33-top, .r58-me .r36-col > .r33-top {
+    width: calc(100vw - 32px); position: relative; left: 50%; transform: translateX(-50%);
+    margin: 0; height: 76px; padding-inline: 16px;
+  }
+  [dir="rtl"] :is(.r58-home, .r58-me) .r33-top, :is(.r58-home, .r58-me)[dir="rtl"] .r33-top {
+    left: auto; right: 50%; transform: translateX(50%);
+  }
+  .r33-top .r33-city { max-width: min(24vw, 340px); }
+  .r58-home, .r58-me { overflow-x: clip; }
+  .r58-home .r58-homebody { padding-top: 20px; }
+  .r58-home .r58-base { max-width: 520px; margin-inline: auto; height: 420px; bottom: 18px; border-radius: 0 0 28px 28px; }
+  .r58-home .r58-homecol { padding-bottom: 360px; }
+}
+
+/* Advanced mode uses the same segmented selector as the profile preferences. */
+.planner-sidebar:has(.r58-modes), .planner-sidebar:has(.r58-modes) .bg-cream {
+  background: var(--page) !important; color: var(--ink); font-family: var(--r35-font);
+}
+.planner-sidebar:has(.r58-modes) .shadow-tk-soft {
+  background: var(--card) !important; border: 0; border-radius: 20px; box-shadow: var(--cardlift);
+}
+.planner-sidebar:has(.r58-modes) .tk-btn, .planner-sidebar .r58-simple-link {
+  min-height: 48px; min-width: 44px; padding: 10px 12px; border: 0; border-radius: 18px;
+  background: var(--tile); color: var(--ink); font: 600 var(--body)/1.3 var(--r35-font);
+  box-shadow: none; letter-spacing: normal; white-space: normal; overflow-wrap: anywhere;
+}
+.planner-sidebar:has(.r58-modes) .tk-btn-primary { background: var(--fill); color: var(--coal); }
+.planner-sidebar .r58-simple-link { background: transparent; padding-inline: 20px; margin: 0; }
+.planner-sidebar .r58-modes > :first-child { font: 700 var(--label)/1.35 var(--r35-font); color: var(--ink); margin-bottom: 12px; }
+.planner-sidebar .r58-modes > .grid { padding: 3px; border-radius: 26px; background: var(--page); gap: 2px; }
+.planner-sidebar .r58-modes .grid .tk-btn {
+  background: transparent; color: var(--muted); min-height: 44px; padding: 6px 4px;
+  border-radius: 24px; font-size: var(--small); box-shadow: none; transform: none;
+}
+.planner-sidebar .r58-modes .grid .tk-btn-primary { background: var(--shell); color: white; }
+:root[data-theme="dark"] .planner-sidebar .r58-modes .grid .tk-btn-primary { background: var(--deep); color: var(--ink); }
+@media (max-width: 1023px) {
+  .r58-auth-coast { bottom: auto; top: calc(65px + env(safe-area-inset-top) - min(14vw, 67px)); }
+  .r58-auth header { background: linear-gradient(var(--air) 80%, var(--silk) 80%); }
+}
+@media (max-width: 1023px) {
+  :root[data-theme="dark"] .r58-auth-coast { top: calc(64px + env(safe-area-inset-top) - min(24vw, 115px)); }
+  :root[data-theme="dark"] .r58-auth header > .text-center { margin-top: clamp(122px, 34vw, 164px); }
 }
