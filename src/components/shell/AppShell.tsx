@@ -70,10 +70,10 @@ function Shell({ greetingName, suggestedPace, suggestedCategories }: AppShellPro
     }
   }, [view, live.walkLive, live.settings, bridge]);
 
-  // Swipe between the five tabs (phone only: where the bottom bar shows). Finger left = next, right = previous.
+  // Swipe between the five tabs (phone only: where the bottom bar shows). The screen follows the finger, so Hebrew is mirrored.
   const [swipeFrom, setSwipeFrom] = useState<"start" | "end" | null>(null);
-  const swipeState = useRef({ view, walkLive: live.walkLive, blocked: live.chatFull || live.mapFull });
-  swipeState.current = { view, walkLive: live.walkLive, blocked: live.chatFull || live.mapFull };
+  const swipeState = useRef({ view, walkLive: live.walkLive, blocked: live.chatFull || live.mapFull, rtl: lang === "he" });
+  swipeState.current = { view, walkLive: live.walkLive, blocked: live.chatFull || live.mapFull, rtl: lang === "he" };
   useEffect(() => {
     let start: { x: number; y: number; t: number } | null = null;
     const phone = () => window.matchMedia("(max-width: 1023px)").matches;
@@ -91,8 +91,8 @@ function Shell({ greetingName, suggestedPace, suggestedCategories }: AppShellPro
       if (!s0 || e.changedTouches.length !== 1) return;
       const t = e.changedTouches[0];
       const dx = t.clientX - s0.x;
-      const dir = decideSwipe({ dx, dy: t.clientY - s0.y, ms: Date.now() - s0.t, touches: 1 });
       const st = swipeState.current;
+      const dir = decideSwipe({ dx, dy: t.clientY - s0.y, ms: Date.now() - s0.t, touches: 1 }, st.rtl);
       const to = swipeDestination(st.view, dir, st.walkLive);
       if (!to) return;
       setSwipeFrom(dx < 0 ? "end" : "start");

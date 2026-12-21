@@ -23,6 +23,14 @@ describe("decideSwipe", () => {
   });
 });
 
+describe("decideSwipe in Hebrew", () => {
+  it("mirrors: the bar runs right to left, so a swipe right brings the next tab and a swipe left the previous one", () => {
+    expect(decideSwipe({ dx: 80, dy: 5, ms: 200, touches: 1 }, true)).toBe("next");
+    expect(decideSwipe({ dx: -80, dy: 5, ms: 200, touches: 1 }, true)).toBe("prev");
+    expect(decideSwipe({ dx: 40, dy: 0, ms: 200, touches: 1 }, true)).toBe("none");
+  });
+});
+
 describe("swipeDestination", () => {
   it("walks the five tabs in bar order, with no wrap-around", () => {
     expect(swipeDestination("home", "next", true)).toBe("plan");

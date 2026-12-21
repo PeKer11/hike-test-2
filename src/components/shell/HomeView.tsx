@@ -30,7 +30,6 @@ const COPY = {
     afternoon: "Good afternoon",
     evening: "Good evening",
     planMyWalk: "Plan my walk",
-    own: "My own walk",
     around: "What's around",
     continueWalk: "Continue walk",
     backToWalk: "Back to the walk",
@@ -56,7 +55,6 @@ const COPY = {
     afternoon: "צהריים טובים",
     evening: "ערב טוב",
     planMyWalk: "תכנן לי הליכה",
-    own: "הליכה משלי",
     around: "מה יש סביבי",
     continueWalk: "המשך הליכה",
     backToWalk: "חזרה להליכה",
@@ -246,7 +244,7 @@ export function HomeView({
   };
 
   const night = useResolvedTheme() === "dark";
-  const row = (icon: "spark" | "nearby" | "walk", label: string, onClick: () => void, testId?: string) => (
+  const row = (icon: "spark" | "nearby", label: string, onClick: () => void, testId?: string) => (
     <button type="button" className="r58-line" onClick={onClick} data-testid={testId}>
       <R58Icon name={icon} />
       <span className="grow">{label}</span>
@@ -358,7 +356,6 @@ export function HomeView({
               {socialRow}
               {inProgress || resumable ? row("spark", t.planNew, () => onNavigate("plan")) : null}
               {resumable && exploreAvailable ? row("nearby", t.around, aroundOpen) : null}
-              {row("walk", t.own, () => onNavigate("plan"))}
             </div>
           </div>
         </div>

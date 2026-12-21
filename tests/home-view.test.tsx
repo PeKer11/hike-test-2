@@ -20,12 +20,11 @@ function setup(over: { greetingName?: string | null; lang?: "he" | "en" } = {}) 
 }
 
 describe("Home", () => {
-  it("offers the plan button in the strip, and the two shortcuts go to Plan", () => {
+  it("offers the plan button in the strip, and no second row that only opens Plan again (round 58 design)", () => {
     const onNavigate = setup();
     fireEvent.click(screen.getByRole("button", { name: /Plan my walk/ }));
     expect(onNavigate).toHaveBeenLastCalledWith("plan");
-    fireEvent.click(screen.getByRole("button", { name: /My own walk/ }));
-    expect(onNavigate).toHaveBeenLastCalledWith("plan");
+    expect(screen.queryByRole("button", { name: /My own walk/ })).toBeNull();
   });
 
   it("opens the city chooser from the city chip", () => {
@@ -52,7 +51,6 @@ describe("Home", () => {
   it("speaks Hebrew", () => {
     setup({ lang: "he" });
     expect(screen.getByRole("button", { name: /תכנן לי הליכה/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /הליכה משלי/ })).toBeTruthy();
   });
 
   it("shows the What's around tile only when that feature exists, and opens it", () => {

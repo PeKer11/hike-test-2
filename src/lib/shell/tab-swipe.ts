@@ -7,12 +7,13 @@ const MIN_DX = 64;
 const DOMINANCE = 1.6;
 const MAX_MS = 700;
 
-/** Finger moved left = the next tab, right = the previous one (both languages). */
-export function decideSwipe(g: { dx: number; dy: number; ms: number; touches: number }): SwipeDirection {
+/** The screen follows the finger: in English the next tab sits to the right, so a swipe left brings it; in Hebrew the bar runs
+ * right to left, so a swipe right brings the next tab. */
+export function decideSwipe(g: { dx: number; dy: number; ms: number; touches: number }, rtl = false): SwipeDirection {
   if (g.touches !== 1 || g.ms >= MAX_MS) return "none";
   const adx = Math.abs(g.dx);
   if (adx < MIN_DX || adx <= DOMINANCE * Math.abs(g.dy)) return "none";
-  return g.dx < 0 ? "next" : "prev";
+  return g.dx < 0 !== rtl ? "next" : "prev";
 }
 
 /** The tab a swipe leads to, in bar order, no wrap-around; Walk is skipped when no walk is live. */
