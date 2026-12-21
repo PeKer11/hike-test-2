@@ -1,10 +1,9 @@
 "use client";
 
-import { MiniRoute } from "@/components/walks/MiniRoute";
+import { WalkSummary } from "@/components/walks/WalkSummary";
 import { R58Icon } from "@/components/ui/r58-icons";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
 import type { Units } from "@/lib/utils/units";
-import { routeOf } from "@/lib/walks/walk-again";
 import type { SavedWalk } from "@/lib/walks/saved-walks";
 import { displayWalkTitle } from "@/lib/walks/walk-history";
 
@@ -48,20 +47,7 @@ export function WalkCard({
   if (walk.distanceM !== null) parts.push(`${convertKm(walk.distanceM / 1000, units).toFixed(1)} ${units === "miles" ? distanceUnitLabel(lang, units) : t.km}`);
   if (walk.totalMin !== null) parts.push(`${Math.round(walk.totalMin)} ${t.min}`);
   const pct = Math.max(0, Math.min(1, progress));
-  const first = walk.stops[0]?.name;
-  const body = (
-    <>
-      <span className="r58-minibtn r58-mapmini" aria-hidden>
-        <MiniRoute geometry={routeOf(walk)} />
-      </span>
-      <span className="r58-grow">
-        <b className="r58-wtitle"><bdi>{title}</bdi></b>
-        {first ? <span className="r58-wstop"><R58Icon name="pin" size="sm" /><bdi>{first}</bdi></span> : null}
-        {parts.length > 0 ? <span className="r58-meta">{parts.map((p, i) => <span key={i}><bdi className="whitespace-nowrap">{p}</bdi></span>)}</span> : null}
-        {walked ? <span className="r58-wdate"><bdi>{walked}</bdi></span> : null}
-      </span>
-    </>
-  );
+  const body = <WalkSummary walk={walk} lang={lang} parts={parts} walked={walked} />;
   return (
     <li className="r58-wcard w36">
       {onOpen ? (

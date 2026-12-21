@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { CoastScene } from "@/components/shell/CoastScene";
+import { WalkSummary } from "@/components/walks/WalkSummary";
 import { MiniRoute } from "@/components/walks/MiniRoute";
 import { useResolvedTheme } from "@/lib/theme/useResolvedTheme";
 import { R58Icon } from "@/components/ui/r58-icons";
@@ -343,13 +344,9 @@ export function HomeView({
                   {t.lastTitle}
                   <R58Icon name="next" size="sm" className="r58-fwd mute" />
                 </button>
-                <div className="r58-walkrow">
-                  <button type="button" className="r58-hit" onClick={openCard} aria-label={`${plainTitle(card?.name ?? "")}, ${t.walkAgain}`}>
-                    <span className="r58-minibtn"><MiniRoute geometry={card?.geometry} /></span>
-                    <span className="r58-grow">
-                      <h3><bdi>{plainTitle(card?.name ?? "")}</bdi></h3>
-                      <span className="r58-meta">{subParts.map((x, i) => <span key={i}><bdi>{x}</bdi></span>)}</span>
-                    </span>
+                <div className="r58-walkrow r58-wcard">
+                  <button type="button" className="r58-hit r58-whit" onClick={openCard} aria-label={`${plainTitle(card?.name ?? "")}, ${t.walkAgain}`}>
+                    <WalkSummary walk={last} lang={lang} parts={subParts} />
                   </button>
                   <button type="button" className="r58-again" aria-label={t.walkAgain} title={t.walkAgain} onClick={openCard}>
                     <R58Icon name="walk" />

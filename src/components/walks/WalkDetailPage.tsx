@@ -117,7 +117,7 @@ export function WalkDetailPage(p: WalkDetailProps) {
       </div>
       <div className="r58-detailbody">
         <p className="r58-quiet">{date}</p>
-        <h1 className="r58-detailtitle"><bdi>{title}</bdi></h1>
+        <h1 className="r58-detailtitle"><bdi>{title.replace(/\s·\s/g, ", ")}</bdi></h1>
         <Stats
           items={[
             { label: t.distance, value: w.distanceM !== null ? convertKm(w.distanceM / 1000, p.units).toFixed(1) : "—", unit: w.distanceM !== null ? kmUnit : undefined },
