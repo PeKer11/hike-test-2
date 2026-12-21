@@ -7,6 +7,7 @@ import { DynamicMap } from "@/components/map";
 import { Group, GroupTitle, Line, Meta, Sheet, Stats, Toggle58 } from "@/components/ui/r58";
 import { R58Icon } from "@/components/ui/r58-icons";
 import { MiniRoute } from "@/components/walks/MiniRoute";
+import { walkName } from "@/components/walks/WalkSummary";
 import { convertKm, distanceUnitLabel } from "@/lib/utils/geo";
 import type { Units } from "@/lib/utils/units";
 import { routeOf } from "@/lib/walks/walk-again";
@@ -85,7 +86,6 @@ export function WalkDetailPage(p: WalkDetailProps) {
   const kmUnit = p.units === "miles" ? distanceUnitLabel(p.lang, p.units) : t.km;
   const when = p.item.runCount > 0 && p.item.runs[0] ? p.item.runs[0].startedAt : w.createdAt;
   const date = new Date(when).toLocaleDateString(p.lang === "he" ? "he-IL" : "en", { day: "numeric", month: "long" });
-  const title = displayWalkTitle(w, p.lang);
   const close = () => setSheet(null);
   // The same map component the Plan page mounts (no map file touched); a walk with no stored route keeps the sketch.
   const route = useMemo(() => routeOf(w), [w]);
@@ -117,7 +117,7 @@ export function WalkDetailPage(p: WalkDetailProps) {
       </div>
       <div className="r58-detailbody">
         <p className="r58-quiet">{date}</p>
-        <h1 className="r58-detailtitle"><bdi>{title.replace(/\s·\s/g, ", ")}</bdi></h1>
+        <h1 className="r58-detailtitle"><bdi>{walkName(w, p.lang).name}</bdi></h1>
         <Stats
           items={[
             { label: t.distance, value: w.distanceM !== null ? convertKm(w.distanceM / 1000, p.units).toFixed(1) : "—", unit: w.distanceM !== null ? kmUnit : undefined },

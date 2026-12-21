@@ -182,6 +182,7 @@ import { gpsDebug } from "@/lib/geo/gps-debug";
 import type { LocateState } from "@/lib/geo/locate";
 import { clearActiveWalk, saveActiveWalk, type ActiveWalkSnapshot } from "@/lib/walk/active-walk-store";
 import { locateOnce } from "@/lib/geo/here";
+import { useBrowserLang } from "@/lib/hooks/useBrowserLang";
 import { publishUserLang, publishUserPosition } from "@/lib/geo/user-position";
 import { dropPickIfRemoved, togglePick } from "@/lib/route/stop-pick";
 import { requestVariant } from "@/lib/walks/variant-client";
@@ -705,9 +706,9 @@ export function WalkPlannerApp({
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   // Map controls that used to float over the map live in Details now.
   const asideRef = useRef<HTMLElement>(null);
-  // The saved pick; without one the walk opens on satellite.
+  // The saved pick; without one the map opens on satellite.
   const [savedMapType, setSavedMapType] = useState<"map" | "satellite" | null>(null);
-  const mapType = shownMapType(savedMapType, walkMode);
+  const mapType = shownMapType(savedMapType);
   // The place layers: rated on by default, one saved choice each, the same while planning and walking.
   const [topRated, setTopRatedState] = useState(false);
   const [googleAll, setGoogleAllState] = useState(false);
@@ -1802,6 +1803,23 @@ export function WalkPlannerApp({
   };
   // Phone only: hide the side panel so the map fills the screen.
   const [mapFull, setMapFull] = useState(false);
+  // "Show me on the map" on the Plan map: one fix, a dot and a re-centre. It never moves the walk's start.
+  const [finding, setFinding] = useState(false);
+  const [findFailed, setFindFailed] = useState(false);
+  const showMeOnMap = async () => {
+    if (finding) return;
+    setFinding(true);
+    setFindFailed(false);
+    const here = await locateOnce(8000);
+    setFinding(false);
+    if (!here) {
+      setFindFailed(true);
+      window.setTimeout(() => setFindFailed(false), 4000);
+      return;
+    }
+    setCurrentPosition(here);
+    focusOn(here, 15);
+  };
   // The phone's Back closes the Plan's full map, as it does the walk's.
   useBackToClose(!walkMode && mapFull, () => setMapFull(false), "traikePlanMap");
   // The path the Plan map fits itself to after a build; a saved walk opened on the map takes the view over.
@@ -2901,12 +2919,13 @@ export function WalkPlannerApp({
   const layoutLangRef = useRef<string | null>(
     typeof document !== "undefined" ? document.documentElement.lang : null,
   );
+  const browserLang = useBrowserLang();
   const uiLang =
     walkSettings.uiLanguage !== "auto"
       ? walkSettings.uiLanguage
       : detectUiLang(
           layoutLangRef.current,
-          typeof navigator !== "undefined" ? navigator.language : null,
+          browserLang,
         );
   // What every panel's error fallback needs: its language, whether a walk is live, and a way back (not on the walk's own screen).
   const guard = {
@@ -5360,6 +5379,8 @@ export function WalkPlannerApp({
         ...(walkMode && companion.attribution ? [companion.attribution] : []),
       ]
     : [];
+  // The painted map names its own sources on the map itself, so the routing credit is only due once a routed line is drawn.
+  const routedLine = (route?.geometry?.length ?? 0) > 1 || walkPreview !== null || Boolean(cardLine) || Boolean(optionsOffer);
   // On a phone the Plan map is the top block, above the chat and the form, from the first moment (and never in the live walk).
   const mapTop = !walkMode && !mapFull && !hubTab;
   // Round 36: the signed-in phone Plan is chat first (a short map strip, the chat under it). Signed out keeps the older page.
@@ -6838,6 +6859,19 @@ export function WalkPlannerApp({
             {mapFull ? <CollapseIcon className="h-5 w-5" /> : <ExpandIcon className="h-5 w-5" />}
           </button>
         ) : null}
+        {!walkMode ? (
+          <button
+            type="button"
+            onClick={() => void showMeOnMap()}
+            aria-label={planCopy.showMe}
+            aria-busy={finding}
+            data-testid="plan-locate"
+            className="tk-rnd tk-rnd-me absolute right-3 top-16 z-[700]"
+          >
+            <R58Icon name="locate" />
+          </button>
+        ) : null}
+        {!walkMode && findFailed ? <p role="status" className="r58-mapnote">{planCopy.showMeFailed}</p> : null}
         {!walkMode && !hubTab && googleMap ? (
           <PlacesLayerToggles
             rated={topRated && !ratedQuiet}
@@ -7049,7 +7083,7 @@ export function WalkPlannerApp({
           /></ScreenBoundary>
         )}
       </section>
-      {!walkMode ? <MapCredits extra={mapCreditExtras} className="tk-plan-credit shrink-0 bg-paper px-3 py-1" /> : null}
+      {!walkMode && (googleMap || routedLine) ? <MapCredits routed={routedLine} extra={mapCreditExtras} className="tk-plan-credit shrink-0 bg-paper px-3 py-1" /> : null}
       </div>
       </div>
       {/* Outside the aside (below the fold on a phone) and outside the map wrapper (hidden there once the walk is gone):

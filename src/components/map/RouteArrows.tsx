@@ -1,12 +1,14 @@
 "use client";
 
 import L from "leaflet";
-import { useMemo } from "react";
-import { Marker } from "react-leaflet";
+import { useMemo, useState } from "react";
+import { Marker, useMapEvents } from "react-leaflet";
 
 import type { Coordinates } from "@/lib/types";
 
 const M_PER_DEG = 111_320;
+/** Never closer than this on screen: an 18 px arrow and clear line between two of them. */
+const MIN_PX = 56;
 
 function arrowIcon(bearingDeg: number, color: string) {
   return L.divIcon({
@@ -20,6 +22,8 @@ function arrowIcon(bearingDeg: number, color: string) {
 
 /** Small white arrows along a route so a loop reads as going one way. */
 export function RouteArrows({ geometry, color }: { geometry: Coordinates[]; color: string }) {
+  const map = useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
+  const [zoom, setZoom] = useState(() => map.getZoom());
   const arrows = useMemo(() => {
     if (geometry.length < 2) return [];
     const cosLat = Math.cos((geometry[0].lat * Math.PI) / 180);
@@ -27,7 +31,8 @@ export function RouteArrows({ geometry, color }: { geometry: Coordinates[]; colo
       Math.hypot((b.lat - a.lat) * M_PER_DEG, (b.lng - a.lng) * M_PER_DEG * cosLat);
     let total = 0;
     for (let i = 1; i < geometry.length; i++) total += dist(geometry[i - 1], geometry[i]);
-    const spacing = Math.max(120, total / 40);
+    const metresPerPx = (156_543 * cosLat) / 2 ** zoom;
+    const spacing = Math.max(120, total / 40, MIN_PX * metresPerPx);
     const out: { pos: [number, number]; bearing: number }[] = [];
     let next = spacing / 2;
     let walked = 0;
@@ -48,7 +53,7 @@ export function RouteArrows({ geometry, color }: { geometry: Coordinates[]; colo
       walked += seg;
     }
     return out;
-  }, [geometry]);
+  }, [geometry, zoom]);
 
   return (
     <>

@@ -19,6 +19,7 @@ import {
 import { hasLearningConsent } from "@/lib/preferences/consent";
 import { rankAttractions } from "@/lib/attractions/attraction-ranker";
 import { fetchAttractions } from "@/lib/attractions/overpass-client";
+import { MAX_CANONICAL_LOOKUPS_PER_REQUEST } from "@/lib/llm/canonical-lookups";
 import { countStatedConstraints, maybeReorderWithT3 } from "@/lib/llm/plan-escalation";
 import type { LlmCallContext } from "@/lib/llm/types";
 import { haversineDistance } from "@/lib/utils/geo";
@@ -564,9 +565,6 @@ async function clarificationFor(
     ...downvoted.keys(),
   ]);
 }
-
-/** Model calls one request may spend on canonical-name retries (R3 cost caps). */
-export const MAX_CANONICAL_LOOKUPS_PER_REQUEST = 3;
 
 export async function POST(request: Request): Promise<NextResponse> {
   const verdict = geminiRateLimiter.check(callerKey(request));

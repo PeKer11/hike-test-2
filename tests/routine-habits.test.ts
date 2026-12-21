@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 
-import { MEMORY_TABLES } from "@/app/api/forget-everything/route";
+import { MEMORY_TABLES } from "@/lib/preferences/forget-tables";
 import { DAY_MS, findRow, type HabitState } from "@/lib/preferences/habit-model";
 import {
   loadCompanionMemory,

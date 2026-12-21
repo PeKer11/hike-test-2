@@ -20,7 +20,7 @@ export function saveMapType(type: BaseMap): void {
   }
 }
 
-/** A saved pick always wins; without one the walk opens on satellite and the planner on the plain map. */
-export function shownMapType(saved: BaseMap | null, walking: boolean): BaseMap {
-  return saved ?? (walking ? "satellite" : "map");
+/** A saved pick always wins; without one both the planner and the walk open on satellite (the owner's choice, 2026-12-21). */
+export function shownMapType(saved: BaseMap | null): BaseMap {
+  return saved ?? "satellite";
 }

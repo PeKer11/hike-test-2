@@ -15,8 +15,8 @@ const COPY = {
 const RING_LEN = 2 * Math.PI * 25;
 
 /**
- * A walk as the Home card (round 36): the route drawn on a white tile, the name (up to two lines), distance and minutes, and Home's
- * progress ring with play. The ring is the main action (its label says what it does); the rest of the card opens the walk.
+ * A walk in the library (round 58): its route on a real map, then the name and the facts. The round button is the main action
+ * (its label says what it does, its ring shows progress); the rest of the card opens the walk.
  * `progress` is stops reached / stops, 0..1, for a walk in progress.
  */
 export function WalkCard({
@@ -47,9 +47,9 @@ export function WalkCard({
   if (walk.distanceM !== null) parts.push(`${convertKm(walk.distanceM / 1000, units).toFixed(1)} ${units === "miles" ? distanceUnitLabel(lang, units) : t.km}`);
   if (walk.totalMin !== null) parts.push(`${Math.round(walk.totalMin)} ${t.min}`);
   const pct = Math.max(0, Math.min(1, progress));
-  const body = <WalkSummary walk={walk} lang={lang} parts={parts} walked={walked} />;
+  const body = <WalkSummary walk={walk} lang={lang} parts={parts} walked={walked} cover />;
   return (
-    <li className="r58-wcard w36">
+    <li className="r58-wcard r58-covercard w36">
       {onOpen ? (
         <button type="button" aria-label={openLabel ?? title} onClick={onOpen} className="r58-whit w36-open">{body}</button>
       ) : (

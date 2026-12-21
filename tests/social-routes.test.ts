@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MEMORY_TABLES } from "@/app/api/forget-everything/route";
+import { MEMORY_TABLES } from "@/lib/preferences/forget-tables";
 
 const rpc = vi.fn();
 const getUser = vi.fn();

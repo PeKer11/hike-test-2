@@ -10,7 +10,7 @@ import { navTarget } from "@/components/shell/nav";
 import { TabBar } from "@/components/shell/TabBar";
 import { Splash } from "@/components/shell/Splash";
 import { WalkingBar } from "@/components/shell/WalkingBar";
-import { shellLang } from "@/components/shell/useShellLang";
+import { useShellLang } from "@/components/shell/useShellLang";
 import { ScreenBoundary } from "@/components/ui/ScreenBoundary";
 import { PlannerFrame } from "@/components/planner/PlannerFrame";
 import { decideSwipe, swipeDestination, swipeStartAllowed } from "@/lib/shell/tab-swipe";
@@ -42,7 +42,7 @@ function Shell({ greetingName, suggestedPace, suggestedCategories }: AppShellPro
   const addCode = addParam && /^[A-Z0-9]{6,12}$/.test(addParam) ? addParam : null;
   const [bridge] = useState(() => new PlannerBridge());
   const live = useSyncExternalStore(bridge.subscribe, bridge.getState, bridge.getState);
-  const lang = shellLang(live.settings);
+  const lang = useShellLang(live.settings);
 
   const navigate = useCallback((next: AppView) => {
     window.history.pushState(null, "", next === "home" ? "/app" : `/app?view=${next}`);

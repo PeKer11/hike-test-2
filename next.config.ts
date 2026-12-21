@@ -41,7 +41,8 @@ const nextConfig: NextConfig = {
       "style-src 'self' 'unsafe-inline'",
       `img-src 'self' data: ${tileImgSrc(getTileUrl())}`,
       "font-src 'self'",
-      `connect-src 'self' ${supabaseOrigin}`,
+      // The painted map's vector tiles (lib/map/vector-tiles.ts).
+      `connect-src 'self' ${supabaseOrigin} https://tiles.openfreemap.org`,
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",

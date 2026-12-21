@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { MEMORY_TABLES } from "@/app/api/forget-everything/route";
+import { MEMORY_TABLES } from "@/lib/preferences/forget-tables";
 import { loadHistoryDigest } from "@/lib/history/digest-load";
 
 const walkRow = {

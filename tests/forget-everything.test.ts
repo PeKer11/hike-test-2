@@ -30,7 +30,8 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-import { DELETE, MEMORY_TABLES, PROFILE_LEARNED_RESET, SERVICE_ROLE_TABLES } from "@/app/api/forget-everything/route";
+import { DELETE } from "@/app/api/forget-everything/route";
+import { MEMORY_TABLES, PROFILE_LEARNED_RESET, SERVICE_ROLE_TABLES } from "@/lib/preferences/forget-tables";
 import { HABIT_ASK_KEY } from "@/lib/walk/companion/habit-ask-log";
 import { START_LOCATION_KEY } from "@/lib/start-location";
 import { clearLocalLearning, FORGOTTEN_EVENT, LEARNING_STORAGE_KEYS } from "@/lib/preferences/forget-client";

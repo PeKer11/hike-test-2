@@ -181,7 +181,7 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
   return (
     <div ref={outerRef} className="pointer-events-none absolute inset-0 z-[600]">
       {/* The Traike logo and the stop chip float on the map; the right edge is left clear for the map's button column. */}
-      <div dir={lang === "he" ? "rtl" : "ltr"} className="absolute inset-x-0 top-[max(12px,env(safe-area-inset-top))] flex items-center gap-2 pl-3.5 pr-[60px]">
+      <div dir={lang === "he" ? "rtl" : "ltr"} data-full={full || undefined} className="r58-hudtop absolute inset-x-0 top-[max(12px,env(safe-area-inset-top))] flex items-center gap-2 pl-3.5 pr-[60px]">
         {/* The logo, not a control: no box, no lip, nothing under it to tap (touches go through to the map). */}
         {full ? null : (
           <TraikeLockup

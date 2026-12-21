@@ -15,11 +15,11 @@ export const OSM_COPYRIGHT_URL = "https://www.openstreetmap.org/copyright";
  * (ESA WorldCover while satellite finds are shown, Open-Meteo while the companion uses weather).
  * Google's own logo and terms stay on the map, uncovered.
  */
-export function MapCredits({ extra = [], className = "" }: { extra?: string[]; className?: string }) {
+export function MapCredits({ routed = true, extra = [], className = "" }: { /** False while no routed line is on screen: then only the map data is credited. */ routed?: boolean; extra?: string[]; className?: string }) {
   return (
     <p data-testid="map-credits" lang="en" dir="ltr" className={`text-balance text-center text-[12px] leading-4 text-charcoal/70 ${className}`}>
-      <span data-testid="ors-credit">
-        © openrouteservice.org by HeiGIT | Map data ©{" "}
+      <span data-testid={routed ? "ors-credit" : "osm-credit"}>
+        {routed ? "© openrouteservice.org by HeiGIT | Map data ©" : "Map data ©"}{" "}
         <a href={OSM_COPYRIGHT_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
           OpenStreetMap contributors
         </a>

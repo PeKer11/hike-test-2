@@ -14,6 +14,12 @@ describe("MapCredits", () => {
     expect(screen.getByTestId("ors-credit").textContent?.replace(/\s+/g, " ").trim()).toBe(ORS_CREDIT);
   });
 
+  it("credits only the map data while no routed line is on screen", () => {
+    render(<MapCredits routed={false} />);
+    expect(screen.queryByTestId("ors-credit")).toBeNull();
+    expect(screen.getByTestId("osm-credit").textContent?.replace(/\s+/g, " ").trim()).toBe("Map data © OpenStreetMap contributors");
+  });
+
   it("links 'OpenStreetMap contributors' to the OSM copyright page, safely, and nothing else", () => {
     render(<MapCredits />);
     const link = screen.getByRole("link", { name: "OpenStreetMap contributors" });

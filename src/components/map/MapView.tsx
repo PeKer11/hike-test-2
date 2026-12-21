@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { MapClickHandler } from "@/components/map/MapClickHandler";
 import { GpsDebugLine } from "@/components/map/GpsDebugLine";
 import { MapGlyphs } from "@/components/map/MapGlyphs";
+import { PaintedTiles } from "@/components/map/PaintedTiles";
 import type { RoutePlace } from "@/components/map/RoutePlacesLayer";
 import { walkedTrail } from "@/lib/map/route-colors";
 import { fitPadding, overviewBounds } from "@/lib/map/route-overview";
@@ -29,7 +30,7 @@ import { RecommendedLayer } from "@/components/map/RecommendedLayer";
 import { PreviewMarkers } from "@/components/map/PreviewMarkers";
 import { RoutePolyline } from "@/components/map/RoutePolyline";
 import { WORLDCOVER_ATTRIBUTION } from "@/lib/types/landcover";
-import { getTileAttribution, getTileUrl } from "@/lib/map/tile-config";
+import { DEFAULT_TILE_URL, getTileAttribution, getTileUrl } from "@/lib/map/tile-config";
 import type { Attraction, Coordinates, Waypoint } from "@/lib/types";
 import type { HeadingStore } from "@/lib/walk/heading-store";
 import type { Announcement } from "@/lib/walk/poi-announcer";
@@ -159,12 +160,12 @@ function FitPath({ path }: { path?: Coordinates[] }) {
   useEffect(() => {
     const b = path ? boundsOf(path) : null;
     if (!b) return;
-    // A short map strip (phones 664-740 tall: about 145 px, the sheet's top covering its last ~23 px) keeps the route
-    // big enough to read: a thin top margin, the bottom one clear of the sheet. Taller maps keep 48 px all round.
+    // A short map strip (phones 664-740 tall: about 145 px) keeps the route big enough to read with a thin top margin.
+    // The sheet's top and the map credit cover the last ~42 px of the Plan strip, so the bottom margin clears a disc above them.
     const short = map.getSize().y < 180;
     map.fitBounds(
       [[b.south, b.west], [b.north, b.east]],
-      short ? { paddingTopLeft: [48, 16], paddingBottomRight: [48, 40] } : { padding: [48, 48] },
+      short ? { paddingTopLeft: [64, 22], paddingBottomRight: [64, 60] } : { paddingTopLeft: [64, 40], paddingBottomRight: [64, 64] },
     );
   }, [map, path]);
   return null;
@@ -207,6 +208,18 @@ function PositionFollower({
     };
   }, [map, pause, scheduleResume]);
 
+  // The map runs under the walk sheet (its height is --hud-h), so "centred" means the middle of the part that shows.
+  const centreOn = useCallback(
+    (at: Coordinates, minZoom = 0) => {
+      const covered = hudInset ? Number.parseFloat(getComputedStyle(map.getContainer()).getPropertyValue("--hud-h")) || 0 : 0;
+      const z = Math.max(map.getZoom(), minZoom);
+      const target = map.unproject(map.project([at.lat, at.lng], z).add([0, covered / 2]), z);
+      if (z !== map.getZoom()) map.setView(target, z);
+      else map.panTo(target);
+    },
+    [hudInset, map],
+  );
+
   // Following starts (a walk begins): come in to street level once, so walking visibly moves the map.
   const zoomedForFollow = useRef(false);
   useEffect(() => {
@@ -216,16 +229,16 @@ function PositionFollower({
     }
     if (!currentPosition || zoomedForFollow.current) return;
     zoomedForFollow.current = true;
-    if (map.getZoom() < WALK_FOLLOW_ZOOM) map.setView([currentPosition.lat, currentPosition.lng], WALK_FOLLOW_ZOOM);
-  }, [currentPosition, followPosition, map]);
+    centreOn(currentPosition, WALK_FOLLOW_ZOOM);
+  }, [centreOn, currentPosition, followPosition]);
 
   useEffect(() => {
     if (!followPosition || !currentPosition || paused) {
       return;
     }
 
-    map.panTo([currentPosition.lat, currentPosition.lng]);
-  }, [currentPosition, followPosition, map, paused]);
+    centreOn(currentPosition);
+  }, [centreOn, currentPosition, followPosition, paused]);
 
   // The sheet changed the visible map height: show the walker and the next stretch of route, not just the centre.
   useHudReaim(map.getContainer(), followPosition, () => {
@@ -243,8 +256,7 @@ function PositionFollower({
   const recentre = () => {
     resume();
     if (!currentPosition) return;
-    if (map.getZoom() < WALK_FOLLOW_ZOOM) map.setView([currentPosition.lat, currentPosition.lng], WALK_FOLLOW_ZOOM);
-    else map.panTo([currentPosition.lat, currentPosition.lng]);
+    centreOn(currentPosition, WALK_FOLLOW_ZOOM);
   };
   const fitWholeRoute = () => {
     if (held) return recentre();
@@ -333,10 +345,12 @@ export default function MapView({
       >
       {/* No "Leaflet" prefix (optional); the OpenStreetMap credit itself is a licence requirement and stays. */}
       <AttributionControl prefix={false} />
-      <TileLayer
-        attribution={getTileAttribution()}
-        url={getTileUrl()}
-      />
+      {/* Our own painted map, unless a deployment names a tile provider of its own. */}
+      {getTileUrl() === DEFAULT_TILE_URL ? (
+        <PaintedTiles theme={theme === "dark" ? "dark" : "light"} lang={lang === "en" ? "en" : "he"} stops={waypoints.map((w) => w.coordinates)} />
+      ) : (
+        <TileLayer attribution={getTileAttribution()} url={getTileUrl()} />
+      )}
       <ExtraAttribution texts={credits} />
       <MapViewport center={center} zoom={zoom} focusTick={focusTick} />
       <MapSizeInvalidator />

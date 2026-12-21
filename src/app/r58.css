@@ -230,7 +230,7 @@ div.r58-line { cursor: default; }
 
 /* ---- Plan (design idle / ready / plus / desktop) ------------------------------------------------------------------ */
 /* map frame: idle is tall, a ready plan keeps the map short (design lines 665, 707-733) */
-.tk-plan-scroll.is-chat-plan { --mapH: clamp(212px, calc(100dvh - 474px), 420px); }
+.tk-plan-scroll.is-chat-plan { --mapH: clamp(140px, calc(100dvh - 474px), 420px); }
 .tk-plan-scroll.is-chat-plan:not(:has(> .tk-host)) { --mapH: 207px; }
 @media (max-height: 755px) { .tk-plan-scroll.is-chat-plan:not(:has(> .tk-host)) { --mapH: 148px; } }
 @media (max-height: 700px) { .tk-plan-scroll.is-chat-plan:not(:has(> .tk-host)) { --mapH: 145px; } }
@@ -403,7 +403,8 @@ div.r58-tkhit { cursor: default; }
 .r58-friendcard h2 { font-size: var(--section); font-weight: 700; }
 .r58-friendline { line-height: 1.4; }
 .r58-coderow { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-block: 1px solid var(--line); font-size: var(--chat); }
-.r58-code { margin-inline-start: auto; font-weight: 700; letter-spacing: .08em; }
+.r58-coderow > span:first-child { margin-inline-end: auto; }
+.r58-code { font-weight: 700; letter-spacing: .08em; }
 .r58-friendcard .r58-primary { width: 100%; }
 .r58-note { color: var(--ink); font-weight: 600; }
 .r58-codetitle { margin: 22px 24px 8px; }
@@ -468,6 +469,8 @@ div.r58-tkhit { cursor: default; }
 .r36-lnk > span { flex: 1; text-align: start; }
 .tk-wcards { padding-bottom: 8px; }
 .r58-detail { padding-bottom: calc(var(--r34-bar) + 24px); }
+/* A phone: the page ends above the tab pill, like the list it opened from; nothing shows around or under the pill. */
+@media (max-width: 767px) { .r58-detail { bottom: calc(var(--r34-bar) + 8px); padding-bottom: 24px; } }
 .r58-detailbody .r58-livestop { justify-content: flex-start; text-align: start; }
 .r58-ticketlist .r58-grow { text-align: start; }
 .r58-wdate { display: block; margin-top: 4px; font-size: var(--small); color: var(--muted); }
@@ -574,7 +577,7 @@ body:has([data-view="plan"] .r58-consent, [data-view="walk"] .r58-consent, [data
 /* Phone shell. Keep the floating bar above pages, but below modal sheets. */
 .r58-frame { background: var(--page); }
 .r58-frame:has(.r58-guestmore[open], .r58-overlay:not(.r58-guestmore > *), [data-testid="walk-chat-screen"]),
-.r58-me:has(.r58-overlay, [data-testid="photo-credits"], .r58-inner) { z-index: 1100; }
+.r58-me:has(.r58-overlay, [data-testid="photo-credits"]) { z-index: 1100; }
 .r33-top { min-height: 58px; height: auto; gap: 10px; }
 .r33-top a.r33-wm { display: inline-flex; align-items: center; min-height: 44px; }
 .r33-top .r33-city { min-height: 44px; height: auto; padding-block: 8px; }
@@ -662,7 +665,7 @@ body:has([data-view="plan"] .r58-consent, [data-view="walk"] .r58-consent, [data
 .tk-plan-scroll.is-chat-plan .tk-tiles.is-cats .tk-tile { min-width: 102px; height: auto; }
 .tk-plan-scroll.is-chat-plan .tk-cat-foot { font-size: var(--small); }
 .tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-plan-map > .tk-plan-credit {
-  font-size: var(--small); line-height: 1.2; height: auto; min-height: 24px; text-align: center;
+  font-size: 10px; line-height: 1.25; height: auto; min-height: 24px; text-align: center;
 }
 .tk-plan-scroll.is-phone-plan > .tk-plan-map > .tk-plan-credit a {
   display: inline-block; position: relative;
@@ -679,7 +682,7 @@ body:has([data-view="plan"] .r58-consent, [data-view="walk"] .r58-consent, [data
 .r58-prefs .r58-line:has(.r58-switcher) { flex-wrap: wrap; padding-block: 8px; }
 .r58-prefs .r58-line:has(.r58-switcher) .grow { flex-basis: 9em; }
 .r58-prefs .r58-line .r58-switcher { margin-inline-start: auto; }
-.r58-me .r58-inner .r36-col { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+.r58-me .r58-inner .r36-col { padding-bottom: calc(var(--r34-bar) + 32px); }
 
 /* Legacy utility sizes on secondary content. Leave Leaflet and its controls alone. */
 :is(.r58-frame, .r58, .r58-sheet, [data-view="social"], [data-testid="walk-chat-screen"])
@@ -852,4 +855,117 @@ body:has([data-view="plan"] .r58-consent, [data-view="walk"] .r58-consent, [data
     background: linear-gradient(transparent 70%, var(--silk) 70%);
   }
   .r58-homepage:has(.r58-past) .r58-coast { mask-image: linear-gradient(black 88%, transparent); }
+}
+
+/* ---- The walk library card: the route on a real map, then the facts (design .history38 / .album39) ---------------- */
+.r58-wcard.r58-covercard, :root[data-theme="dark"] .r58-wcard.r58-covercard.w36 { display: block; padding: 0; overflow: hidden; }
+.r58-covercard .r58-whit { display: block; width: 100%; text-align: start; }
+.r58-cover { display: block; position: relative; width: 100%; height: clamp(112px, calc(50dvh - 293px), 148px); overflow: hidden; background: var(--tile); }
+.r58-cover canvas { display: block; width: 100%; height: 100%; }
+.r58-covercredit { position: absolute; bottom: 0; left: 0; padding: 3px 6px; border-top-right-radius: 8px; background: color-mix(in srgb, var(--card) 88%, transparent); color: var(--muted); font-size: 9px; line-height: 1.25; white-space: nowrap; }
+.r58-coverinfo { display: block; padding: 10px 16px 12px; padding-inline-end: 66px; }
+.r58-coverhead { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; margin-bottom: 4px; }
+.r58-wcard.r58-covercard .r58-wtitle { margin: 0; font-size: var(--lead); }
+.r58-coverhead .r58-wdate { color: var(--muted); font-size: var(--small); }
+.r58-wcard.r58-covercard .r58-again { position: absolute; inset-inline-end: 12px; bottom: 11px; border: 1px solid var(--track); background: none; }
+
+/* ---- The "more" sheet, to the design's measures (.line, .withIcons, .switcher) ------------------------------------- */
+.tk-more-sheet .tk-more-body .tk-row > svg:first-child { color: var(--ink); }
+.tk-more-sheet .tk-more-body .tk-row + .tk-row::before, .tk-more-sheet .tk-more-body .tk-more-panel + .tk-row::before { inset-inline: 34px 0; }
+.tk-more-sheet .tk-more-body .tk-row .chev svg { width: 17px; height: 17px; }
+.tk-more-sheet .tk-more-body .tk-row .tk-seg { height: 44px; margin-block: 0; }
+.tk-more-sheet .tk-more-body .tk-row .tk-seg-cell { height: 44px; min-width: 44px; padding-inline: 8px; font-size: var(--small); }
+/* A short phone (browser bars showing): the whole menu fits without a scroll. */
+@media (max-height: 700px) {
+  .tk-more-sheet .tk-more-head { padding-block: 2px 8px; }
+  .tk-more-sheet .tk-more-body > section { margin-top: 10px; }
+  .tk-more-sheet .tk-more-body .tk-row { min-height: 46px; padding-block: 1px; }
+}
+
+/* ---- Plan map: the map data credit on the map's corner, as in the design (.atlas .attrib) -------------------------- */
+.tk-plan-scroll.is-phone-plan > .tk-plan-map .leaflet-bottom.leaflet-right { left: 0; right: auto; }
+.tk-plan-scroll.is-phone-plan > .tk-plan-map .leaflet-container .leaflet-control-attribution,
+.r58-detailmap .leaflet-container .leaflet-control-attribution {
+  position: static; float: none; margin: 0; max-width: none; padding: 3px 7px; direction: ltr; white-space: nowrap;
+  border-top-right-radius: 8px; background: color-mix(in srgb, var(--card) 88%, transparent); color: var(--muted); font-size: 10px; line-height: 1.25;
+}
+.r58-detailmap .leaflet-bottom.leaflet-right { left: 0; right: auto; }
+.leaflet-container .leaflet-control-attribution a, :root[data-theme="dark"] .leaflet-container .leaflet-control-attribution a { color: inherit; }
+/* With a route, the routing credit is the chat's first line and covers the map's last 24 px: keep the corner credit above it. */
+.tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-plan-map:has(> .tk-plan-credit) .leaflet-bottom { bottom: 24px; }
+
+/* ---- Home, last walk: a plain row on the page, not a second card (design .walkRow38) -------------------------------- */
+.r58-past .r58-wcard, :root[data-theme="dark"] .r58-past .r58-wcard { padding: 4px 0; background: none; box-shadow: none; border-radius: 0; }
+.r58-past .r58-wcard .r58-mapmini { width: 84px; height: 72px; aspect-ratio: auto; background: var(--card); border-radius: 16px; }
+.r58-past .r58-wcard .r58-again { border: 1px solid var(--track); background: none; }
+
+/* ---- Plan map buttons: locate over expand, as in the design (screen 03) -------------------------------------------- */
+.tk-plan-scroll.is-phone-plan > .tk-plan-map .tk-rnd.tk-rnd-me { top: 12px; }
+.tk-plan-scroll.is-phone-plan > .tk-plan-map .tk-rnd:not(.tk-rnd-me) { top: 62px; }
+.tk-rnd-me[aria-busy="true"] { opacity: .6; }
+.r58-mapnote { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 700; margin: 0; padding: 8px 14px; border-radius: 16px; background: var(--card); color: var(--ink); font-size: var(--small); box-shadow: var(--btn-shadow); }
+@media (max-width: 767px) {
+  .tk-plan-small .tk-mappill, .tk-plan-full .tk-mappill { background: var(--card); color: var(--ink); border-radius: 16px; box-shadow: var(--btn-shadow); }
+}
+
+/* ---- Stops on the map ---------------------------------------------------------------------------------------------- */
+:root[data-theme="dark"] { --pin-fill: #F8F5EA; --pin-ink: #0E7847; --pin-ring: #F8F5EA; }
+/* Leaflet gives a tooltip no left/top, so on a right-to-left page it hangs from its right edge, over its own disc. */
+.leaflet-tooltip { left: 0; top: 0; }
+.leaflet-container .leaflet-tooltip.tk-stop-name, :root[data-theme="dark"] .leaflet-container .leaflet-tooltip.tk-stop-name { background: none; border: 0; box-shadow: none; }
+:root[data-theme="dark"] .leaflet-container .leaflet-tooltip.tk-stop-name { color: #F3F1EA; text-shadow: 0 0 3px #15242A, 0 0 3px #15242A, 0 0 6px #15242A; }
+.leaflet-container .leaflet-control-attribution { direction: ltr; }
+.r58-detailmap .leaflet-container .leaflet-top.leaflet-right { display: none; }
+
+/* ---- Every button on the map: the design's white square (.mapTools .round), not the older gold ----------------------- */
+@media (max-width: 767px) {
+  .tk-champagne.tk-mapbtn, .tk-champagne.tk-mappill, .tk-plan-small .tk-mappill, .tk-plan-full .tk-mappill {
+    border: 0; border-radius: 16px; background: var(--card); color: var(--ink); font-weight: 600; box-shadow: var(--btn-shadow);
+  }
+  .tk-champagne.tk-mapbtn[aria-pressed="true"], .tk-champagne.tk-mappill[aria-pressed="true"] { background: var(--card); color: var(--trail); box-shadow: var(--btn-shadow); }
+  .tk-mappill .tk-champagne-ring { display: none; }
+  /* The sheet under the map already says which stop and when it ends; over a full map the tag is the only place that does. */
+  .r58-hudtop:not([data-full]) { display: none; }
+  [data-testid="walk-stop-chip"] { border: 0 !important; border-radius: 16px !important; background: var(--card) !important; color: var(--ink) !important; box-shadow: var(--btn-shadow) !important; }
+
+  /* A ready walk: Start stays in sight over the composer, however many stops the walk has. */
+  .tk-plan-scroll.is-chat-plan.is-phone-plan .r58-tkact { position: sticky; bottom: 70px; z-index: 2; background: var(--card); }
+}
+
+/* ---- Composer: the field itself shows the focus, not a square around the text --------------------------------------- */
+:is(.r58, .r58-sheet, .planner-sidebar) .tk-field :is(input, textarea):focus-visible { outline: none; }
+.planner-sidebar .tk-field:has(:is(input, textarea):focus-visible) { box-shadow: 0 0 0 2px var(--muted); }
+
+/* ---- The Plan map opened full: the same two squares, locate over close, on the same side as on the small map --------- */
+.tk-plan-full .tk-rnd { right: auto; left: auto; inset-inline-end: 12px; }
+.tk-plan-full .tk-rnd.tk-rnd-me { top: calc(12px + env(safe-area-inset-top)); }
+.tk-plan-full .tk-rnd:not(.tk-rnd-me) { top: calc(62px + env(safe-area-inset-top)); }
+[dir="ltr"] .tk-plan-full .leaflet-top.leaflet-right { right: auto; left: 0; }
+@media (max-width: 767px) {
+  .r58-frame:has(.tk-plan-full) { padding-bottom: 0; }
+  .tk-plan-full .leaflet-bottom.leaflet-right { left: 0; right: auto; bottom: calc(var(--r34-bar) + 8px); }
+  .tk-plan-full .leaflet-container .leaflet-control-attribution {
+    position: static; float: none; margin: 0; padding: 3px 7px; border-top-right-radius: 8px; font-size: 10px; line-height: 1.25; white-space: nowrap;
+    background: color-mix(in srgb, var(--card) 88%, transparent); color: var(--muted);
+  }
+  /* Me and Friends scroll behind the tab pill: the page closes softly under it, so no half button shows below. */
+  :is([data-view="me"], [data-view="social"])::after {
+    content: ""; position: fixed; inset: auto 0 0; height: calc(var(--r34-bar) + 14px); z-index: 950; pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--page) 26px);
+  }
+}
+
+/* ---- Friends: the tabs and the card keep the page's 20px, as on My walks --------------------------------------------- */
+@media (max-width: 767px) {
+  [data-view="social"] .r36-wh + .tk-page .r36-seg { margin: 16px 20px 14px; }
+}
+
+/* ---- Advanced sheet: the empty-field words fit, no browser spin buttons ---------------------------------------------- */
+.r58-sheet .r58-line .r58-field { width: 116px; }
+.r58-field[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+.r58-field[type="number"]::-webkit-inner-spin-button, .r58-field[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+[data-testid="walk-hud"] [data-testid="map-credits"] { font-size: 11px !important; line-height: 1.3; }
+/* A wide screen: the map's own zoom buttons keep the left corner, "show me" takes the right one. */
+@media (min-width: 768px) {
+  .tk-plan-scroll > .tk-plan-map .tk-rnd.tk-rnd-me, .tk-plan-scroll.is-chat-plan.is-phone-plan > .tk-plan-map .tk-rnd.tk-rnd-me { inset: 12px 12px auto auto !important; }
 }

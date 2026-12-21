@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
-import { SERVICE_ROLE_TABLES } from "@/app/api/forget-everything/route";
+import { SERVICE_ROLE_TABLES } from "@/lib/preferences/forget-tables";
 import { eventPairs, LEARNED_AFTER, newPosterior, topLearned, updatePosterior } from "@/lib/route-choice/personal";
 import { FEATURE_NAMES } from "@/lib/route-choice/ranker-features";
 import { GLOBAL_WEIGHTS } from "@/lib/route-choice/ranker";

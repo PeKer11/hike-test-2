@@ -7,7 +7,7 @@ import { useUnits } from "@/lib/utils/use-units";
 
 const COPY = {
   en: { title: "My walks", walks: (n: number) => `${n} ${n === 1 ? "walk" : "walks"}`, km: "km", add: "New route" },
-  he: { title: "המסלולים שלי", walks: (n: number) => `${n} הליכות`, km: "ק״מ", add: "מסלול חדש" },
+  he: { title: "המסלולים שלי", walks: (n: number) => (n === 1 ? "הליכה אחת" : `${n} הליכות`), km: "ק״מ", add: "מסלול חדש" },
 } as const;
 
 const PLUS = (

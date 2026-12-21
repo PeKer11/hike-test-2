@@ -31,7 +31,8 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@/lib/api/nominatim-client", () => ({ searchPlaces: async () => [] }));
 
-import { POST as extractPlaces, MAX_CANONICAL_LOOKUPS_PER_REQUEST } from "@/app/api/extract-places/route";
+import { POST as extractPlaces } from "@/app/api/extract-places/route";
+import { MAX_CANONICAL_LOOKUPS_PER_REQUEST } from "@/lib/llm/canonical-lookups";
 import { POST as sessionSummary } from "@/app/api/session-summary/route";
 import { learnPreferencesFromText } from "@/lib/preferences/preference-store";
 

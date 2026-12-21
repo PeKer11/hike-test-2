@@ -40,6 +40,9 @@ export interface StopFocus {
   seq: number;
 }
 
+const RIGHT = { direction: "right" as const, offset: [18, 0] as [number, number] };
+const LEFT = { direction: "left" as const, offset: [-18, 0] as [number, number] };
+
 function createMarkerIcon(label: string, pinned: boolean, finish: boolean, next: boolean, visited: boolean) {
   const { w, h } = pinSize(false);
   return L.divIcon({
@@ -76,6 +79,8 @@ export function MapMarkers({
   const markers = useRef(new Map<string, L.Marker>());
   // The next stop is known only from the stops already passed: no walk, no orange disc (no new data path).
   const nextId = visitedIds && visitedIds.length > 0 ? waypoints.find((w) => !visitedIds.includes(w.id))?.id : undefined;
+  // Names sit on the outer side of their stop, so they stay off the line and off each other.
+  const middle = waypoints.reduce((sum, w) => sum + w.coordinates.lng, 0) / (waypoints.length || 1);
   return (
     <>
       {waypoints.map((waypoint, index) => {
@@ -100,7 +105,7 @@ export function MapMarkers({
             }}
           >
             {/* Always-on label beside the disc: just the name, bold, no box. */}
-            <Tooltip permanent direction="right" offset={[20, 0]} opacity={1} className="tk-stop-name">
+            <Tooltip permanent {...(waypoint.coordinates.lng < middle ? LEFT : RIGHT)} opacity={1} className="tk-stop-name">
               <span dir="auto" className="text-[15px] font-bold">
                 {waypoint.name.replace(/^\d+\.\s*/, "")}
               </span>

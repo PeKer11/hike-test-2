@@ -229,8 +229,8 @@ export function SocialView({
           {code ? <button type="button" className="r58-plain" onClick={() => void navigator.clipboard?.writeText(code).catch(() => undefined)}>{t.copy}</button> : null}
         </div>
         <button type="button" className="r58-primary" onClick={() => void invite()}>
-          {t.invite}
           <R58Icon name="share" />
+          {t.invite}
         </button>
         {note ? <p role="status" className="r58-note">{note}</p> : null}
       </section>

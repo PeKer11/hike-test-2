@@ -64,10 +64,11 @@ describe("pinHtml", () => {
     expect(pinHtml({ label: "2" })).not.toContain(PIN_RING_COLOR);
   });
 
-  it("is a cream disc with a dark ring and the stop's number, centred in a 44px hit area (round 58 P8)", () => {
+  it("is a green disc with a white ring and number, themable for the night, centred in a 44px hit area (round 58)", () => {
     const html = pinHtml({ label: "3", pinned: true });
-    expect(html).toContain("background:#F8F5EA");
-    expect(html).toContain("border:2.5px solid #123433");
+    expect(html).toContain("background:var(--pin-fill, #0E7847)");
+    expect(html).toContain("border:2.5px solid var(--pin-ring, #FFFFFF)");
+    expect(html).toContain("color:var(--pin-ink, #FFFFFF)");
     expect(html).toContain("width:44px;height:44px");
     expect(html).toContain(">3<");
     expect(html).not.toContain("pin-map.png");

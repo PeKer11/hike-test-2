@@ -691,7 +691,10 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
       const toBottom = () => {
         const actions = page.querySelector<HTMLElement>(".r58-tkact");
         if (!actions) return false;
+        // The buttons stick over the composer on a phone; measure where they really belong.
+        actions.style.position = "static";
         let down = actions.getBoundingClientRect().bottom - room().bottom;
+        actions.style.position = "";
         // Never past the ticket's head: on a short phone (390x664) its title wins over the buttons.
         const head = page.querySelector<HTMLElement>(".r58-tkhead");
         if (head) down = Math.min(down, head.getBoundingClientRect().top - room().top);
@@ -1596,9 +1599,9 @@ export function AssistantChat({ origin, originIsHere = false, isBuilding, onPlac
           <>
           <MoreSheet open={moreOpen} onClose={closeMore} title={t.more} closeLabel={t.moreClose} dir={lang === "he" ? "rtl" : "ltr"}>
             <MoreGroup title={t.groupChat}>
-              <MoreRow icon={<R58Icon name="plus" />} label={t.newChat} onClick={() => { newChat(); closeMore(); }} />
+              <MoreRow icon={<R58Icon name="plus" />} label={t.newChat} chevron onClick={() => { newChat(); closeMore(); }} />
               <MoreRow icon={<R58Icon name="history" />} label={t.pastChats} value={chats.length} chevron onClick={() => setChatsSheet(true)} />
-              {onFullScreenChange ? <MoreRow icon={<R58Icon name="expand" />} label={FULL_LABEL[lang].enter} onClick={() => { closeMore(); setFull(true); }} /> : null}
+              {onFullScreenChange ? <MoreRow icon={<R58Icon name="expand" />} label={FULL_LABEL[lang].enter} chevron onClick={() => { closeMore(); setFull(true); }} /> : null}
             </MoreGroup>
             <MoreGroup title={t.groupRoute}>
               {moreRoute ? moreRoute(closeMore) : null}
