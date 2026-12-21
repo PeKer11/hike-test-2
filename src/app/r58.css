@@ -872,6 +872,8 @@ body:has([data-view="plan"] .r58-consent, [data-view="walk"] .r58-consent, [data
 /* ---- The "more" sheet, to the design's measures (.line, .withIcons, .switcher) ------------------------------------- */
 .tk-more-sheet .tk-more-body .tk-row > svg:first-child { color: var(--ink); }
 .tk-more-sheet .tk-more-body .tk-row + .tk-row::before, .tk-more-sheet .tk-more-body .tk-more-panel + .tk-row::before { inset-inline: 34px 0; }
+/* "Add a saved place" sits in a section of its own, so the row after it needs its line drawn too. */
+.tk-more-sheet .tk-more-body section > section + .tk-row::before { content: ""; position: absolute; inset-inline: 34px 0; top: 0; height: 1px; background: var(--sep); }
 .tk-more-sheet .tk-more-body .tk-row .chev svg { width: 17px; height: 17px; }
 .tk-more-sheet .tk-more-body .tk-row .tk-seg { height: 44px; margin-block: 0; }
 .tk-more-sheet .tk-more-body .tk-row .tk-seg-cell { height: 44px; min-width: 44px; padding-inline: 8px; font-size: var(--small); }
