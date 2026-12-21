@@ -911,7 +911,6 @@ body:has([data-view="plan"] .r58-consent, [data-view="walk"] .r58-consent, [data
 }
 
 /* ---- Stops on the map ---------------------------------------------------------------------------------------------- */
-:root[data-theme="dark"] { --pin-fill: #F8F5EA; --pin-ink: #0E7847; --pin-ring: #F8F5EA; }
 /* Leaflet gives a tooltip no left/top, so on a right-to-left page it hangs from its right edge, over its own disc. */
 .leaflet-tooltip { left: 0; top: 0; }
 .leaflet-container .leaflet-tooltip.tk-stop-name, :root[data-theme="dark"] .leaflet-container .leaflet-tooltip.tk-stop-name { background: none; border: 0; box-shadow: none; }

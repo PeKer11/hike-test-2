@@ -1,6 +1,6 @@
 /**
  * The walk's own markers, as HTML strings so Google and Leaflet draw the same thing: a cream disc with a dark ring and the
- * stop's number at night, a green disc with a white one by day (orange for the next stop, a check once passed, a flag where the walk ends), centred on its point, and a
+ * stop's number (orange for the next stop, a check once passed, a flag where the walk ends), centred on its point, and a
  * small cream disc where it starts (never orange: that is the walker's own dot).
  */
 import type { Coordinates, Waypoint } from "@/lib/types";
@@ -14,10 +14,6 @@ const HIT = 44;
 const DISC = 31;
 const INK = "#123433";
 const CREAM = "#F8F5EA";
-/** Day values; r58.css sets the night ones on the root, so a marker follows the theme without being redrawn. */
-const STOP_FILL = "var(--pin-fill, #0E7847)";
-const STOP_INK = "var(--pin-ink, #FFFFFF)";
-const STOP_RING = "var(--pin-ring, #FFFFFF)";
 const NEXT_FILL = "#FF8A44";
 const NEXT_INK = "#152A28";
 export const pinSize = (_next: boolean) => ({ w: HIT, h: HIT });
@@ -28,12 +24,12 @@ const CHECK = '<svg viewBox="0 0 24 24" width="62%" height="62%" aria-hidden="tr
 /** A stop's disc. `finish`: the walk ends at this stop, or (with no label) at this point. `visited`: a check instead of the number. The anchor is the centre. */
 export function pinHtml({ label = "", pinned = false, next = false, finish = false, visited = false }: { label?: string; pinned?: boolean; next?: boolean; finish?: boolean; visited?: boolean }): string {
   const glow = pinned ? `box-shadow:0 0 0 3px ${PIN_RING_COLOR},0 2px 5px rgba(18,52,51,0.3);` : "box-shadow:0 2px 5px rgba(18,52,51,0.3);";
-  const fill = next ? NEXT_FILL : STOP_FILL;
-  const ink = next ? NEXT_INK : STOP_INK;
+  const fill = next ? NEXT_FILL : CREAM;
+  const ink = next ? NEXT_INK : INK;
   const inner = visited ? CHECK : finish && !label ? FLAG : label;
   const halo = next ? `<span data-halo style="position:absolute;left:50%;top:50%;width:${DISC}px;height:${DISC}px;margin:-${DISC / 2}px 0 0 -${DISC / 2}px;border-radius:9999px;box-shadow:0 0 0 7px rgba(255,138,68,0.32);"></span>` : "";
   const badge = finish && label ? `<span data-flag style="position:absolute;right:1px;top:1px;width:18px;height:18px;border-radius:9999px;background:${CREAM};border:1.5px solid ${INK};display:flex;align-items:center;justify-content:center;">${FLAG}</span>` : "";
-  return `<span data-pin="${finish ? "finish" : next ? "next" : "stop"}"${visited ? " data-visited" : ""} style="position:relative;display:flex;align-items:center;justify-content:center;width:${HIT}px;height:${HIT}px;">${halo}<span style="position:relative;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:${DISC}px;height:${DISC}px;border-radius:9999px;background:${fill};border:2.5px solid ${STOP_RING};color:${ink};font-weight:800;font-size:15px;line-height:1;${glow}">${inner}</span>${badge}</span>`;
+  return `<span data-pin="${finish ? "finish" : next ? "next" : "stop"}"${visited ? " data-visited" : ""} style="position:relative;display:flex;align-items:center;justify-content:center;width:${HIT}px;height:${HIT}px;">${halo}<span style="position:relative;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:${DISC}px;height:${DISC}px;border-radius:9999px;background:${fill};border:2.5px solid ${INK};color:${ink};font-weight:800;font-size:15px;line-height:1;${glow}">${inner}</span>${badge}</span>`;
 }
 
 export const START_SIZE = 18;
