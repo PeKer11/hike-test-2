@@ -240,10 +240,10 @@ function ExploreBody({ lang, center, onClose, onAddToWalk, addedIds = [], route,
   ];
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={t.title} dir={lang === "he" ? "rtl" : "ltr"} className="fixed inset-0 z-[750] flex flex-col bg-cream font-app-sans">
-      <div className="flex-none [background:var(--tk-sky)] pt-[env(safe-area-inset-top)] text-[#FFF7EC]">
+    <div role="dialog" aria-modal="true" aria-label={t.title} dir={lang === "he" ? "rtl" : "ltr"} className="r58-explore fixed inset-0 z-[750] flex flex-col bg-cream font-app-sans">
+      <div className="r58-explore-top flex-none [background:var(--tk-sky)] pt-[env(safe-area-inset-top)] text-[#FFF7EC]">
         <div className="flex h-[52px] items-center justify-between gap-2 px-3">
-          <button type="button" onClick={onClose} aria-label={t.close} className="flex h-11 w-11 items-center justify-center rounded-full bg-black/15">
+          <button type="button" onClick={onClose} aria-label={t.close} className="r58-explore-btn flex h-11 w-11 items-center justify-center rounded-full bg-black/15">
             <CloseIcon className="h-5 w-5" />
           </button>
           <h2 className="font-display text-[22px] [text-shadow:0_1px_10px_rgba(60,20,6,0.55)]">{t.title}</h2>
@@ -254,7 +254,7 @@ function ExploreBody({ lang, center, onClose, onAddToWalk, addedIds = [], route,
               setMapCenter(center);
             }}
             aria-label={t.recenter}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-black/15"
+            className="r58-explore-btn flex h-11 w-11 items-center justify-center rounded-full bg-black/15"
           >
             <NavArrowIcon />
           </button>

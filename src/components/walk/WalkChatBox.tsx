@@ -302,7 +302,7 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = f
         <button
           type="submit"
           disabled={chat.pending || text.trim().length === 0}
-          className="min-h-11 rounded-full bg-forest px-4 text-[15px] font-semibold text-on-accent disabled:opacity-50"
+          className="r58-chatsend min-h-11 rounded-full bg-forest px-4 text-[15px] font-semibold text-on-accent disabled:opacity-50"
         >
           {copy.send}
         </button>

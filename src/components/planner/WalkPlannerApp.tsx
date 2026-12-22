@@ -6895,7 +6895,7 @@ export function WalkPlannerApp({
           </PlacesLayerToggles>
         ) : null}
         {walkMode && googleMap ? (
-          // Under the walk HUD's layer, so a raised sheet and the full-screen chat cover them. On the left: the button column is on the right.
+          // Under the walk HUD's layer, so a raised sheet and the full-screen chat cover them. Only on the full map, at its foot (the design's full map); the small walk map has none.
           <PlacesLayerToggles
             rated={topRated}
             all={googleAll}
@@ -6903,7 +6903,7 @@ export function WalkPlannerApp({
             onAll={setGoogleAllLayer}
             lang={uiLang === "he" ? "he" : "en"}
             searchSlot={setRatedSearchSlot}
-            className="!z-[590] left-3.5 top-[calc(max(12px,env(safe-area-inset-top))+48px)] max-w-[calc(100%-76px)]"
+            className={`!z-[590] r58-walkpills ${walkMapFull ? "" : "is-off"}`}
           >
             {topRatedNote ? <span role="status" className="rounded-full bg-paper px-3 py-1 text-[13px] text-forest shadow-tk-card">{topRatedNote}</span> : null}
           </PlacesLayerToggles>

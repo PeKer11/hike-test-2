@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { BEAM_RADIUS_PX, validHeading, walkerMarkerHtml, WalkerMarkerShape, WALKER_BOX_PX, WALKER_COLOR } from "@/components/map/WalkerMarker";
+import { BEAM_COLOR, BEAM_RADIUS_PX, validHeading, walkerMarkerHtml, WalkerMarkerShape, WALKER_BOX_PX, WALKER_COLOR } from "@/components/map/WalkerMarker";
 
 afterEach(cleanup);
 
@@ -113,11 +113,12 @@ describe("the walker marker", () => {
       expect([...screen.getByTestId("walker-marker").children].map((c) => c.getAttribute("data-testid") ?? "disc")).toEqual(["disc"]);
     });
 
-    it("is a translucent leather wedge that fades to nothing outward, with softened sides", () => {
+    it("is a translucent blue wedge (its own colour, apart from the orange route and stops) that fades to nothing outward, with softened sides", () => {
       const svg = beam(leafletMarker(0))!.querySelector("svg")!;
       const stops = [...svg.querySelectorAll("stop")].map((s) => ({ offset: Number(s.getAttribute("offset")), color: s.getAttribute("stop-color"), opacity: Number(s.getAttribute("stop-opacity")) }));
       expect(stops.length).toBeGreaterThanOrEqual(2);
-      expect(stops.every((s) => s.color === WALKER_COLOR)).toBe(true);
+      expect(stops.every((s) => s.color === BEAM_COLOR)).toBe(true);
+      expect(BEAM_COLOR).not.toBe(WALKER_COLOR);
       expect(stops[0].opacity).toBeGreaterThan(0.5); // strong enough to read on pale sand and roofs
       expect(stops[0].opacity).toBeLessThan(1); // translucent, never solid
       expect(stops[stops.length - 1]).toMatchObject({ offset: 1, opacity: 0 }); // no hard outer edge
