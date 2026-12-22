@@ -1,7 +1,7 @@
 "use client";
 
 import type { Group } from "@/components/map/top-rated-groups";
-import { PlusIcon, StarIcon } from "@/components/ui/icons";
+import { R58Icon } from "@/components/ui/r58-icons";
 import type { NearbyPlace, SortMode } from "@/lib/places/nearby-search";
 import { formatDistance } from "@/lib/utils/geo";
 import type { Units } from "@/lib/utils/units";
@@ -31,6 +31,7 @@ export const EXPLORE_COPY = {
     none: "לא נמצאו כאן מקומות",
     data: "נתונים: Google Maps",
     sheet: "הרחבה או כיווץ",
+    nearRoute: "עד 400 מ׳ מהמשך המסלול",
   },
   en: {
     title: "What's around",
@@ -53,6 +54,7 @@ export const EXPLORE_COPY = {
     none: "No places found here",
     data: "Data: Google Maps",
     sheet: "Expand or collapse",
+    nearRoute: "Within 400 m of the rest of your route",
   },
 } as const;
 
@@ -96,68 +98,60 @@ export function ExploreList({
   const t = EXPLORE_COPY[lang];
   const units = useUnits();
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-[15px] font-semibold text-tk-ink">
+    <div className="r59-xlist">
+      <div className="r59-xcount">
+        <p>
           <bdi>{t.count(places.length)}</bdi>
         </p>
-        <div role="radiogroup" aria-label={t.recommended} className="flex rounded-full bg-forest/10 p-0.5">
+        <div role="radiogroup" aria-label={t.recommended} className="r59-sort">
+          <R58Icon name="order" size="sm" />
           {(["recommended", "rating"] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              role="radio"
-              aria-checked={sort === mode}
-              onClick={() => onSort(mode)}
-              className={`min-h-9 rounded-full px-3 text-[14px] font-semibold ${sort === mode ? "bg-paper text-tk-ink shadow-tk-soft" : "text-charcoal/70"}`}
-            >
+            <button key={mode} type="button" role="radio" aria-checked={sort === mode} onClick={() => onSort(mode)}>
               {mode === "recommended" ? t.recommended : t.highest}
             </button>
           ))}
         </div>
       </div>
-      {note ? <p className="text-[15px] text-charcoal/70">{note}</p> : null}
-      <ul aria-label={t.title} className="space-y-2">
+      {note ? <p className="r58-quiet">{note}</p> : null}
+      <ul aria-label={t.title} className={places.length ? "r58-group r59-xrows" : "r59-xrows"}>
         {places.map((p) => {
           const d = distanceLabel(p.distM, lang, units);
           const added = addedIds.includes(`google-${p.placeId}`);
           return (
-            <li key={p.placeId} data-testid="explore-row" className="flex min-h-[72px] items-center gap-3 rounded-[10px] border border-tk-hair bg-paper px-3 py-2 shadow-[0_2px_0_var(--tk-lip)]">
+            <li key={p.placeId} data-testid="explore-row" className="r59-xrow">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={GROUP_ICON[p.group]} alt="" aria-hidden className="h-11 w-11 flex-none object-contain" />
-              <button type="button" onClick={() => onOpen(p)} className="min-w-0 flex-1 text-start">
-                <span dir="auto" className="block truncate text-[17px] font-semibold text-tk-ink">
+              <img src={GROUP_ICON[p.group]} alt="" aria-hidden className="r59-xprop" />
+              <button type="button" onClick={() => onOpen(p)} className="r59-xopen">
+                <span dir="auto" className="r59-xname">
                   {p.name}
                 </span>
-                <span className="block text-[14px] text-charcoal/70">
+                <span className="r59-xsub">
                   {p.rating !== undefined ? (
-                    <>
-                      <StarIcon filled className="inline h-3.5 w-3.5 align-[-2px] text-terra" /> <bdi>{p.rating.toFixed(1)}</bdi>,{" "}
-                    </>
+                    <span dir="ltr" className="r59-score">
+                      <bdi>{p.rating.toFixed(1)}</bdi>
+                      <R58Icon name="star" size="sm" />
+                      {p.ratingCount ? (
+                        <>
+                          (<bdi>{p.ratingCount.toLocaleString("en-US")}</bdi>
+                          <span className="sr-only"> {t.reviews}</span>)
+                        </>
+                      ) : null}
+                    </span>
                   ) : null}
-                  {p.ratingCount ? (
-                    <>
-                      <bdi>{p.ratingCount.toLocaleString("en-US")}</bdi> {t.reviews},{" "}
-                    </>
-                  ) : null}
-                  <bdi>{d.n}</bdi> {d.unit}
+                  <span>
+                    <bdi>{d.n}</bdi> {d.unit}
+                  </span>
                 </span>
               </button>
-              <button
-                type="button"
-                disabled={added}
-                onClick={() => onAdd(p)}
-                aria-label={`${added ? t.added : t.add}: ${p.name}`}
-                className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-terra text-on-accent shadow-tk-soft disabled:bg-forest/70"
-              >
-                <PlusIcon className="h-5 w-5" />
+              <button type="button" disabled={added} onClick={() => onAdd(p)} aria-label={`${added ? t.added : t.add}: ${p.name}`} className="r59-xadd">
+                {added ? t.added : t.add}
               </button>
             </li>
           );
         })}
       </ul>
       {/* Google's terms: a list of Places results shown outside the map carries the attribution beside it. */}
-      <p className="text-[13px] font-medium text-charcoal/70">{t.data}</p>
+      <p className="r59-xdata">{t.data}</p>
     </div>
   );
 }

@@ -186,12 +186,12 @@ describe("the three sheet states", () => {
     expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
   });
 
-  it("caps the sheet by state: peek at 62%, half at 45%, full at 88% of the walk section", () => {
+  it("caps the sheet by state: peek at 62%, half at 56%, full at 88% of the walk section", () => {
     render(withChat(chatWith()));
     const cap = () => screen.getByTestId("walk-hud").className.split(/\s+/).filter((c) => /^max-h-\[\d+(%|dvh)\]$/.test(c));
     expect(cap()).toEqual(["max-h-[62%]"]);
     fireEvent.click(handle());
-    expect(cap()).toEqual(["max-h-[45%]"]);
+    expect(cap()).toEqual(["max-h-[56%]"]);
     drag(handle(), 400, 330);
     expect(cap()).toEqual(["max-h-[88%]"]);
   });
@@ -458,7 +458,7 @@ describe("the walk sheet: drag and snap", () => {
     render(hud());
     slowDrag([800, 700, 600, 550]);
     act(() => void vi.advanceTimersByTime(250));
-    expect(sheet().style.height).toBe("450px");
+    expect(sheet().style.height).toBe("560px");
     expect(sheetState()).toBe("half");
     slowDrag([800, 700, 600, 500]);
     act(() => void vi.advanceTimersByTime(250));
@@ -516,7 +516,7 @@ describe("the walk sheet: drag and snap", () => {
   it("a tap opens at half of the section", () => {
     render(hud());
     fireEvent.click(handle());
-    expect(sheet().style.height).toBe("450px");
+    expect(sheet().style.height).toBe("560px");
   });
 
   it("a tap anywhere on the deck toggles, as the handle does", () => {
@@ -545,7 +545,7 @@ describe("the walk sheet: drag and snap", () => {
     const ignored = touch("touchmove", 400);
     expect(ignored.defaultPrevented).toBe(false);
     touch("touchend", 400);
-    expect(sheet().style.height).toBe("450px");
+    expect(sheet().style.height).toBe("560px");
 
     body.scrollTop = 0;
     touch("touchstart", 300);
@@ -554,7 +554,7 @@ describe("the walk sheet: drag and snap", () => {
     expect(claimed.defaultPrevented).toBe(true);
     now += 50;
     touch("touchmove", 400);
-    expect(sheet().style.height).toBe("350px");
+    expect(sheet().style.height).toBe("460px");
   });
 
   it("drags the sheet up from its content when there is nothing left to scroll", () => {

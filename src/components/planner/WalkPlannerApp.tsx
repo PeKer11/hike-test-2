@@ -111,7 +111,8 @@ import {
 import type { Coordinates, Waypoint } from "@/lib/types";
 import { calculateViaDirections } from "@/lib/optimization/route-planner";
 import type { SavedStop, SavedWalk } from "@/lib/walks/saved-walks";
-import { haversineDistance } from "@/lib/utils/geo";
+import { formatDistance, haversineDistance } from "@/lib/utils/geo";
+import { getUnits } from "@/lib/utils/units";
 import { DEFAULT_PACE_MIN_PER_KM } from "@/lib/walk/pace";
 import { visitMinutes } from "@/lib/assistant/state";
 import type { WalkSettings } from "@/lib/types/walk-settings";
@@ -5292,19 +5293,69 @@ export function WalkPlannerApp({
   };
   const nextStopInfo = upcomingStops[0] ? { name: upcomingStops[0].name, minutes: stopMinutes(upcomingStops[0].id) } : null;
   const sheetLang = uiLang === "he" ? "he" : "en";
+  // Round 59: the opened walk sheet lists every stop (done, next with Skip, pin to keep), the stops a rebuild dropped
+  // (each can be put back), then "On the way". All of them are the walk's existing actions.
+  const halfHe = sheetLang === "he";
+  const visitedSet = new Set(visitedAttractionIds);
+  const doneCount = waypoints.filter((w) => visitedSet.has(w.id)).length;
   const halfContent = walkMode ? (
     <div className="r58-livehalf">
-      <h3 className="r58-title">{walkCopy.hud.sheet[sheetLang].upcoming}</h3>
-      <ul className="r58-livelist r58-card">
-        {upcomingStops.slice(0, 3).map((w) => (
-          <li key={w.id} dir="auto" className="r58-livestop">
-            <span className="r58-livedot" aria-hidden />
-            <span className="grow min-w-0 truncate">{w.name}</span>
-            {stopMinutes(w.id) !== null ? <span className="r58-quiet shrink-0">{stopMinutes(w.id)} {sheetLang === "he" ? "דק׳" : "min"}</span> : null}
-          </li>
-        ))}
+      <div className="r59-stopshead">
+        <h3 className="r58-title">{halfHe ? "התחנות" : "Stops"}</h3>
+        <span className="r58-quiet">{halfHe ? `${doneCount} מתוך ${waypoints.length} הושלמו` : `${doneCount} of ${waypoints.length} completed`}</span>
+      </div>
+      <ul className="r58-group r59-stops" data-testid="walk-half-stops">
+        {waypoints.map((w, i) => {
+          const done = visitedSet.has(w.id);
+          const now = !done && w.id === upcomingStops[0]?.id;
+          const pinned = pinnedAttractionIds.includes(w.id);
+          const meters = done || walkStats?.lowAccuracy ? null : stopMetersAhead[w.id];
+          return (
+            <li key={w.id} className="r59-stop" data-done={done || undefined}>
+              <span className="r59-num" aria-hidden>{done ? <R58Icon name="check" size="sm" /> : i + 1}</span>
+              <span className="grow min-w-0">
+                <span dir="auto" className="r59-stopname">{w.name.replace(/^\d+\.\s+/, "")}</span>
+                <span className="r59-stopsub">
+                  {done ? (halfHe ? "הושלמה" : "Done") : typeof meters === "number" ? formatDistance(meters, sheetLang, getUnits()) : null}
+                </span>
+              </span>
+              {now ? (
+                <button type="button" className="r59-chipbtn" onClick={() => skipAttraction(w.id)}>
+                  {halfHe ? "דילוג" : "Skip"}
+                </button>
+              ) : null}
+              {done ? null : (
+                <button
+                  type="button"
+                  className="r59-pin"
+                  aria-pressed={pinned}
+                  aria-label={halfHe ? (pinned ? `ביטול הנעיצה של ${w.name}` : `נעיצת ${w.name}, כדי שלא תרד מההליכה`) : pinned ? `Unpin ${w.name}` : `Pin ${w.name} so it stays in the walk`}
+                  onClick={() => toggleAttractionPin(w.id)}
+                >
+                  <R58Icon name="keep" />
+                </button>
+              )}
+            </li>
+          );
+        })}
       </ul>
-      <h3 className="r58-title">{sheetLang === "he" ? "בדרך" : "On the way"}</h3>
+      {lostStops.length > 0 ? (
+        <>
+          <h3 className="r58-title">{halfHe ? "ירדו מההליכה" : "Dropped from your walk"}</h3>
+          <ul className="r58-group r59-stops">
+            {lostStops.map((l) => (
+              <li key={l.attraction.id} className="r59-stop">
+                <span dir="auto" className="grow min-w-0 r59-stopname r59-light">{l.attraction.name}</span>
+                <button type="button" className="r59-restore" onClick={() => recallDroppedStop(l.attraction.id)} aria-label={halfHe ? `להחזיר את ${l.attraction.name} להליכה` : `Put ${l.attraction.name} back in the walk`}>
+                  <R58Icon name="refresh" size="sm" />
+                  {halfHe ? "להחזיר" : "Put back"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <h3 className="r58-title">{halfHe ? "בדרך" : "On the way"}</h3>
       <Group icons>
         <Line icon="route" label={PLAN_COPY[sheetLang].routeBriefing} onClick={() => { setWalkMoreSub("brief"); setWalkMoreOpen(true); }} />
         <Line icon="tune" label={PLAN_COPY[sheetLang].walkSettings} onClick={() => { setWalkMoreSub("settings"); setWalkMoreOpen(true); }} />

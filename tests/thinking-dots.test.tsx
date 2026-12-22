@@ -52,7 +52,8 @@ describe("dots in the chats while waiting", () => {
     fireEvent.click(screen.getByRole("button", { name: /שאל/ }));
     const status = screen.getByRole("status");
     expect(status.textContent).toBe("חושב…");
-    expect(status.parentElement?.className).toContain("bg-paper");
+    // Round 59: the app's answer is a line with the spark, not a bubble.
+    expect(status.closest(".r59-answer")).not.toBeNull();
     expect(status.querySelectorAll('[aria-hidden="true"]')).toHaveLength(3);
   });
 

@@ -60,8 +60,8 @@ describe("WalkChatBox", () => {
     render(<WalkChatBox chat={chatWith({ messages })} lang="en" />);
     fireEvent.click(screen.getByRole("button", { name: "Ask" }));
     expect(screen.queryByRole("button", { name: "Skip old" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Apply both" }).className).toContain("tk-btn-primary");
-    expect(screen.getByRole("button", { name: "Skip a" }).className).toContain("tk-btn-secondary");
+    expect(screen.getByRole("button", { name: "Apply both" }).className).toContain("r59-solid");
+    expect(screen.getByRole("button", { name: "Skip a" }).className).toContain("r59-soft");
   });
 
   it("renders in the HUD between the alert and the pills", () => {
@@ -219,7 +219,7 @@ describe("WalkChatBox proposal card", () => {
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
   });
 
-  it("collapses to one grey line once approved, declined or superseded", () => {
+  it("keeps the card, with one outcome line instead of its buttons, once approved, declined or superseded (round 59)", () => {
     for (const [extra, text] of [
       [{ used: true }, "Updating…"],
       [{ used: true, outcome: "applied", note: "32 min, ends 12:40" }, "✓ Updated, 32 min, ends 12:40"],
@@ -231,7 +231,7 @@ describe("WalkChatBox proposal card", () => {
       open([card(extra)]);
       expect(screen.getByText(text)).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
-      expect(screen.queryByText(/Erez Lookout/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "No" })).toBeNull();
     }
   });
 });

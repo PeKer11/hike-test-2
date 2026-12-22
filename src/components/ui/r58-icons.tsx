@@ -43,6 +43,19 @@ export const R58_PATHS = {
   trash: "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
   list: "M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1",
   install: "M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4",
+  // round 59
+  coffee: "M4 7h13v6a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6Zm13 1h1a3 3 0 0 1 0 6h-1M2 21h18M8 2v2m5-2v2",
+  water: "M12 2C8 8 5 11 5 15a7 7 0 0 0 14 0c0-4-3-7-7-13Zm-3 13a3 3 0 0 0 3 3",
+  wc: "M3 12V9a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v3m-3 9V11m2 10V11M6 3a1 1 0 1 1-2 0 1 1 0 1 1 2 0M12 2v20m7-19a1 1 0 1 1-2 0 1 1 0 1 1 2 0m-1 4h1l2 8h-5l2-8Zm0 8v6",
+  shorten: "M4 6h6v6M4 6l6 6m10-3v6h-6m6 0-6-6M4 19h16",
+  star: "M12 2l3 6.4 7 1-5 4.9 1.2 7-6.2-3.4-6.2 3.4 1.2-7-5-4.9 7-1Z",
+  order: "M3 6h11M3 12h8M3 18h5M18 5v14m-4-4 4 4 4-4",
+  keep: "m15 3 6 6-3 1-5 5v4l-8-8h4l5-5 1-3ZM9 15l-6 6",
+  external: "M14 4h6v6M20 4 10 14m0-9H5v14h14v-5",
+  food: "M3 3v5a3 3 0 0 0 6 0V3M6 3v18M16 21V4c5 2 5 11 0 11",
+  leaf: "M21 3C9 3 2 6 5 15s17 4 16-12ZM3 21 15 9",
+  museum: "M2 8h20L12 2ZM5 11v7m5-7v7m4-7v7m5-7v7M2 21h20",
+  sight: "M2 19l7-12 6 12H2Zm11-5 3-5 6 10h-7m3-15a1.4 1.4 0 1 0 0 .1",
 } as const;
 
 export type R58IconName = keyof typeof R58_PATHS;

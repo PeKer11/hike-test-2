@@ -1,6 +1,7 @@
 "use client";
 
-import { CollapseIcon, ExpandIcon, FitRouteIcon, LayersIcon, NavArrowIcon } from "@/components/ui/icons";
+import { ExpandIcon, FitRouteIcon, LayersIcon, NavArrowIcon } from "@/components/ui/icons";
+import { R58Icon } from "@/components/ui/r58-icons";
 
 /**
  * The controls drawn on the live-walk map: follow me, the whole route, the full map, and layers
@@ -39,44 +40,49 @@ export function MapGlyphs({
   lang?: "he" | "en";
 }) {
   const t = LABELS[lang];
+  const follow = showFollow ? (
+    <button
+      type="button"
+      onClick={onFollow}
+      aria-label={t.follow}
+      aria-pressed={following}
+      className={BASE}
+    >
+      {/* The navigation arrow: "me". Filled while the map follows the walker. */}
+      <NavArrowIcon filled={following} />
+    </button>
+  ) : null;
+  const fit = onFitRoute ? (
+    <button
+      type="button"
+      onClick={onFitRoute}
+      aria-label={t.route}
+      aria-pressed={fitting}
+      className={BASE}
+    >
+      {/* The route from end to end: "see all of it". */}
+      <FitRouteIcon />
+    </button>
+  ) : null;
+  // Round 59: on the full map the way out is a close (X) at the top of the column, then the whole route, then "me".
+  const exit = onMapFull ? (
+    <button
+      type="button"
+      onClick={() => onMapFull(!mapFull)}
+      aria-label={mapFull ? t.exitFull : t.full}
+      aria-pressed={mapFull}
+      className={`${BASE} r59-exit`}
+    >
+      {mapFull ? <R58Icon name="close" /> : <ExpandIcon className="h-6 w-6" />}
+    </button>
+  ) : null;
   return (
     // On the right in both languages: Google's logo is bottom-left, and on a short map the column would cover it.
     <div className="pointer-events-none absolute right-3 top-3 z-[1000] flex flex-col gap-2">
-      {showFollow ? (
-        <button
-          type="button"
-          onClick={onFollow}
-          aria-label={t.follow}
-          aria-pressed={following}
-          className={BASE}
-        >
-          {/* The navigation arrow: "me". Filled while the map follows the walker. */}
-          <NavArrowIcon filled={following} />
-        </button>
-      ) : null}
-      {onFitRoute ? (
-        <button
-          type="button"
-          onClick={onFitRoute}
-          aria-label={t.route}
-          aria-pressed={fitting}
-          className={BASE}
-        >
-          {/* The route from end to end: "see all of it". */}
-          <FitRouteIcon />
-        </button>
-      ) : null}
-      {onMapFull ? (
-        <button
-          type="button"
-          onClick={() => onMapFull(!mapFull)}
-          aria-label={mapFull ? t.exitFull : t.full}
-          aria-pressed={mapFull}
-          className={BASE}
-        >
-          {mapFull ? <CollapseIcon className="h-6 w-6" /> : <ExpandIcon className="h-6 w-6" />}
-        </button>
-      ) : null}
+      {mapFull && onMapFull ? exit : null}
+      {mapFull ? fit : follow}
+      {mapFull ? follow : fit}
+      {!mapFull && onMapFull ? exit : null}
       {onLayers ? (
         <button type="button" onClick={onLayers} aria-label={t.layers} className={BASE}>
           <LayersIcon />

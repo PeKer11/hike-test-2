@@ -69,7 +69,7 @@ function Stat({
  * The three live numbers (distance left, time left, speed), one progress bar (walked of the whole walk),
  * and a single line only when the walk is running over its time.
  */
-export function WalkStatsBar({ stats, lang = "en" }: { stats: WalkStatsData; lang?: "he" | "en" }) {
+export function WalkStatsBar({ stats, lang = "en", journey = true }: { stats: WalkStatsData; lang?: "he" | "en"; /** Round 59: the opened sheet lists the stops instead of the progress line. */ journey?: boolean }) {
   const t = lang === "he" ? walkCopy.statsHe : walkCopy.stats;
   const units = useUnits();
   const sheet = walkCopy.hud.sheet[lang];
@@ -102,12 +102,14 @@ export function WalkStatsBar({ stats, lang = "en" }: { stats: WalkStatsData; lan
         {item(t.timeToFinish, stats.timeToFinishMin === null ? t.unknown : String(Math.max(0, Math.round(stats.timeToFinishMin))), stats.timeToFinishMin === null ? undefined : t.timeUnit, stats.overBudget ? "r58-over" : undefined)}
         {item(sheet.arrive, arrival ?? t.unknown)}
       </div>
-      <div className="r58-journey" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} style={{ ["--progress" as string]: `${pct}%` }}>
-        <i />
-        <span />
-        <span />
-        <span />
-      </div>
+      {journey ? (
+        <div className="r58-journey" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} style={{ ["--progress" as string]: `${pct}%` }}>
+          <i />
+          <span />
+          <span />
+          <span />
+        </div>
+      ) : null}
       {/* No reading yet and not paused: the line would only say "—", so it waits for a number. */}
       {stats.speedState !== "paused" && stats.kmh === null ? null : <p className="r58-pacemeta" data-testid="walk-pace">
         <span aria-hidden className={`r58-dot ${stats.speedState === "paused" ? "paused" : tone}`} />

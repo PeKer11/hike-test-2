@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { GooglePlaceCard } from "@/components/map/GooglePlaceCard";
 import { Line } from "@/components/map/GoogleMapView";
 import { GROUPS, type Group } from "@/components/map/top-rated-groups";
-import { CloseIcon, NavArrowIcon, PlusIcon, StarIcon } from "@/components/ui/icons";
+import { R58Icon } from "@/components/ui/r58-icons";
 import { WalkSheet, type SheetState } from "@/components/walk/WalkSheet";
 import { useBackToClose } from "@/lib/hooks/useBackToClose";
 import { distanceM } from "@/lib/places/match";
@@ -130,11 +130,7 @@ export function GoogleExploreMap({ center, places, selected, recenterTick, onCen
       ) : null}
       {places.map((p) => (
         <AdvancedMarker key={p.placeId} position={{ lat: p.lat, lng: p.lng }} onClick={() => onSelect(p)} zIndex={selected?.placeId === p.placeId ? 400 : 300}>
-          <span
-            aria-hidden
-            style={{ background: GROUPS[p.group].color }}
-            className={`flex items-center justify-center rounded-full border-2 border-white text-white shadow-[0_1px_4px_rgba(0,0,0,0.35)] ${selected?.placeId === p.placeId ? "h-10 w-10" : "h-8 w-8"}`}
-          >
+          <span aria-hidden className={`r59-xmark ${selected?.placeId === p.placeId ? "is-on" : ""}`}>
             <span className="flex h-[62%] w-[62%]">{GROUPS[p.group].glyph}</span>
           </span>
         </AdvancedMarker>
@@ -160,6 +156,19 @@ function ExploreBody({ lang, center, onClose, onAddToWalk, addedIds = [], route,
   const [community, setCommunity] = useState<ExtraPlace[]>([]);
   const busy = useRef(false);
   useBackToClose(true, onClose, "traikeExplore");
+  // The sheet's height, so "me" can sit on the map right above it.
+  const boxRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = boxRef.current;
+    const el = sheetRef.current;
+    if (!box || !el || typeof ResizeObserver === "undefined") return;
+    const put = () => box.style.setProperty("--xs-h", `${el.offsetHeight}px`);
+    put();
+    const ro = new ResizeObserver(put);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const run = useCallback(
     async (at: Coordinates, group?: Group) => {
@@ -240,109 +249,99 @@ function ExploreBody({ lang, center, onClose, onAddToWalk, addedIds = [], route,
   ];
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={t.title} dir={lang === "he" ? "rtl" : "ltr"} className="r58-explore fixed inset-0 z-[750] flex flex-col bg-cream font-app-sans">
-      <div className="r58-explore-top flex-none [background:var(--tk-sky)] pt-[env(safe-area-inset-top)] text-[#FFF7EC]">
-        <div className="flex h-[52px] items-center justify-between gap-2 px-3">
-          <button type="button" onClick={onClose} aria-label={t.close} className="r58-explore-btn flex h-11 w-11 items-center justify-center rounded-full bg-black/15">
-            <CloseIcon className="h-5 w-5" />
-          </button>
-          <h2 className="font-display text-[22px] [text-shadow:0_1px_10px_rgba(60,20,6,0.55)]">{t.title}</h2>
-          <button
-            type="button"
-            onClick={() => {
-              setRecenterTick((n) => n + 1);
-              setMapCenter(center);
-            }}
-            aria-label={t.recenter}
-            className="r58-explore-btn flex h-11 w-11 items-center justify-center rounded-full bg-black/15"
-          >
-            <NavArrowIcon />
-          </button>
-        </div>
-        <div role="tablist" className="flex gap-2 overflow-x-auto px-3 pb-2.5 [scrollbar-width:none]">
-          {chips.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              role="tab"
-              aria-selected={chip === c.id}
-              onClick={() => pickChip(c.id)}
-              className={`min-h-10 flex-none rounded-full px-4 text-[15px] font-semibold ${chip === c.id ? "bg-cream text-tk-ink shadow-[0_2px_0_var(--tk-lip)]" : "bg-black/20 text-[#FFF7EC]"}`}
-            >
-              {c.id === "notable" ? <StarIcon filled className="me-1 inline h-4 w-4 align-[-2px]" /> : null}
-              {c.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="relative min-h-0 flex-1">
+    <div role="dialog" aria-modal="true" aria-label={t.title} dir={lang === "he" ? "rtl" : "ltr"} className="r58-explore r59-explore fixed inset-0 z-[750] flex flex-col">
+      <div ref={boxRef} className="relative min-h-0 flex-1">
         <div className="absolute inset-0">{renderMap({ center, places: shown, selected, recenterTick, onCenterChange: setMapCenter, onSelect: (p) => { setSelected(p); setSheet("half"); }, ...(walking ? { route, ...(walker ? { walker } : {}) } : {}) })}</div>
         {moved ? (
-          <button
-            type="button"
-            onClick={() => void run(mapCenter)}
-            className="tk-btn tk-btn-primary absolute start-1/2 top-3 z-10 min-h-11 -translate-x-1/2 rtl:translate-x-1/2"
-          >
+          <button type="button" onClick={() => void run(mapCenter)} className="r59-searchhere">
+            <R58Icon name="refresh" size="sm" />
             {t.searchHere}
           </button>
         ) : null}
-        <WalkSheet state={sheet} onState={setSheet} label={t.sheet}>
+        {/* "Me" sits on the map right above the sheet, at the end side (design .nearby59 .tools59). */}
+        <button
+          type="button"
+          onClick={() => {
+            setRecenterTick((n) => n + 1);
+            setMapCenter(center);
+          }}
+          aria-label={t.recenter}
+          className="r59-xlocate"
+        >
+          <R58Icon name="locate" />
+        </button>
+        <WalkSheet sheetRef={sheetRef} state={sheet} onState={setSheet} label={t.sheet}>
+          <div className="r59-xhead">
+            <div className="min-w-0">
+              <h2 dir="auto">{selected ? selected.name : t.title}</h2>
+              {walking && !selected ? <p className="r58-quiet">{t.nearRoute}</p> : null}
+            </div>
+            {/* With a place open, X goes back to the list; otherwise it closes the screen. */}
+            <button type="button" onClick={selected ? () => setSelected(null) : onClose} aria-label={t.close} className="r59-xclose">
+              <R58Icon name="close" />
+            </button>
+          </div>
           {selected ? (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <h3 dir="auto" className="min-w-0 truncate text-[19px] font-semibold text-tk-ink">
-                  {selected.name}
-                </h3>
-                <button type="button" onClick={() => setSelected(null)} aria-label={t.close} className="flex h-11 w-11 flex-none items-center justify-center rounded-full text-charcoal/70 hover:bg-forest/10">
-                  <CloseIcon className="h-5 w-5" />
-                </button>
-              </div>
-              <p className="text-[15px] text-charcoal/70">
+            <div className="r59-xcard">
+              <p className="r58-quiet">
                 {selected.rating !== undefined ? (
-                  <>
-                    <StarIcon filled className="inline h-4 w-4 align-[-2px] text-terra" /> <bdi>{selected.rating.toFixed(1)}</bdi>,{" "}
-                  </>
-                ) : null}
+                  <span dir="ltr" className="r59-score">
+                    <bdi>{selected.rating.toFixed(1)}</bdi>
+                    <R58Icon name="star" size="sm" />
+                  </span>
+                ) : null}{" "}
                 {selected.ratingCount ? (
                   <>
-                    <bdi>{selected.ratingCount.toLocaleString("en-US")}</bdi> {t.reviews},{" "}
+                    <bdi>{selected.ratingCount.toLocaleString("en-US")}</bdi> {t.reviews}{" "}
                   </>
                 ) : null}
                 <bdi>{distanceLabel(selected.distM, lang, units).n}</bdi> {distanceLabel(selected.distM, lang, units).unit}
               </p>
+              {/* Google draws the reviews and their attribution itself. */}
+              <GooglePlaceCard name={selected.name} lat={selected.lat} lng={selected.lng} placeId={selected.placeId} startWithReviews />
               <button
                 type="button"
                 disabled={addedIds.includes(`google-${selected.placeId}`)}
                 onClick={() => add(selected)}
-                className="tk-btn tk-btn-primary min-h-[52px] w-full"
+                className="r58-primary w-full"
               >
-                <PlusIcon className="h-5 w-5" />
+                <R58Icon name="plus" />
                 {addedIds.includes(`google-${selected.placeId}`) ? t.added : t.add}
               </button>
-              {/* Google draws the reviews and their attribution itself. */}
-              <GooglePlaceCard name={selected.name} lat={selected.lat} lng={selected.lng} placeId={selected.placeId} startWithReviews />
             </div>
-          ) : extras ? (
-            <ul aria-label={chip === "notable" ? t.notable : t.community} className="space-y-2">
-              {extras.map((p) => (
-                <li key={p.id} className="flex min-h-[60px] items-center gap-3 rounded-[10px] border border-tk-hair bg-paper px-3 py-2">
-                  <span dir="auto" className="min-w-0 flex-1 truncate text-[17px] font-semibold text-tk-ink">
-                    {p.name}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={addedIds.includes(p.id)}
-                    onClick={() => onAddToWalk({ id: p.id, name: p.name, coordinates: { lat: p.lat, lng: p.lng }, category: p.category, avgVisitMinutes: 15, tags: {} })}
-                    aria-label={`${t.add}: ${p.name}`}
-                    className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-terra text-on-accent disabled:bg-forest/70"
-                  >
-                    <PlusIcon className="h-5 w-5" />
-                  </button>
-                </li>
-              ))}
-            </ul>
           ) : (
-            <ExploreList lang={lang} places={shown} sort={sort} onSort={setSort} onOpen={(p) => setSelected(p)} onAdd={add} addedIds={addedIds} note={note || (shown.length ? "" : t.none)} />
+            <>
+              <div role="tablist" className="r59-chips">
+                {chips.map((c) => (
+                  <button key={c.id} type="button" role="tab" aria-selected={chip === c.id} onClick={() => pickChip(c.id)}>
+                    {c.id === "notable" ? <R58Icon name="star" size="sm" /> : null}
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+              {extras ? (
+                <ul aria-label={chip === "notable" ? t.notable : t.community} className="r58-group r59-xrows">
+                  {extras.map((p) => (
+                    <li key={p.id} className="r59-xrow">
+                      <span dir="auto" className="r59-xname grow">
+                        {p.name}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={addedIds.includes(p.id)}
+                        onClick={() => onAddToWalk({ id: p.id, name: p.name, coordinates: { lat: p.lat, lng: p.lng }, category: p.category, avgVisitMinutes: 15, tags: {} })}
+                        aria-label={`${t.add}: ${p.name}`}
+                        className="r59-xadd"
+                      >
+                        {addedIds.includes(p.id) ? t.added : t.add}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <ExploreList lang={lang} places={shown} sort={sort} onSort={setSort} onOpen={(p) => setSelected(p)} onAdd={add} addedIds={addedIds} note={note || (shown.length ? "" : t.none)} />
+              )}
+            </>
           )}
         </WalkSheet>
       </div>

@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { R58Icon, type R58IconName } from "@/components/ui/r58-icons";
 import { ThinkingDots } from "@/components/ui/ThinkingDots";
 import { ChatIcon, ChevronDownIcon } from "@/components/ui/icons";
 import type { WalkChat } from "@/lib/hooks/useWalkChat";
 import { CHAT_COPY } from "@/lib/walk/chat/chat-copy";
 import { MEMORY_COPY } from "@/lib/preferences/memory-proposal";
+import { textLang, useSpeechInput } from "@/lib/speech/recognition";
 import { proposalLines, violationButtons } from "@/lib/walk/chat/proposal";
 import type { ChatLang } from "@/lib/walk/chat/reply";
 
@@ -34,6 +34,9 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = f
     if (draft) draft.current = next;
     setTextState(next);
   };
+  const hintId = useId();
+  // Dictation into the input (the browser's own speech service, free; it starts only on a tap). The walker still taps Send.
+  const mic = useSpeechInput((said) => setText(said.slice(0, 200)), () => (text ? textLang(text) : lang));
   // A controlled box is mounted fresh each time the sheet comes up, so only a tick that arrives while it is mounted counts.
   const seenTick = useRef(chat.openTick);
   useEffect(() => {
@@ -89,10 +92,25 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = f
     );
   }
 
+  const icons: R58IconName[] = ["coffee", "water", "wc", "shorten"];
+  const actionButtons = (m: (typeof chat.messages)[number]) =>
+    !m.used && !m.superseded && m.actions.length > 0 ? (
+      <div className="r59-actions">
+        {m.actions.map((action, i) => {
+          const soft = m.actions.some((a) => a.kind === "apply-changes") && action.kind !== "apply-changes";
+          return (
+            <button key={i} type="button" onClick={() => chat.runAction(m.id, i)} className={soft ? "r59-soft" : "r59-solid"}>
+              {action.label}
+            </button>
+          );
+        })}
+      </div>
+    ) : null;
+
   return (
     <div
       data-testid="walk-chat"
-      className={fill ? "flex min-h-0 flex-1 flex-col gap-2" : "basis-full space-y-2 rounded-2xl bg-forest/5 p-3"}
+      className={`r59-chatbox ${fill ? "flex min-h-0 flex-1 flex-col" : "basis-full space-y-2 rounded-2xl bg-forest/5 p-3"}`}
     >
       {fill ? null : <div className="flex flex-none justify-end">
         <button
@@ -105,14 +123,25 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = f
         </button>
       </div>}
       {fill && !hasList && (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-end gap-3 pb-2 text-center">
-          <p className="text-[15px] text-charcoal/70">{copy.empty}</p>
-          <div className="flex flex-wrap justify-center gap-2">
-            {copy.quick.map((word) => (
-              <Button key={word} type="button" variant="secondary" disabled={chat.pending} onClick={() => chat.send(word)} className="min-h-11 px-4 text-[15px]">
-                {word}
-              </Button>
-            ))}
+        <div className="r59-convo">
+          <div className="r59-empty">
+            <div className="r59-lead">
+              <R58Icon name="chat" size="lg" />
+              <h2>{copy.lead}</h2>
+            </div>
+            <p>{copy.empty}</p>
+            <div className="r58-group r59-cmds">
+              {copy.quick.map((word, i) => (
+                <button key={word} type="button" data-testid="walk-chat-quick" aria-label={word} aria-describedby={`${hintId}-${i}`} disabled={chat.pending} onClick={() => chat.send(word)} className="r59-cmd">
+                  <span className="r59-iconc"><R58Icon name={icons[i] ?? "chat"} /></span>
+                  <span className="grow">
+                    <strong>{word}</strong>
+                    <span id={`${hintId}-${i}`} className="quiet">{copy.quickHint[i]}</span>
+                  </span>
+                  <R58Icon name="next" className="r58-fwd" />
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       )}
@@ -125,7 +154,7 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = f
             atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
             if (atBottomRef.current) setShowNewest(false);
           }}
-          data-sheet-scroll className={`${fill ? "min-h-0 flex-1" : "max-h-[min(15rem,32dvh)]"} space-y-1.5 overflow-y-auto overscroll-contain touch-pan-y`}
+          data-sheet-scroll className={`${fill ? "r59-convo r59-list min-h-0 flex-1" : "max-h-[min(15rem,32dvh)] space-y-1.5"} overflow-y-auto overscroll-contain touch-pan-y`}
           aria-live="polite"
         >
           {chat.messages.map((m) => {
@@ -134,139 +163,141 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = f
               const mc = MEMORY_COPY[lang];
               const closed = m.used || m.superseded;
               return (
-                <li key={m.id} dir="auto" className="text-start">
-                  <Card className="space-y-1 p-3 text-[15px] text-charcoal">
-                    <p className="font-semibold">{mc.title}</p>
-                    <p>
-                      «<bdi>{memory.memory.text}</bdi>»
+                <li key={m.id} dir="auto" className="r59-card text-start">
+                  <div className="r59-head">
+                    <span className="r59-iconc"><R58Icon name="save" /></span>
+                    <div className="grow">
+                      <p className="quiet">{mc.title}</p>
+                      <h3>
+                        «<bdi>{memory.memory.text}</bdi>»
+                      </h3>
+                    </div>
+                  </div>
+                  {memory.memory.kind === "fact" && memory.memory.replaces ? (
+                    <p className="r59-desc">
+                      {mc.instead}: «<bdi>{memory.memory.replaces}</bdi>»
                     </p>
-                    {memory.memory.kind === "fact" && memory.memory.replaces ? (
-                      <p className="text-[13px] text-charcoal/70">
-                        {mc.instead}: «<bdi>{memory.memory.replaces}</bdi>»
-                      </p>
-                    ) : null}
-                    {closed ? (
-                      <p className="text-[13px] text-charcoal/60">
-                        {m.declined || (!m.used && m.superseded) ? mc.declined : m.outcome === "applied" ? mc.saved : m.outcome === "failed" ? [mc.notSaved, m.note].filter(Boolean).join(": ") : "…"}
-                      </p>
-                    ) : (
-                      <div className="flex gap-2 pt-1">
-                        <Button type="button" onClick={() => chat.runAction(m.id, m.actions.indexOf(memory))} className="min-h-9 px-4 text-[13px]">
-                          {mc.yes}
-                        </Button>
-                        <Button type="button" variant="secondary" onClick={() => chat.decline(m.id)} className="min-h-9 px-4 text-[13px]">
-                          {mc.no}
-                        </Button>
-                      </div>
-                    )}
-                  </Card>
+                  ) : null}
+                  {closed ? (
+                    <p className="r59-outcome" role="status">
+                      {m.declined || (!m.used && m.superseded) ? mc.declined : m.outcome === "applied" ? mc.saved : m.outcome === "failed" ? [mc.notSaved, m.note].filter(Boolean).join(": ") : "…"}
+                    </p>
+                  ) : (
+                    <div className="r59-choice">
+                      <button type="button" onClick={() => chat.runAction(m.id, m.actions.indexOf(memory))} className="r59-solid">
+                        <R58Icon name="check" size="sm" />
+                        {mc.yes}
+                      </button>
+                      <button type="button" onClick={() => chat.decline(m.id)} className="r59-soft">
+                        {mc.no}
+                      </button>
+                    </div>
+                  )}
                 </li>
               );
             }
             const proposal = m.actions.find((a) => a.kind === "proposal");
             if (proposal?.kind === "proposal") {
               const closed = m.used || m.superseded;
-              if (closed) {
-                return (
-                  <li key={m.id} dir="auto" className="text-start text-[13px] text-charcoal/50">
-                    {/* A tap is not a result: the line says what the build really did. */}
-                    {m.declined
-                      ? copy.cancelled
-                      : !m.used
-                        ? copy.replaced
-                        : m.outcome === "applied"
-                          ? [copy.updated, m.note].filter(Boolean).join(", ")
-                          : m.outcome === "failed"
-                            ? [copy.notUpdated, m.note].filter(Boolean).join(": ")
-                            : copy.updating}
-                  </li>
-                );
-              }
               const lines = proposalLines(proposal, m.preview, lang);
               const numbered = m.preview?.status === "ready" || m.preview?.status === "estimate";
               const textDir = lang === "he" ? "rtl" : "ltr";
+              // What the change does, for the small line over its name (round 59).
+              const adds = proposal.adds.length > 0;
+              const drops = proposal.dropNames.length > 0;
+              const kind = proposal.headBack ? copy.kindBack : proposal.route ? copy.kindRoute : adds && drops ? copy.kindReplace : adds ? copy.kindAdd : copy.kindShorter;
+              const glyph: R58IconName = proposal.headBack || proposal.route || (adds && drops) ? "route" : adds ? "pin" : "shorten";
+              // A tap is not a result: the line says what the build really did.
+              const outcome = m.declined
+                ? copy.cancelled
+                : !m.used
+                  ? copy.replaced
+                  : m.outcome === "applied"
+                    ? [copy.updated, m.note].filter(Boolean).join(", ")
+                    : m.outcome === "failed"
+                      ? [copy.notUpdated, m.note].filter(Boolean).join(": ")
+                      : copy.updating;
               return (
-                <li key={m.id} dir="auto" className="text-start">
-                  <Card className="space-y-1 p-3 text-[15px] text-charcoal">
-                    <p className="font-semibold">{lines.line1}</p>
-                    {lines.line2 && (
-                      <p dir={textDir} className="text-charcoal/70">
-                        {numbered ? <Isolated text={lines.line2} /> : lines.line2}
-                      </p>
-                    )}
-                    {fill && mapLineKey === proposal.key && (numbered || m.preview?.status === "violates") ? (
-                      <button type="button" onClick={() => setOpen(false)} className="min-h-9 text-[14px] font-semibold text-terra underline underline-offset-2">
-                        {copy.showOnMap}
-                      </button>
-                    ) : null}
-                    {m.preview?.status === "violates" && (() => {
-                      const ways = violationButtons(m.preview, lang);
-                      return (
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          {ways.drop && (
-                            <Button type="button" onClick={() => chat.repair(m.id)} className="min-h-9 px-4 text-[13px]">
-                              {ways.drop}
-                            </Button>
-                          )}
-                          {ways.retry && (
-                            <Button type="button" onClick={() => chat.retryPreview(m.id)} className="min-h-9 px-4 text-[13px]">
-                              {ways.retry}
-                            </Button>
-                          )}
-                          {ways.over && (
-                            <Button type="button" variant="secondary" onClick={() => chat.approveOver(m.id)} className="min-h-9 px-4 text-[13px]">
-                              {ways.over}
-                            </Button>
-                          )}
-                          <Button type="button" variant="secondary" onClick={() => chat.decline(m.id)} className="min-h-9 px-4 text-[13px]">
-                            {copy.no}
-                          </Button>
-                        </div>
-                      );
-                    })()}
-                    {(lines.actionable || m.preview?.status === "computing" || !m.preview) && (
-                      <div className="flex gap-2 pt-1">
-                        <Button
-                          type="button"
-                          disabled={!lines.actionable}
-                          onClick={() => chat.runAction(m.id, m.actions.indexOf(proposal))}
-                          className="min-h-9 px-4 text-[13px]"
-                        >
-                          {copy.approve}
-                        </Button>
-                        <Button type="button" variant="secondary" onClick={() => chat.decline(m.id)} className="min-h-9 px-4 text-[13px]">
+                <li key={m.id} dir="auto" className="r59-card text-start">
+                  <div className="r59-head">
+                    <span className="r59-iconc"><R58Icon name={glyph} /></span>
+                    <div className="grow">
+                      <p className="quiet">{kind}</p>
+                      <h3 dir="auto">{lines.line1}</h3>
+                    </div>
+                  </div>
+                  {lines.line2 && (
+                    <p dir={textDir} className="r59-desc">
+                      {numbered ? <Isolated text={lines.line2} /> : lines.line2}
+                    </p>
+                  )}
+                  {!closed && fill && mapLineKey === proposal.key && (numbered || m.preview?.status === "violates") ? (
+                    <button type="button" onClick={() => setOpen(false)} className="r59-link">
+                      <R58Icon name="map" size="sm" />
+                      {copy.showOnMap}
+                    </button>
+                  ) : null}
+                  {closed ? (
+                    <p className="r59-outcome" role="status">{outcome}</p>
+                  ) : null}
+                  {!closed && m.preview?.status === "violates" && (() => {
+                    const ways = violationButtons(m.preview, lang);
+                    return (
+                      <div className="r59-actions r59-gap">
+                        {ways.drop && (
+                          <button type="button" onClick={() => chat.repair(m.id)} className="r59-solid">
+                            {ways.drop}
+                          </button>
+                        )}
+                        {ways.retry && (
+                          <button type="button" onClick={() => chat.retryPreview(m.id)} className="r59-solid">
+                            {ways.retry}
+                          </button>
+                        )}
+                        {ways.over && (
+                          <button type="button" onClick={() => chat.approveOver(m.id)} className="r59-soft">
+                            {ways.over}
+                          </button>
+                        )}
+                        <button type="button" onClick={() => chat.decline(m.id)} className="r59-soft">
                           {copy.no}
-                        </Button>
+                        </button>
                       </div>
-                    )}
-                  </Card>
+                    );
+                  })()}
+                  {!closed && (lines.actionable || m.preview?.status === "computing" || !m.preview) && (
+                    <div className="r59-choice">
+                      <button
+                        type="button"
+                        disabled={!lines.actionable}
+                        onClick={() => chat.runAction(m.id, m.actions.indexOf(proposal))}
+                        className="r59-solid"
+                      >
+                        <R58Icon name="check" size="sm" />
+                        {copy.approve}
+                      </button>
+                      <button type="button" onClick={() => chat.decline(m.id)} className="r59-soft">
+                        {copy.no}
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            }
+            if (m.role === "user") {
+              return (
+                <li key={m.id} dir="auto" className="r59-mine">
+                  {m.text}
                 </li>
               );
             }
             return (
-            <li key={m.id} dir="auto" className={m.role === "user" ? "text-end" : "text-start"}>
-              <p
-                className={`inline-block rounded-xl px-3 py-1.5 text-[15px] ${
-                  m.role === "user" ? "bg-forest/10 text-forest" : "bg-paper text-charcoal/80"
-                }`}
-              >
-                {m.role === "app" && m.text === copy.thinking ? <ThinkingDots label={m.text} /> : m.text}
+            <li key={m.id} dir="auto" className="r59-reply">
+              <p className="r59-answer">
+                <R58Icon name="spark" />
+                <span className="grow">{m.text === copy.thinking ? <ThinkingDots label={m.text} /> : m.text}</span>
               </p>
-              {!m.used && !m.superseded && m.actions.length > 0 && (
-                <div className="mt-1 flex flex-wrap gap-2">
-                  {m.actions.map((action, i) => (
-                    <Button
-                      key={i}
-                      type="button"
-                      variant={m.actions.some((a) => a.kind === "apply-changes") && action.kind !== "apply-changes" ? "secondary" : "primary"}
-                      onClick={() => chat.runAction(m.id, i)}
-                      className="min-h-9 px-3 text-[13px]"
-                    >
-                      {action.label}
-                    </Button>
-                  ))}
-                </div>
-              )}
+              {actionButtons(m)}
             </li>
             );
           })}
@@ -281,14 +312,31 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = f
               atBottomRef.current = true;
               setShowNewest(false);
             }}
-            className="absolute bottom-1 end-1 flex size-9 items-center justify-center rounded-full bg-forest text-on-accent shadow-tk-soft"
+            className="absolute bottom-1 end-1 flex size-11 items-center justify-center rounded-full bg-forest text-on-accent shadow-tk-soft"
           >
             <ChevronDownIcon />
           </button>
         )}
         </div>
       )}
-      <form onSubmit={submit} className="flex flex-none gap-2">
+      {mic.error ? (
+        <p className="r59-calm" role="status">
+          <R58Icon name="info" size="sm" />
+          {mic.error}
+        </p>
+      ) : null}
+      <form onSubmit={submit} className="r59-speak">
+        {mic.supported ? (
+          <button
+            type="button"
+            onClick={() => (mic.listening ? mic.stop() : mic.start())}
+            aria-label={mic.listening ? copy.stopDictation : copy.dictate}
+            aria-pressed={mic.listening}
+            className="r59-mic"
+          >
+            <R58Icon name="mic" />
+          </button>
+        ) : null}
         <input
           type="text"
           dir="auto"
@@ -297,14 +345,14 @@ export function WalkChatBox({ chat, lang, open: openProp, onOpenChange, fill = f
           onChange={(event) => setText(event.target.value)}
           placeholder={copy.placeholder}
           aria-label={copy.ask}
-          className="min-h-11 min-w-0 flex-1 rounded-full bg-paper px-4 text-base shadow-tk-soft focus:outline-none focus:ring-2 focus:ring-terra/30"
         />
         <button
           type="submit"
-          disabled={chat.pending || text.trim().length === 0}
-          className="r58-chatsend min-h-11 rounded-full bg-forest px-4 text-[15px] font-semibold text-on-accent disabled:opacity-50"
+          aria-label={copy.send}
+          disabled={chat.pending}
+          className="r59-send"
         >
-          {copy.send}
+          <R58Icon name="up" />
         </button>
       </form>
     </div>

@@ -130,10 +130,25 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
     } else publishRef.current?.();
   };
   const [confirmEnd, setConfirmEnd] = useState(false);
+  // Round 59: HALF and FULL are the opened panel (stops, On the way, the text actions, End walk); PEEK keeps the quick row.
+  const opened = sheetState === "half" || sheetState === "full";
   const t = walkCopy.hud.sheet[lang];
   const gpsCopy = walkCopy.hud.gps[lang];
   const gpsLabel =
     gpsState === "searching" ? gpsCopy.searching : gpsState === "denied" ? gpsCopy.denied : gpsState === "coarse" || gpsState === "timeout" || gpsState === "unavailable" ? gpsCopy.weak : null;
+
+  const endTap = () => {
+    if (onEndAsk) {
+      onEndAsk();
+      return;
+    }
+    if (confirmEnd) {
+      setConfirmEnd(false);
+      onEndWalk();
+    } else {
+      setConfirmEnd(true);
+    }
+  };
 
   useEffect(() => {
     if (!confirmEnd) return;
@@ -204,6 +219,15 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
         ) : null}
       </div>
       {center}
+      {/* Round 59: on the full map, "What's around" is a wide pill over the map, right above the next-stop card. */}
+      {sheetState === "mini" && onExplore ? (
+        <div className="r59-fullpills">
+          <button type="button" className="r59-tag" onClick={onExplore}>
+            <R58Icon name="nearby" size="sm" />
+            {t.explore}
+          </button>
+        </div>
+      ) : null}
       <WalkSheet
         sheetRef={stackRef}
         state={sheetState}
@@ -287,16 +311,16 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
             ) : null}
           </div>
         ) : null}
-        {stats && sheetState !== "mini" ? <WalkStatsBar stats={stats} lang={lang} /> : null}
+        {stats && sheetState !== "mini" ? <WalkStatsBar stats={stats} lang={lang} journey={!opened} /> : null}
         {/* One ask capsule in every snap: after the stats and the journey bar, before the quick row. */}
-        {sheetState !== "mini" && typeof chat === "function" ? (
+        {sheetState !== "mini" && !opened && typeof chat === "function" ? (
           <button type="button" data-testid="walk-ask-bar" aria-label={lang === "he" ? "שאלו" : "Ask"} onClick={() => setChatOpen(true)} className="r58-askbar">
             <R58Icon name="chat" className="r58-askico" />
             <span className="min-w-0 flex-1 truncate">{lang === "he" ? "שאלו את Traike" : "Ask Traike"}</span>
             <R58Icon name="mic" className="r58-askmic" />
           </button>
         ) : null}
-        {sheetState !== "mini" ? (
+        {sheetState !== "mini" && (!opened || typeof chat !== "function") ? (
           <div className="r58-quick">
             {typeof chat !== "function" ? <div className="r58-askrow">{chat}</div> : null}
             {voice ? (
@@ -315,18 +339,7 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
               type="button"
               className="r58-plain"
               data-testid="walk-end"
-              onClick={() => {
-                if (onEndAsk) {
-                  onEndAsk();
-                  return;
-                }
-                if (confirmEnd) {
-                  setConfirmEnd(false);
-                  onEndWalk();
-                } else {
-                  setConfirmEnd(true);
-                }
-              }}
+              onClick={endTap}
             >
               <R58Icon name="end" />
               {confirmEnd && !onEndAsk ? t.endConfirm : t.endWalk}
@@ -334,25 +347,41 @@ export function WalkHud({ alert, notice = null, sharing = null, center, sheet, c
           </div>
         ) : null}
         {/* The route line is openrouteservice's: its credit is always on screen, here rather than on the map's edge. */}
-        <MapCredits extra={creditExtras} />
-        {sheetState === "half" || sheetState === "full" ? (
+        {opened ? null : <MapCredits extra={creditExtras} />}
+        {opened ? (
           <>
             {half}
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={onDetails} className="tk-btn tk-btn-secondary min-h-[44px]">
+            {/* Round 59: the three text actions, then End walk, then the routing credit. */}
+            <div className="r59-textacts">
+              <button type="button" className="r58-plain" onClick={onDetails}>
+                <R58Icon name="info" className="r59-orange" />
                 {t.details}
               </button>
               {onExplore ? (
-                <button type="button" onClick={onExplore} className="tk-btn tk-btn-secondary min-h-[44px]">
+                <button type="button" className="r58-plain" onClick={onExplore}>
+                  <R58Icon name="nearby" className="r59-orange" />
                   {t.explore}
                 </button>
               ) : null}
+              {typeof chat === "function" ? (
+                <button type="button" className="r58-plain" data-testid="walk-ask-text" onClick={() => setChatOpen(true)}>
+                  <R58Icon name="chat" className="r59-orange" />
+                  {lang === "he" ? "שאלו" : "Ask"}
+                </button>
+              ) : null}
             </div>
+            {typeof chat === "function" ? (
+              <button type="button" className="r59-endbtn" data-testid="walk-end" onClick={endTap}>
+                <R58Icon name="end" />
+                {confirmEnd && !onEndAsk ? t.endConfirm : t.endWalk}
+              </button>
+            ) : null}
+            <MapCredits extra={creditExtras} />
           </>
         ) : null}
       </WalkSheet>
       {chatOpen && typeof chat === "function" ? (
-        <WalkChatScreen lang={lang} title={nextStop ? `${t.nextStop}: ${nextStop.name}` : ""} backLabel={t.backToMap} onClose={() => setChatOpen(false)}>
+        <WalkChatScreen lang={lang} eyebrow={nextStop ? `${t.nextStop}:` : undefined} title={nextStop ? nextStop.name : ""} backLabel={t.backToMap} onClose={() => setChatOpen(false)}>
           {chat({ open: true, setOpen: setChatOpen, fill: true, draft: chatDraft })}
         </WalkChatScreen>
       ) : null}

@@ -20,6 +20,18 @@ export const CHAT_COPY: Record<
     /** The empty full-screen chat: one line and the quick commands, which work without the AI. */
     empty: string;
     quick: string[];
+    /** Round 59: one line under each quick command saying what it does. */
+    quickHint: string[];
+    /** Round 59: the empty chat's heading. */
+    lead: string;
+    dictate: string;
+    stopDictation: string;
+    /** Round 59: the small line over a change card, by what the change does. */
+    kindAdd: string;
+    kindReplace: string;
+    kindShorter: string;
+    kindRoute: string;
+    kindBack: string;
     /** Closes the chat so the card's route can be seen, drawn dashed. */
     showOnMap: string;
     send: string;
@@ -47,6 +59,15 @@ export const CHAT_COPY: Record<
     placeholder: "cafe, water, skip, shorter…",
     empty: "Ask about the walk, or tap one:",
     quick: ["Coffee", "Water", "Toilet", "Shorter"],
+    quickHint: ["Find a café on the way", "Find a water fountain", "Find nearby restrooms", "Suggest a shorter route"],
+    lead: "Ask Traike",
+    dictate: "Dictate",
+    stopDictation: "Stop dictation",
+    kindAdd: "Add a stop",
+    kindReplace: "Replace a stop",
+    kindShorter: "Shorter walk",
+    kindRoute: "New route",
+    kindBack: "Head back",
     showOnMap: "Show on the map",
     send: "Send",
     newest: "Newest messages",
@@ -72,6 +93,15 @@ export const CHAT_COPY: Record<
     placeholder: "קפה, מים, דלג, קצר יותר…",
     empty: "שאלו על ההליכה, או לחצו:",
     quick: ["קפה", "מים", "שירותים", "קצר יותר"],
+    quickHint: ["בית קפה קרוב בדרך", "ברזייה קרובה בדרך", "שירותים קרובים בדרך", "הצעה לקיצור המסלול"],
+    lead: "שאלו את Traike",
+    dictate: "הכתבה",
+    stopDictation: "עצירת ההכתבה",
+    kindAdd: "הוספת תחנה",
+    kindReplace: "החלפת תחנה",
+    kindShorter: "קיצור ההליכה",
+    kindRoute: "מסלול חדש",
+    kindBack: "חזרה להתחלה",
     showOnMap: "להראות על המפה",
     send: "שלחו",
     newest: "להודעות החדשות",
